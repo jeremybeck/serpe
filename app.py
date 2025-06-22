@@ -43,7 +43,7 @@ if st.sidebar.button("Load Roads"):
 
 # Sidebar: Mode selection
 st.sidebar.markdown("---")
-mode = st.sidebar.radio("Mode:", ["Manual", "Discover"])
+mode = st.sidebar.radio("Mode:", ["Manual", "Discover"], index=1)  # default to Discover
 selected = None
 
 if mode == "Manual":
@@ -66,6 +66,7 @@ elif mode == "Discover":
         peak_window = st.sidebar.slider("Peak window (mi):", 0.5, 5.0, 1.0)
         if st.sidebar.button("Discover Top Roads", key="discover_btn"):
             st.session_state.suggestions = discover_top_roads(
+                st.session_state.G,
                 edges=st.session_state.edges,
                 min_len_mi=min_len,
                 min_speed_kph=min_speed * 1.60934,
