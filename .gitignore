@@ -193,3 +193,12 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 node_modules
+
+# Cache files
+backend/cache/
+*.pkl
+*.json
+!package.json
+!package-lock.json
+!tailwind.config.js
+!postcss.config.js
