@@ -3,3 +3,6 @@ folium
 streamlit-folium
 matplotlib
 geopy
+flask
+flask-cors
+pyproj
