@@ -16,6 +16,8 @@ import hashlib
 import pandas as pd
 import geopandas as gpd
 import sys
+import psutil
+import gc
 
 # Add the backend directory to the path
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
@@ -55,8 +57,28 @@ def get_cache_path(place: str) -> str:
     return os.path.join(road_data['cache_dir'], f"{place_hash}.pkl")
 
 
-def load_graph_with_cache(place: str, dist_m: float = 40000):
-    """Load graph with caching to avoid repeated downloads"""
+def get_memory_usage():
+    """Get current memory usage in MB"""
+    process = psutil.Process(os.getpid())
+    return process.memory_info().rss / 1024 / 1024
+
+def optimize_for_memory(place: str) -> float:
+    """Determine optimal search radius based on place size and available memory"""
+    # Start with smaller radius for memory-constrained environments
+    base_radius = 20000  # 20km instead of 40km
+    
+    # For very small places, use even smaller radius
+    small_places = ['capitol reef', 'moab', 'arches', 'zion', 'bryce']
+    if any(small_place in place.lower() for small_place in small_places):
+        return 15000  # 15km for small national parks
+    
+    return base_radius
+
+def load_graph_with_cache(place: str, dist_m: float = None):
+    """Load graph with caching and memory optimization"""
+    if dist_m is None:
+        dist_m = optimize_for_memory(place)
+    
     cache_path = get_cache_path(place)
     
     # Try to load from cache first
@@ -69,21 +91,34 @@ def load_graph_with_cache(place: str, dist_m: float = 40000):
         except Exception as e:
             logger.warning(f"Failed to load cache: {e}")
     
-    # Load fresh data
+    # Load fresh data with memory monitoring
     try:
-        logger.info(f"Loading fresh graph for {place}")
+        logger.info(f"Loading fresh graph for {place} (radius: {dist_m/1000:.1f}km)")
+        logger.info(f"Memory before loading: {get_memory_usage():.1f}MB")
+        
         start_time = time.time()
+        
+        # Force garbage collection before loading
+        gc.collect()
         
         G = get_graph(place, dist_m)
         if G is None:
             return None
         
-        # Add speed data
+        logger.info(f"Graph loaded, memory: {get_memory_usage():.1f}MB")
+        
+        # Simplify graph to reduce memory usage
+        G = ox.simplify_graph(G)
+        logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+        
+        # Add speed data (this can be memory intensive)
         G = ox.add_edge_speeds(G)
         G = ox.add_edge_travel_times(G)
         
+        logger.info(f"Speed data added, memory: {get_memory_usage():.1f}MB")
+        
         load_time = time.time() - start_time
-        logger.info(f"Graph loaded in {load_time:.2f}s")
+        logger.info(f"Graph loaded in {load_time:.2f}s, final memory: {get_memory_usage():.1f}MB")
         
         # Cache the result
         try:
@@ -227,12 +262,14 @@ def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
 
 @app.route('/api/load-roads', methods=['POST'])
 def load_roads():
-    """Load road network for a given place with caching"""
+    """Load road network for a given place with memory optimization"""
     data = request.get_json()
     place = data.get('place', 'Golden, CO, USA')
-    dist_m = data.get('dist_m', 80000)  # Increased from 40000 to 80000 for better coverage
+    dist_m = data.get('dist_m')  # Let the function determine optimal radius
     
     try:
+        logger.info(f"Memory before loading roads: {get_memory_usage():.1f}MB")
+        
         G = load_graph_with_cache(place, dist_m)
         if G is None:
             return jsonify({'error': f"Could not load network for '{place}'"}), 400
@@ -244,6 +281,8 @@ def load_roads():
         road_data['edges'] = edges
         road_data['last_place'] = place
         
+        logger.info(f"Memory after loading roads: {get_memory_usage():.1f}MB")
+        
         return jsonify({
             'success': True,
             'message': 'Road network loaded successfully',
@@ -251,9 +290,10 @@ def load_roads():
             'node_count': len(G.nodes),
             'edge_count': len(G.edges),
             'named_roads': len(get_unique_road_names(edges)),
-            'search_radius_km': dist_m / 1000
+            'search_radius_km': optimize_for_memory(place) / 1000
         })
     except Exception as e:
+        logger.error(f"Error loading roads: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/road-names', methods=['GET'])

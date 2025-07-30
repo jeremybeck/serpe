@@ -9,3 +9,4 @@ pyproj
 requests
 tomli
 gunicorn
+psutil
