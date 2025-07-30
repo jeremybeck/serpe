@@ -1,7 +1,8 @@
 import axios from 'axios';
 
 // Configure axios base URL for the Flask API
-const API_BASE_URL = 'http://localhost:5050/api';
+// Use environment variable for production, fallback to localhost for development
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5050/api';
 
 // Create axios instance with default configuration
 const apiClient = axios.create({
