@@ -31,7 +31,11 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=[
+    "http://localhost:3000",
+    "https://serpe-dev.onrender.com",
+    "*"  # For development - remove this in production
+])
 
 # Global state (in production, use Redis or database)
 road_data = {
