@@ -144,6 +144,12 @@ function App() {
     }));
     setDiscoveredRoads(tripRoads);
     setIsPreviewMode(false);
+    
+    // Automatically open the road list panel after trip planning
+    if (tripRoads.length > 0) {
+      setIsRoadListOpen(true);
+      setCurrentRoadIndex(0);
+    }
   };
 
   const handleResetView = () => {

@@ -23,6 +23,8 @@ sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from core.fetch_roads import get_graph, get_named_edges, extract_road_geometry
 from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density
 from core.discover import discover_top_roads
+from core.trip_planner import find_route_with_fun_roads, get_trip_summary
+from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -341,6 +343,8 @@ def get_road_details():
         avg_mph = avg_kph * 0.621371
         time_min = road_edges['travel_time'].sum() / 60.0
         
+
+        
         # Calculate fractal dimensions
         coords_ll = coords
         transform_to_m = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
@@ -496,6 +500,87 @@ def get_all_roads():
         return jsonify({'roads': roads})
         
     except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/plan-trip', methods=['POST'])
+def plan_trip():
+    """Plan a trip with fun roads between origin and destination"""
+    try:
+        data = request.get_json()
+        origin = data.get('origin')
+        destination = data.get('destination')
+        min_road_length_mi = data.get('min_road_length_mi', 2.0)
+        min_speed_kph = data.get('min_speed_kph', 30.0)
+        peak_window_mi = data.get('peak_window_mi', 0.5)
+        max_detour_mi = data.get('max_detour_mi', 20.0)
+        max_fun_roads = data.get('max_fun_roads', 10)
+        
+        if not origin or not destination:
+            return jsonify({'error': 'Origin and destination are required'}), 400
+        
+        # Try external routing first (no road network required)
+        try:
+            logger.info("Attempting external routing...")
+            trip_data = find_route_with_fun_roads_external(
+                origin=origin,
+                destination=destination,
+                min_road_length_mi=min_road_length_mi,
+                min_speed_kph=min_speed_kph,
+                peak_window_mi=peak_window_mi,
+                max_detour_mi=max_detour_mi,
+                max_fun_roads=max_fun_roads
+            )
+            
+            # Generate trip summary
+            summary = get_trip_summary_external(trip_data)
+            
+            return jsonify({
+                'route': trip_data['route'],
+                'fun_roads': trip_data['fun_roads'],
+                'total_distance_mi': trip_data['total_distance_mi'],
+                'detour_distance_mi': trip_data['detour_distance_mi'],
+                'base_route_distance_mi': trip_data['base_route_distance_mi'],
+                'external_routing': trip_data['external_routing'],
+                'summary': summary
+            })
+            
+        except Exception as external_error:
+            logger.warning(f"External routing failed: {external_error}")
+            
+            # Fallback to OSMnx routing if road network is loaded
+            if road_data['G'] is None or road_data['edges'] is None:
+                return jsonify({'error': 'No road network loaded and external routing failed. Please load a road network first or check your API configuration.'}), 400
+            
+            logger.info("Falling back to OSMnx routing...")
+            G = road_data['G']
+            
+            # Find route with fun roads using OSMnx
+            trip_data = find_route_with_fun_roads(
+                G=G,
+                origin=origin,
+                destination=destination,
+                min_road_length_mi=min_road_length_mi,
+                min_speed_kph=min_speed_kph,
+                peak_window_mi=peak_window_mi,
+                max_detour_mi=max_detour_mi,
+                max_fun_roads=max_fun_roads
+            )
+            
+            # Generate trip summary
+            summary = get_trip_summary(trip_data)
+            
+            return jsonify({
+                'route': trip_data['route'],
+                'fun_roads': trip_data['fun_roads'],
+                'total_distance_mi': trip_data['total_distance_mi'],
+                'detour_distance_mi': trip_data['detour_distance_mi'],
+                'base_route_distance_mi': trip_data['base_route_distance_mi'],
+                'external_routing': trip_data.get('external_routing', False),
+                'summary': summary
+            })
+        
+    except Exception as e:
+        logger.error(f"Error planning trip: {e}")
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':

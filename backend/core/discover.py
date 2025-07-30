@@ -141,8 +141,6 @@ def discover_top_roads(
         curv_avg = total_absolute_curvature(xs, ys)
         curv_peak = peak_curvature_density(xs, ys, window_pts=50)
 
-
-
         results.append({
             'road_name': name,
             'length_mi': length_mi,

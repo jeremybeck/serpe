@@ -6,3 +6,5 @@ geopy
 flask
 flask-cors
 pyproj
+requests
+tomli

@@ -198,6 +198,22 @@ node_modules
 backend/cache/
 *.pkl
 *.json
+
+# Secrets and configuration files
+secrets.toml
+.env
+.env.local
+.env.development
+.env.production
+*.key
+*.pem
+*.p12
+*.pfx
+
+# API keys and sensitive data
+api_keys.txt
+credentials.json
+service-account-*.json
 !package.json
 !package-lock.json
 !tailwind.config.js
