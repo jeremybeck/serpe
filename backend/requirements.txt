@@ -1,0 +1,12 @@
+osmnx
+folium
+streamlit-folium
+matplotlib
+geopy
+flask
+flask-cors
+pyproj
+requests
+tomli
+gunicorn
+psutil

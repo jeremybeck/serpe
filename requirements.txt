@@ -1,5 +1,0 @@
-osmnx
-folium
-streamlit-folium
-matplotlib
-geopy
