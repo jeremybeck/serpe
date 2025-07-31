@@ -48,7 +48,8 @@ const RoadMap = ({
   onRoadClick,
   allRoads = [],
   isPreviewMode = false,
-  onRoadSelect 
+  onRoadSelect,
+  tripRoute = null
 }) => {
   const mapRef = useRef();
   const [popoverPosition, setPopoverPosition] = useState({ x: 0, y: 0 });
@@ -60,13 +61,24 @@ const RoadMap = ({
   const defaultZoom = 10;
 
   const getMapCenter = () => {
+    // Priority 1: Trip route center (highest priority)
+    if (tripRoute?.coordinates && tripRoute.coordinates.length > 0) {
+      const avgLat = tripRoute.coordinates.reduce((sum, coord) => sum + coord[1], 0) / tripRoute.coordinates.length;
+      const avgLon = tripRoute.coordinates.reduce((sum, coord) => sum + coord[0], 0) / tripRoute.coordinates.length;
+      return [avgLat, avgLon];
+    }
+    
+    // Priority 2: Selected road details center
     if (roadDetails?.geometry?.center) {
       return roadDetails.geometry.center;
     }
+    
+    // Priority 3: Preview road details center
     if (previewRoadDetails?.geometry?.center) {
       return previewRoadDetails.geometry.center;
     }
-    // If in preview mode and we have roads, calculate center from all roads
+    
+    // Priority 4: If in preview mode and we have roads, calculate center from all roads
     if (isPreviewMode && allRoads.length > 0) {
       const allCoords = allRoads.flatMap(road => 
         road.geometry?.coordinates || []
@@ -77,17 +89,30 @@ const RoadMap = ({
         return [avgLat, avgLon];
       }
     }
+    
     return defaultCenter;
   };
 
   const getMapZoom = () => {
+    // For trip routes, use a wider zoom to show the full route
+    if (tripRoute?.coordinates && tripRoute.coordinates.length > 0) {
+      return 9; // Wider zoom for trip routes
+    }
+    
+    // For trip routes (which have coordinates but no heatmap), use a wider zoom
+    if (roadDetails?.geometry?.coordinates && !roadDetails?.heatmap) {
+      return 10; // Wider zoom for trip routes
+    }
+    
     if (roadDetails?.geometry?.center || previewRoadDetails?.geometry?.center) {
       return 12;
     }
+    
     // If in preview mode, use a wider zoom to show all roads
     if (isPreviewMode && allRoads.length > 0) {
       return 10;
     }
+    
     return defaultZoom;
   };
 
@@ -268,6 +293,19 @@ const RoadMap = ({
           />
           
           <MapUpdater center={getMapCenter()} zoom={getMapZoom()} onMapMove={handleMapMove} />
+          
+          {/* Trip Route: Always show the main route when available */}
+          {tripRoute?.coordinates && (
+            <Polyline
+              positions={tripRoute.coordinates.map(coord => [coord[1], coord[0]])}
+              color="#10b981"
+              weight={8}
+              opacity={0.9}
+              eventHandlers={{
+                click: handlePolylineClick
+              }}
+            />
+          )}
           
           {/* Preview Mode: Show all roads in light grey */}
           {isPreviewMode && allRoads.map((road, index) => (

@@ -16,6 +16,8 @@ import hashlib
 import pandas as pd
 import geopandas as gpd
 import sys
+import psutil
+import gc
 
 # Add the backend directory to the path
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
@@ -23,13 +25,19 @@ sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from core.fetch_roads import get_graph, get_named_edges, extract_road_geometry
 from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density
 from core.discover import discover_top_roads
+from core.trip_planner import find_route_with_fun_roads, get_trip_summary
+from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=[
+    "http://localhost:3000",
+    "https://serpe-dev.onrender.com",
+    "*"  # For development - remove this in production
+])
 
 # Global state (in production, use Redis or database)
 road_data = {
@@ -49,8 +57,28 @@ def get_cache_path(place: str) -> str:
     return os.path.join(road_data['cache_dir'], f"{place_hash}.pkl")
 
 
-def load_graph_with_cache(place: str, dist_m: float = 40000):
-    """Load graph with caching to avoid repeated downloads"""
+def get_memory_usage():
+    """Get current memory usage in MB"""
+    process = psutil.Process(os.getpid())
+    return process.memory_info().rss / 1024 / 1024
+
+def optimize_for_memory(place: str) -> float:
+    """Determine optimal search radius based on place size and available memory"""
+    # Start with smaller radius for memory-constrained environments
+    base_radius = 20000  # 20km instead of 40km
+    
+    # For very small places, use even smaller radius
+    small_places = ['capitol reef', 'moab', 'arches', 'zion', 'bryce']
+    if any(small_place in place.lower() for small_place in small_places):
+        return 15000  # 15km for small national parks
+    
+    return base_radius
+
+def load_graph_with_cache(place: str, dist_m: float = None):
+    """Load graph with caching and memory optimization"""
+    if dist_m is None:
+        dist_m = optimize_for_memory(place)
+    
     cache_path = get_cache_path(place)
     
     # Try to load from cache first
@@ -63,21 +91,34 @@ def load_graph_with_cache(place: str, dist_m: float = 40000):
         except Exception as e:
             logger.warning(f"Failed to load cache: {e}")
     
-    # Load fresh data
+    # Load fresh data with memory monitoring
     try:
-        logger.info(f"Loading fresh graph for {place}")
+        logger.info(f"Loading fresh graph for {place} (radius: {dist_m/1000:.1f}km)")
+        logger.info(f"Memory before loading: {get_memory_usage():.1f}MB")
+        
         start_time = time.time()
+        
+        # Force garbage collection before loading
+        gc.collect()
         
         G = get_graph(place, dist_m)
         if G is None:
             return None
         
-        # Add speed data
+        logger.info(f"Graph loaded, memory: {get_memory_usage():.1f}MB")
+        
+        # Simplify graph to reduce memory usage
+        G = ox.simplify_graph(G)
+        logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+        
+        # Add speed data (this can be memory intensive)
         G = ox.add_edge_speeds(G)
         G = ox.add_edge_travel_times(G)
         
+        logger.info(f"Speed data added, memory: {get_memory_usage():.1f}MB")
+        
         load_time = time.time() - start_time
-        logger.info(f"Graph loaded in {load_time:.2f}s")
+        logger.info(f"Graph loaded in {load_time:.2f}s, final memory: {get_memory_usage():.1f}MB")
         
         # Cache the result
         try:
@@ -221,12 +262,14 @@ def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
 
 @app.route('/api/load-roads', methods=['POST'])
 def load_roads():
-    """Load road network for a given place with caching"""
+    """Load road network for a given place with memory optimization"""
     data = request.get_json()
     place = data.get('place', 'Golden, CO, USA')
-    dist_m = data.get('dist_m', 80000)  # Increased from 40000 to 80000 for better coverage
+    dist_m = data.get('dist_m')  # Let the function determine optimal radius
     
     try:
+        logger.info(f"Memory before loading roads: {get_memory_usage():.1f}MB")
+        
         G = load_graph_with_cache(place, dist_m)
         if G is None:
             return jsonify({'error': f"Could not load network for '{place}'"}), 400
@@ -238,6 +281,8 @@ def load_roads():
         road_data['edges'] = edges
         road_data['last_place'] = place
         
+        logger.info(f"Memory after loading roads: {get_memory_usage():.1f}MB")
+        
         return jsonify({
             'success': True,
             'message': 'Road network loaded successfully',
@@ -245,9 +290,10 @@ def load_roads():
             'node_count': len(G.nodes),
             'edge_count': len(G.edges),
             'named_roads': len(get_unique_road_names(edges)),
-            'search_radius_km': dist_m / 1000
+            'search_radius_km': optimize_for_memory(place) / 1000
         })
     except Exception as e:
+        logger.error(f"Error loading roads: {e}")
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/road-names', methods=['GET'])
@@ -340,6 +386,8 @@ def get_road_details():
         avg_kph = road_edges['speed_kph'].dropna().mean()
         avg_mph = avg_kph * 0.621371
         time_min = road_edges['travel_time'].sum() / 60.0
+        
+
         
         # Calculate fractal dimensions
         coords_ll = coords
@@ -496,6 +544,87 @@ def get_all_roads():
         return jsonify({'roads': roads})
         
     except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/plan-trip', methods=['POST'])
+def plan_trip():
+    """Plan a trip with fun roads between origin and destination"""
+    try:
+        data = request.get_json()
+        origin = data.get('origin')
+        destination = data.get('destination')
+        min_road_length_mi = data.get('min_road_length_mi', 2.0)
+        min_speed_kph = data.get('min_speed_kph', 30.0)
+        peak_window_mi = data.get('peak_window_mi', 0.5)
+        max_detour_mi = data.get('max_detour_mi', 20.0)
+        max_fun_roads = data.get('max_fun_roads', 10)
+        
+        if not origin or not destination:
+            return jsonify({'error': 'Origin and destination are required'}), 400
+        
+        # Try external routing first (no road network required)
+        try:
+            logger.info("Attempting external routing...")
+            trip_data = find_route_with_fun_roads_external(
+                origin=origin,
+                destination=destination,
+                min_road_length_mi=min_road_length_mi,
+                min_speed_kph=min_speed_kph,
+                peak_window_mi=peak_window_mi,
+                max_detour_mi=max_detour_mi,
+                max_fun_roads=max_fun_roads
+            )
+            
+            # Generate trip summary
+            summary = get_trip_summary_external(trip_data)
+            
+            return jsonify({
+                'route': trip_data['route'],
+                'fun_roads': trip_data['fun_roads'],
+                'total_distance_mi': trip_data['total_distance_mi'],
+                'detour_distance_mi': trip_data['detour_distance_mi'],
+                'base_route_distance_mi': trip_data['base_route_distance_mi'],
+                'external_routing': trip_data['external_routing'],
+                'summary': summary
+            })
+            
+        except Exception as external_error:
+            logger.warning(f"External routing failed: {external_error}")
+            
+            # Fallback to OSMnx routing if road network is loaded
+            if road_data['G'] is None or road_data['edges'] is None:
+                return jsonify({'error': 'No road network loaded and external routing failed. Please load a road network first or check your API configuration.'}), 400
+            
+            logger.info("Falling back to OSMnx routing...")
+            G = road_data['G']
+            
+            # Find route with fun roads using OSMnx
+            trip_data = find_route_with_fun_roads(
+                G=G,
+                origin=origin,
+                destination=destination,
+                min_road_length_mi=min_road_length_mi,
+                min_speed_kph=min_speed_kph,
+                peak_window_mi=peak_window_mi,
+                max_detour_mi=max_detour_mi,
+                max_fun_roads=max_fun_roads
+            )
+            
+            # Generate trip summary
+            summary = get_trip_summary(trip_data)
+            
+            return jsonify({
+                'route': trip_data['route'],
+                'fun_roads': trip_data['fun_roads'],
+                'total_distance_mi': trip_data['total_distance_mi'],
+                'detour_distance_mi': trip_data['detour_distance_mi'],
+                'base_route_distance_mi': trip_data['base_route_distance_mi'],
+                'external_routing': trip_data.get('external_routing', False),
+                'summary': summary
+            })
+        
+    except Exception as e:
+        logger.error(f"Error planning trip: {e}")
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':

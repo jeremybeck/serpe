@@ -1,7 +1,8 @@
 import axios from 'axios';
 
 // Configure axios base URL for the Flask API
-const API_BASE_URL = 'http://localhost:5050/api';
+// Use environment variable for production, fallback to localhost for development
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5050/api';
 
 // Create axios instance with default configuration
 const apiClient = axios.create({
@@ -43,6 +44,7 @@ export const discoverRoads = async (criteria) => {
 export const getRoadDetails = async (roadName) => {
   try {
     const response = await apiClient.post('/road-details', { road_name: roadName });
+    console.log('API response for road details:', response.data);
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.error || 'Failed to get road details');
@@ -64,5 +66,14 @@ export const getStatus = async () => {
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.error || 'Failed to get status');
+  }
+};
+
+export const planTrip = async (tripParams) => {
+  try {
+    const response = await apiClient.post('/plan-trip', tripParams);
+    return response.data;
+  } catch (error) {
+    throw new Error(error.response?.data?.error || 'Failed to plan trip');
   }
 }; 
