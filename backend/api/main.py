@@ -108,8 +108,8 @@ def load_graph_with_cache(place: str, dist_m: float = None):
         logger.info(f"Graph loaded, memory: {get_memory_usage():.1f}MB")
         
         # Simplify graph to reduce memory usage
-        G = ox.simplify_graph(G)
-        logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+        #G = ox.simplify_graph(G)
+        #logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
         
         # Add speed data (this can be memory intensive)
         G = ox.add_edge_speeds(G)
