@@ -65,12 +65,7 @@ def get_memory_usage():
 def optimize_for_memory(place: str) -> float:
     """Determine optimal search radius based on place size and available memory"""
     # Start with smaller radius for memory-constrained environments
-    base_radius = 20000  # 20km instead of 40km
-    
-    # For very small places, use even smaller radius
-    small_places = ['capitol reef', 'moab', 'arches', 'zion', 'bryce']
-    if any(small_place in place.lower() for small_place in small_places):
-        return 15000  # 15km for small national parks
+    base_radius = 40000  # 20km instead of 40k
     
     return base_radius
 
@@ -290,7 +285,7 @@ def load_roads():
             'node_count': len(G.nodes),
             'edge_count': len(G.edges),
             'named_roads': len(get_unique_road_names(edges)),
-            'search_radius_km': optimize_for_memory(place) / 1000
+            'search_radius_km': optimize_for_memory(place)
         })
     except Exception as e:
         logger.error(f"Error loading roads: {e}")
