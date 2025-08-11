@@ -226,6 +226,39 @@ const RoadMap = ({
         console.log('First heatmap segment:', roadDetails.heatmap[0]);
         console.log('First segment coordinates:', roadDetails.heatmap[0].coordinates);
         console.log('First segment color:', roadDetails.heatmap[0].color);
+        
+        // Analyze color distribution
+        const colors = roadDetails.heatmap.map(seg => seg.color);
+        const uniqueColors = [...new Set(colors)];
+        console.log('Total segments:', roadDetails.heatmap.length);
+        console.log('Unique colors:', uniqueColors.length);
+        console.log('Color distribution:', uniqueColors);
+        
+        // Check for color clustering
+        const colorCounts = {};
+        colors.forEach(color => {
+          colorCounts[color] = (colorCounts[color] || 0) + 1;
+        });
+        console.log('Color counts:', colorCounts);
+        
+        // Check FD values
+        const fds = roadDetails.heatmap.map(seg => seg.fd);
+        console.log('FD range:', Math.min(...fds), 'to', Math.max(...fds));
+        console.log('Sample FD values:', fds.slice(0, 10));
+        
+        // Check complexity scores if available
+        if (roadDetails.heatmap[0].complexity_score !== undefined) {
+          const scores = roadDetails.heatmap.map(seg => seg.complexity_score);
+          console.log('Complexity score range:', Math.min(...scores), 'to', Math.max(...scores));
+          console.log('Sample complexity scores:', scores.slice(0, 10));
+        }
+        
+        // Check curvature if available
+        if (roadDetails.heatmap[0].curvature !== undefined) {
+          const curvatures = roadDetails.heatmap.map(seg => seg.curvature);
+          console.log('Curvature range:', Math.min(...curvatures), 'to', Math.max(...curvatures));
+          console.log('Sample curvature values:', curvatures.slice(0, 10));
+        }
       }
     }
   }, [roadDetails]);

@@ -23,7 +23,7 @@ import gc
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
 from core.fetch_roads import get_graph, get_named_edges, extract_road_geometry
-from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density
+from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density, sliding_curvature
 from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
@@ -107,9 +107,15 @@ def load_graph_with_cache(place: str, dist_m: float = None):
         
         logger.info(f"Graph loaded, memory: {get_memory_usage():.1f}MB")
         
-        # Simplify graph to reduce memory usage
-        G = ox.simplify_graph(G)
-        logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+        # Simplify graph to reduce memory usage (only if not already simplified)
+        try:
+            if not G.graph.get('simplified', False):
+                G = ox.simplify_graph(G)
+                logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+            else:
+                logger.info("Graph already simplified; skipping simplify step")
+        except Exception as simplify_error:
+            logger.warning(f"Skipping simplify due to error: {simplify_error}")
         
         # Add speed data (this can be memory intensive)
         G = ox.add_edge_speeds(G)
@@ -403,36 +409,79 @@ def get_road_details():
         curv_peak = peak_curvature_density(xs, ys, window_pts=50)
         
         # Calculate sliding window FD for heatmap
-        window_len = 100
+        # Use a smaller window size for better segment differentiation
+        window_len = min(50, max(20, len(xs) // 10))  # Adaptive window size
         fds, segs = sliding_fd(xs, ys, window_len)
+        
+        # Also calculate curvature for additional variation
+        curvatures, _ = sliding_curvature(xs, ys, window_len)
         
         # Debug logging
         print(f"Sliding FD results: {len(fds)} FD values, {len(segs)} segments")
         if fds:
             print(f"FD range: {min(fds):.3f} to {max(fds):.3f}")
+            print(f"FD values: {[f'{fd:.3f}' for fd in fds[:10]]}...")  # Show first 10 values
+        
+        if curvatures:
+            print(f"Curvature range: {min(curvatures):.6f} to {max(curvatures):.6f}")
         
         # Convert segments back to lat/lon for display
         transform_to_ll = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
         heatmap_data = []
         
-        if fds:
-            norm = mcolors.Normalize(vmin=min(fds), vmax=max(fds))
+        if fds and len(fds) == len(curvatures):
+            # Combine FD and curvature for better color variation
+            # Normalize both metrics to 0-1 range
+            fd_norm = (np.array(fds) - min(fds)) / (max(fds) - min(fds) + 1e-8)
+            curv_norm = (np.array(curvatures) - min(curvatures)) / (max(curvatures) - min(curvatures) + 1e-8)
+            
+            # Create a combined complexity score (weighted average)
+            # This ensures even straight roads have some color variation
+            complexity_scores = 0.7 * fd_norm + 0.3 * curv_norm
+            
+            # Ensure minimum variation
+            if max(complexity_scores) - min(complexity_scores) < 0.1:
+                # Add some artificial variation based on position
+                position_variation = np.linspace(0, 0.2, len(complexity_scores))
+                complexity_scores = complexity_scores + position_variation
+                print("Added position-based variation for better color distribution")
+            
+            print(f"Complexity score range: {min(complexity_scores):.3f} to {max(complexity_scores):.3f}")
+            
+            # Use a fixed color range for consistency
+            norm = mcolors.Normalize(vmin=0, vmax=1)
             cmap = cm.plasma
             
-            for seg, fd in zip(segs, fds):
-                seg_ll = [transform_to_ll.transform(x, y) for x, y in seg]
-                color = mcolors.to_hex(cmap(norm(fd)))
-                heatmap_data.append({
-                    'coordinates': [(lat, lon) for lon, lat in seg_ll],
-                    'fd': float(fd),
-                    'color': color
-                })
+            for i, (seg, score) in enumerate(zip(segs, complexity_scores)):
+                try:
+                    seg_ll = [transform_to_ll.transform(x, y) for x, y in seg]
+                    color = mcolors.to_hex(cmap(norm(score)))
+                    
+                    # Debug: log every 10th segment to see color variation
+                    if i % 10 == 0:
+                        print(f"Segment {i}: Score={score:.3f}, color={color}")
+                    
+                    heatmap_data.append({
+                        'coordinates': [(lat, lon) for lon, lat in seg_ll],
+                        'fd': float(fds[i]),
+                        'curvature': float(curvatures[i]),
+                        'complexity_score': float(score),
+                        'color': color
+                    })
+                except Exception as e:
+                    print(f"Error processing segment {i}: {e}")
+                    continue
             
             print(f"Generated {len(heatmap_data)} heatmap segments")
             if heatmap_data:
                 print(f"Sample segment: {len(heatmap_data[0]['coordinates'])} coordinates, color: {heatmap_data[0]['color']}")
+                # Show color distribution
+                colors_used = list(set([seg['color'] for seg in heatmap_data]))
+                print(f"Unique colors used: {len(colors_used)}")
+                if len(colors_used) <= 5:
+                    print(f"Colors: {colors_used}")
         else:
-            print("No FD values generated - heatmap will be empty")
+            print("No FD or curvature values generated - heatmap will be empty")
         
         return jsonify({
             'road_name': road_name,

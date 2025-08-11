@@ -218,12 +218,40 @@ const RoadDetails = ({ details }) => {
                 Warmer colors indicate more complex/twisty sections.
               </p>
               
+              {/* Enhanced color scale with actual values */}
               <div className="space-y-2">
                 <div className="flex justify-between text-sm text-gray-600">
                   <span>Straight</span>
                   <span>Twisty</span>
                 </div>
                 <div className="h-4 rounded-lg bg-gradient-to-r from-green-500 via-orange-500 via-red-500 to-purple-600" />
+                
+                {/* Show actual FD range */}
+                {heatmap.length > 0 && (
+                  <div className="text-xs text-gray-500 text-center space-y-1">
+                    <div>FD Range: {Math.min(...heatmap.map(h => h.fd)).toFixed(3)} - {Math.max(...heatmap.map(h => h.fd)).toFixed(3)}</div>
+                    {heatmap[0].curvature !== undefined && (
+                      <div>Curvature Range: {Math.min(...heatmap.map(h => h.curvature)).toFixed(6)} - {Math.max(...heatmap.map(h => h.curvature)).toFixed(6)}</div>
+                    )}
+                    {heatmap[0].complexity_score !== undefined && (
+                      <div>Complexity Score: {Math.min(...heatmap.map(h => h.complexity_score)).toFixed(3)} - {Math.max(...heatmap.map(h => h.complexity_score)).toFixed(3)}</div>
+                    )}
+                  </div>
+                )}
+                
+                {/* Show color distribution */}
+                <div className="text-xs text-gray-500 space-y-1">
+                  <div>Segments: {heatmap.length}</div>
+                  <div>Unique Colors: {new Set(heatmap.map(h => h.color)).size}</div>
+                  {heatmap.length > 0 && (
+                    <>
+                      <div>FD Variation: {Math.max(...heatmap.map(h => h.fd)) - Math.min(...heatmap.map(h => h.fd)) > 0.05 ? 'Good' : 'Low - may appear solid'}</div>
+                      {heatmap[0].complexity_score !== undefined && (
+                        <div>Complexity Variation: {Math.max(...heatmap.map(h => h.complexity_score)) - Math.min(...heatmap.map(h => h.complexity_score)) > 0.1 ? 'Good' : 'Low - may appear solid'}</div>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>
