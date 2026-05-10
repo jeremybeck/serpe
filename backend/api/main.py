@@ -27,6 +27,7 @@ from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curva
 from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
+from core.precomputed import query_precomputed
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -160,7 +161,53 @@ def get_filtered_edges(G, min_length_m: float = 50):
     return edges
 
 
-def discover_roads_optimized(G, edges, min_len: float, min_speed: float, 
+def _serialize_roads(roads_gdf, max_roads: int = None) -> list:
+    """Convert a roads GeoDataFrame (discover_top_roads schema) to a JSON-serializable list."""
+    results = []
+    for idx, row in roads_gdf.iterrows():
+        geom = row['geometry']
+        if isinstance(geom, MultiLineString):
+            coords = []
+            for part in geom.geoms:
+                coords.extend(list(part.coords))
+        elif isinstance(geom, LineString):
+            coords = list(geom.coords)
+        else:
+            try:
+                if hasattr(geom, 'coords'):
+                    coords = list(geom.coords)
+                elif hasattr(geom, 'geoms'):
+                    coords = []
+                    for part in geom.geoms:
+                        if hasattr(part, 'coords'):
+                            coords.extend(list(part.coords))
+                else:
+                    logger.warning(f"Cannot extract coordinates from geometry type {type(geom)} for road {row['road_name']}")
+                    continue
+            except Exception as e:
+                logger.warning(f"Error extracting coordinates for road {row['road_name']}: {e}")
+                continue
+
+        results.append({
+            'road_name': row['road_name'],
+            'length_mi': float(row['length_mi']),
+            'avg_speed_kph': float(row['avg_speed_kph']),
+            'fd_overall': float(row['fd_overall']),
+            'fd_peak': float(row['fd_peak']),
+            'curvature_avg': float(row['curvature_avg']),
+            'curvature_peak': float(row['curvature_peak']),
+            'geometry': {
+                'coordinates': coords,
+                'center': [float(np.mean([pt[1] for pt in coords])), float(np.mean([pt[0] for pt in coords]))]
+            }
+        })
+
+    if max_roads and len(results) > max_roads:
+        results = results[:max_roads]
+    return results
+
+
+def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
                            peak_window: float, max_roads: int = 50):
     """
     Original road discovery approach that properly joins segments
@@ -205,56 +252,8 @@ def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
     else:
         logger.info("CO-92 NOT found in discovery results")
     
-    # Convert to list of dictionaries for API response
-    results = []
-    for idx, row in roads_gdf.iterrows():
-        # Convert geometry to coordinates for JSON serialization
-        geom = row['geometry']
-        if isinstance(geom, MultiLineString):
-            # MultiLineString: flatten all parts
-            coords = []
-            for part in geom.geoms:
-                coords.extend(list(part.coords))
-        elif isinstance(geom, LineString):
-            # LineString: get coordinates directly
-            coords = list(geom.coords)
-        else:
-            # Handle other geometry types safely
-            try:
-                if hasattr(geom, 'coords'):
-                    coords = list(geom.coords)
-                elif hasattr(geom, 'geoms'):
-                    # GeometryCollection or other multi-part geometry
-                    coords = []
-                    for part in geom.geoms:
-                        if hasattr(part, 'coords'):
-                            coords.extend(list(part.coords))
-                else:
-                    # Skip this road if we can't extract coordinates
-                    logger.warning(f"Cannot extract coordinates from geometry type {type(geom)} for road {row['road_name']}")
-                    continue
-            except Exception as e:
-                logger.warning(f"Error extracting coordinates for road {row['road_name']}: {e}")
-                continue
-        
-        results.append({
-            'road_name': row['road_name'],
-            'length_mi': float(row['length_mi']),
-            'avg_speed_kph': float(row['avg_speed_kph']),
-            'fd_overall': float(row['fd_overall']),
-            'fd_peak': float(row['fd_peak']),
-            'curvature_avg': float(row['curvature_avg']),
-            'curvature_peak': float(row['curvature_peak']),
-            'geometry': {
-                'coordinates': coords,
-                'center': [float(np.mean([pt[1] for pt in coords])), float(np.mean([pt[0] for pt in coords]))]
-            }
-        })
-    
-    # Limit results if needed
-    if max_roads and len(results) > max_roads:
-        results = results[:max_roads]
-    
+    results = _serialize_roads(roads_gdf, max_roads=max_roads)
+
     discovery_time = time.time() - start_time
     logger.info(f"Discovery completed in {discovery_time:.2f}s, found {len(results)} roads")
     
@@ -321,6 +320,16 @@ def discover_roads():
     max_roads = data.get('max_roads', 50)  # Limit for performance
     
     try:
+        # Fast path: serve from precomputed parquet if available for this area
+        bounds = road_data['edges'].total_bounds  # (minx, miny, maxx, maxy) in EPSG:4326
+        min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
+        precomp = query_precomputed(tuple(bounds), min_len_mi=min_len,
+                                    min_speed_kph=min_speed_kph, max_roads=max_roads)
+        if precomp is not None:
+            logger.info(f"Serving {len(precomp)} roads from precomputed cache")
+            return jsonify({'roads': _serialize_roads(precomp), 'source': 'precomputed'})
+
+        # Fall back to live OSMnx computation
         roads = discover_roads_optimized(
             road_data['G'],
             edges=road_data['edges'],
@@ -329,7 +338,7 @@ def discover_roads():
             peak_window=peak_window,
             max_roads=max_roads
         )
-        
+
         return jsonify({'roads': roads})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
