@@ -199,6 +199,13 @@ backend/cache/
 *.pkl
 *.json
 
+# Generated data artifacts (large files, regenerate via notebook)
+backend/data/
+exploration/osm_pipeline/
+
+# IDE
+.idea/
+
 # Secrets and configuration files
 secrets.toml
 .env
