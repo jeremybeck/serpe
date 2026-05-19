@@ -10,3 +10,4 @@ requests
 tomli
 gunicorn
 psutil
+setuptools<70

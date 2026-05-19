@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Settings, X, List, Route } from 'lucide-react';
+import { MapPin, Settings, X, List } from 'lucide-react';
 import DiscoverMode from './components/DiscoverMode';
 import RoadDetails from './components/RoadDetails';
 import RoadMap from './components/RoadMap';
-import TripPlanner from './components/TripPlanner';
 import SidePanel from './components/ui/side-panel';
 import BottomSheet from './components/ui/bottom-sheet';
 import FloatingActions from './components/ui/floating-actions';
@@ -23,10 +22,8 @@ function App() {
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [isRoadListOpen, setIsRoadListOpen] = useState(false);
-  const [isTripPlannerOpen, setIsTripPlannerOpen] = useState(false);
   const [showMap, setShowMap] = useState(true);
   const [isPreviewMode, setIsPreviewMode] = useState(true); // Start in preview mode
-  const [tripData, setTripData] = useState(null);
 
   React.useEffect(() => {
     checkStatus();
@@ -50,19 +47,13 @@ function App() {
       setIsRoadListOpen(false);
     }
     
-    // If the road already has coordinates (from trip planning), use it directly
-    if (road.coordinates && road.geometry) {
-      console.log('Using existing road data:', road);
-      setRoadDetails(road);
-    } else {
-      // Load road details when a road is selected
-      try {
-        const details = await getRoadDetails(road.road_name);
-        console.log('Loaded road details from API:', details);
-        setRoadDetails(details);
-      } catch (err) {
-        console.error('Failed to load road details:', err);
-      }
+    // Load road details when a road is selected
+    try {
+      const details = await getRoadDetails(road.road_name);
+      console.log('Loaded road details from API:', details);
+      setRoadDetails(details);
+    } catch (err) {
+      console.error('Failed to load road details:', err);
     }
   };
 
@@ -100,56 +91,6 @@ function App() {
 
   const handleFilter = () => {
     setIsSidePanelOpen(true);
-  };
-
-  const handleTripPlanner = () => {
-    setIsTripPlannerOpen(true);
-  };
-
-  const handleTripPlanned = (tripResult) => {
-    console.log('App received trip result:', tripResult);
-    setTripData(tripResult);
-    setIsTripPlannerOpen(false);
-    
-    // Set the trip route as the selected road for map display
-    const coordinates = tripResult.route.coordinates;
-    const avgLat = coordinates.reduce((sum, coord) => sum + coord[1], 0) / coordinates.length;
-    const avgLon = coordinates.reduce((sum, coord) => sum + coord[0], 0) / coordinates.length;
-    
-    const tripRoute = {
-      road_name: `Trip: ${tripResult.route.instructions[0]} to ${tripResult.route.instructions[2]}`,
-      length_mi: tripResult.route.distance_mi,
-      coordinates: tripResult.route.coordinates,
-      geometry: {
-        coordinates: tripResult.route.coordinates,
-        center: [avgLat, avgLon]
-      }
-    };
-    // Don't set trip route as roadDetails - keep it separate for tripRoute prop
-    setSelectedRoad(null);
-    setRoadDetails(null);
-    
-    // Convert trip fun roads to discovered roads format for map display
-    const tripRoads = tripResult.fun_roads.map(road => ({
-      road_name: road.road_name,
-      length_mi: road.length_mi,
-      fd_overall: road.fd_overall,
-      fd_peak: road.fd_peak,
-      total_curvature: road.total_curvature,
-      peak_curvature_density: road.peak_curvature_density,
-      coordinates: road.coordinates,
-      geometry: {
-        coordinates: road.coordinates
-      }
-    }));
-    setDiscoveredRoads(tripRoads);
-    setIsPreviewMode(false);
-    
-    // Automatically open the road list panel after trip planning
-    if (tripRoads.length > 0) {
-      setIsRoadListOpen(true);
-      setCurrentRoadIndex(0);
-    }
   };
 
   const handleResetView = () => {
@@ -280,17 +221,6 @@ function App() {
                   )}
                 </Button>
               )}
-              
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsTripPlannerOpen(true)}
-                className="hidden md:flex"
-              >
-                <Route className="h-4 w-4 mr-2" />
-                Trip Planner
-              </Button>
-              
               <Button
                 variant="outline"
                 size="sm"
@@ -323,7 +253,6 @@ function App() {
                 allRoads={allRoads}
                 isPreviewMode={isPreviewMode}
                 onRoadSelect={handleRoadSelect}
-                tripRoute={tripData?.route}
               />
             </motion.div>
           ) : (
@@ -351,7 +280,6 @@ function App() {
           onResetView={handleResetView}
           onToggleList={handleToggleList}
           onToggleMap={handleToggleMap}
-          onTripPlanner={() => setIsTripPlannerOpen(true)}
           showList={!showMap}
           showMap={showMap}
         />
@@ -399,18 +327,6 @@ function App() {
             currentPlace={status?.last_place || ''}
           />
         </div>
-      </SidePanel>
-
-      {/* Side Panel for Trip Planner */}
-      <SidePanel
-        isOpen={isTripPlannerOpen}
-        onClose={() => setIsTripPlannerOpen(false)}
-        title="Trip Planner"
-      >
-        <TripPlanner 
-          onTripPlanned={handleTripPlanned}
-          onClose={() => setIsTripPlannerOpen(false)}
-        />
       </SidePanel>
 
       {/* Road List Panel */}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Filter, RotateCcw, Map, List, Route } from 'lucide-react';
+import { Filter, RotateCcw, Map, List } from 'lucide-react';
 import { Button } from './button';
 
 const FloatingActions = ({ 
@@ -8,7 +8,6 @@ const FloatingActions = ({
   onResetView, 
   onToggleList, 
   onToggleMap,
-  onTripPlanner,
   showList = false,
   showMap = true 
 }) => {
@@ -44,26 +43,11 @@ const FloatingActions = ({
         </Button>
       </motion.div>
 
-      {/* Trip Planner Button */}
-      <motion.div
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ delay: 0.3 }}
-      >
-        <Button
-          size="icon"
-          className="h-12 w-12 rounded-full shadow-lg bg-green-600 hover:bg-green-700 text-white"
-          onClick={onTripPlanner}
-        >
-          <Route className="h-5 w-5" />
-        </Button>
-      </motion.div>
-
       {/* Toggle Map/List Button */}
       <motion.div
         initial={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        transition={{ delay: 0.4 }}
+        transition={{ delay: 0.3 }}
       >
         <Button
           size="icon"

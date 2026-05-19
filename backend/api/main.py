@@ -3,7 +3,6 @@ from flask_cors import CORS
 import osmnx as ox
 import folium
 import numpy as np
-import matplotlib.cm as cm
 import matplotlib.colors as mcolors
 from pyproj import Transformer
 import json
@@ -23,10 +22,11 @@ import gc
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
 from core.fetch_roads import get_graph, get_named_edges, extract_road_geometry
-from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density
+from core.fractal import resample, fractal_dim, total_absolute_curvature, peak_curvature_density
 from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
+from core.precomputed import query_precomputed
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -47,6 +47,8 @@ road_data = {
     'cache_dir': 'cache'
 }
 
+CURVATURE_HEATMAP_MAX = 0.015
+
 # Ensure cache directory exists
 os.makedirs(road_data['cache_dir'], exist_ok=True)
 
@@ -62,15 +64,78 @@ def get_memory_usage():
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024
 
+
+def build_curvature_heatmap(coords_ll, xs, ys, window_len):
+    """
+    Build display-ready heatmap segments.
+
+    Each output segment is one visible span between adjacent road points. The
+    color is based on curvature from a centered local window, which avoids
+    drawing heavily overlapping sliding-window polylines on the frontend.
+    """
+    if len(coords_ll) < 2 or len(xs) < 2 or len(ys) < 2:
+        return []
+
+    half_window = max(1, window_len // 2)
+    values = []
+
+    for i in range(len(xs) - 1):
+        start = max(0, i - half_window + 1)
+        end = min(len(xs), i + half_window + 2)
+
+        if end - start < 3:
+            if start == 0:
+                end = min(len(xs), 3)
+            else:
+                start = max(0, end - 3)
+
+        seg_x = xs[start:end]
+        seg_y = ys[start:end]
+        curvature = total_absolute_curvature(seg_x, seg_y) if len(seg_x) >= 3 else 0.0
+        fd = fractal_dim(seg_x, seg_y) if len(seg_x) >= 2 else 1.0
+        values.append((curvature, fd))
+
+    curvatures = np.array([curvature for curvature, _ in values], dtype=float)
+    curv_min = float(np.min(curvatures))
+    curv_max = float(np.max(curvatures))
+    scores = np.clip(curvatures / CURVATURE_HEATMAP_MAX, 0, 1)
+
+    cmap = mcolors.LinearSegmentedColormap.from_list(
+        "curvature_heatmap",
+        [
+            (0.00, "#2563eb"),
+            (0.15, "#7c3aed"),
+            (0.45, "#facc15"),
+            (0.72, "#f97316"),
+            (1.00, "#dc2626"),
+        ],
+    )
+
+    heatmap_data = []
+    for i, ((curvature, fd), score) in enumerate(zip(values, scores)):
+        lon1, lat1 = coords_ll[i]
+        lon2, lat2 = coords_ll[i + 1]
+        heatmap_data.append({
+            'coordinates': [(float(lat1), float(lon1)), (float(lat2), float(lon2))],
+            'fd': float(fd),
+            'curvature': float(curvature),
+            'curvature_score': float(score),
+            'curvature_scale_max': CURVATURE_HEATMAP_MAX,
+            'color': mcolors.to_hex(cmap(float(score)))
+        })
+
+    logger.info(
+        "Generated %s curvature heatmap segments; curvature range %.6f to %.6f",
+        len(heatmap_data),
+        curv_min,
+        curv_max,
+    )
+    return heatmap_data
+
 def optimize_for_memory(place: str) -> float:
     """Determine optimal search radius based on place size and available memory"""
     # Start with smaller radius for memory-constrained environments
-    base_radius = 20000  # 20km instead of 40km
-    
-    # For very small places, use even smaller radius
-    small_places = ['capitol reef', 'moab', 'arches', 'zion', 'bryce']
-    if any(small_place in place.lower() for small_place in small_places):
-        return 15000  # 15km for small national parks
+    base_radius = 40000  # 20km instead of 40k
     
     return base_radius
 
@@ -107,9 +172,15 @@ def load_graph_with_cache(place: str, dist_m: float = None):
         
         logger.info(f"Graph loaded, memory: {get_memory_usage():.1f}MB")
         
-        # Simplify graph to reduce memory usage
-        G = ox.simplify_graph(G)
-        logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+        # Simplify graph to reduce memory usage (only if not already simplified)
+        try:
+            if not G.graph.get('simplified', False):
+                G = ox.simplify_graph(G)
+                logger.info(f"Graph simplified, memory: {get_memory_usage():.1f}MB")
+            else:
+                logger.info("Graph already simplified; skipping simplify step")
+        except Exception as simplify_error:
+            logger.warning(f"Skipping simplify due to error: {simplify_error}")
         
         # Add speed data (this can be memory intensive)
         G = ox.add_edge_speeds(G)
@@ -159,7 +230,53 @@ def get_filtered_edges(G, min_length_m: float = 50):
     return edges
 
 
-def discover_roads_optimized(G, edges, min_len: float, min_speed: float, 
+def _serialize_roads(roads_gdf, max_roads: int = None) -> list:
+    """Convert a roads GeoDataFrame (discover_top_roads schema) to a JSON-serializable list."""
+    results = []
+    for idx, row in roads_gdf.iterrows():
+        geom = row['geometry']
+        if isinstance(geom, MultiLineString):
+            coords = []
+            for part in geom.geoms:
+                coords.extend(list(part.coords))
+        elif isinstance(geom, LineString):
+            coords = list(geom.coords)
+        else:
+            try:
+                if hasattr(geom, 'coords'):
+                    coords = list(geom.coords)
+                elif hasattr(geom, 'geoms'):
+                    coords = []
+                    for part in geom.geoms:
+                        if hasattr(part, 'coords'):
+                            coords.extend(list(part.coords))
+                else:
+                    logger.warning(f"Cannot extract coordinates from geometry type {type(geom)} for road {row['road_name']}")
+                    continue
+            except Exception as e:
+                logger.warning(f"Error extracting coordinates for road {row['road_name']}: {e}")
+                continue
+
+        results.append({
+            'road_name': row['road_name'],
+            'length_mi': float(row['length_mi']),
+            'avg_speed_kph': float(row['avg_speed_kph']),
+            'fd_overall': float(row['fd_overall']),
+            'fd_peak': float(row['fd_peak']),
+            'curvature_avg': float(row['curvature_avg']),
+            'curvature_peak': float(row['curvature_peak']),
+            'geometry': {
+                'coordinates': coords,
+                'center': [float(np.mean([pt[1] for pt in coords])), float(np.mean([pt[0] for pt in coords]))]
+            }
+        })
+
+    if max_roads and len(results) > max_roads:
+        results = results[:max_roads]
+    return results
+
+
+def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
                            peak_window: float, max_roads: int = 50):
     """
     Original road discovery approach that properly joins segments
@@ -204,56 +321,8 @@ def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
     else:
         logger.info("CO-92 NOT found in discovery results")
     
-    # Convert to list of dictionaries for API response
-    results = []
-    for idx, row in roads_gdf.iterrows():
-        # Convert geometry to coordinates for JSON serialization
-        geom = row['geometry']
-        if isinstance(geom, MultiLineString):
-            # MultiLineString: flatten all parts
-            coords = []
-            for part in geom.geoms:
-                coords.extend(list(part.coords))
-        elif isinstance(geom, LineString):
-            # LineString: get coordinates directly
-            coords = list(geom.coords)
-        else:
-            # Handle other geometry types safely
-            try:
-                if hasattr(geom, 'coords'):
-                    coords = list(geom.coords)
-                elif hasattr(geom, 'geoms'):
-                    # GeometryCollection or other multi-part geometry
-                    coords = []
-                    for part in geom.geoms:
-                        if hasattr(part, 'coords'):
-                            coords.extend(list(part.coords))
-                else:
-                    # Skip this road if we can't extract coordinates
-                    logger.warning(f"Cannot extract coordinates from geometry type {type(geom)} for road {row['road_name']}")
-                    continue
-            except Exception as e:
-                logger.warning(f"Error extracting coordinates for road {row['road_name']}: {e}")
-                continue
-        
-        results.append({
-            'road_name': row['road_name'],
-            'length_mi': float(row['length_mi']),
-            'avg_speed_kph': float(row['avg_speed_kph']),
-            'fd_overall': float(row['fd_overall']),
-            'fd_peak': float(row['fd_peak']),
-            'curvature_avg': float(row['curvature_avg']),
-            'curvature_peak': float(row['curvature_peak']),
-            'geometry': {
-                'coordinates': coords,
-                'center': [float(np.mean([pt[1] for pt in coords])), float(np.mean([pt[0] for pt in coords]))]
-            }
-        })
-    
-    # Limit results if needed
-    if max_roads and len(results) > max_roads:
-        results = results[:max_roads]
-    
+    results = _serialize_roads(roads_gdf, max_roads=max_roads)
+
     discovery_time = time.time() - start_time
     logger.info(f"Discovery completed in {discovery_time:.2f}s, found {len(results)} roads")
     
@@ -290,7 +359,7 @@ def load_roads():
             'node_count': len(G.nodes),
             'edge_count': len(G.edges),
             'named_roads': len(get_unique_road_names(edges)),
-            'search_radius_km': optimize_for_memory(place) / 1000
+            'search_radius_km': optimize_for_memory(place)
         })
     except Exception as e:
         logger.error(f"Error loading roads: {e}")
@@ -320,6 +389,16 @@ def discover_roads():
     max_roads = data.get('max_roads', 50)  # Limit for performance
     
     try:
+        # Fast path: serve from precomputed parquet if available for this area
+        bounds = road_data['edges'].total_bounds  # (minx, miny, maxx, maxy) in EPSG:4326
+        min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
+        precomp = query_precomputed(tuple(bounds), min_len_mi=min_len,
+                                    min_speed_kph=min_speed_kph, max_roads=max_roads)
+        if precomp is not None:
+            logger.info(f"Serving {len(precomp)} roads from precomputed cache")
+            return jsonify({'roads': _serialize_roads(precomp), 'source': 'precomputed'})
+
+        # Fall back to live OSMnx computation
         roads = discover_roads_optimized(
             road_data['G'],
             edges=road_data['edges'],
@@ -328,7 +407,7 @@ def discover_roads():
             peak_window=peak_window,
             max_roads=max_roads
         )
-        
+
         return jsonify({'roads': roads})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -400,39 +479,13 @@ def get_road_details():
         
         # Calculate curvature metrics
         curv_avg = total_absolute_curvature(xs, ys)
-        curv_peak = peak_curvature_density(xs, ys, window_pts=50)
-        
-        # Calculate sliding window FD for heatmap
-        window_len = 100
-        fds, segs = sliding_fd(xs, ys, window_len)
-        
-        # Debug logging
-        print(f"Sliding FD results: {len(fds)} FD values, {len(segs)} segments")
-        if fds:
-            print(f"FD range: {min(fds):.3f} to {max(fds):.3f}")
-        
-        # Convert segments back to lat/lon for display
-        transform_to_ll = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
-        heatmap_data = []
-        
-        if fds:
-            norm = mcolors.Normalize(vmin=min(fds), vmax=max(fds))
-            cmap = cm.plasma
-            
-            for seg, fd in zip(segs, fds):
-                seg_ll = [transform_to_ll.transform(x, y) for x, y in seg]
-                color = mcolors.to_hex(cmap(norm(fd)))
-                heatmap_data.append({
-                    'coordinates': [(lat, lon) for lon, lat in seg_ll],
-                    'fd': float(fd),
-                    'color': color
-                })
-            
-            print(f"Generated {len(heatmap_data)} heatmap segments")
-            if heatmap_data:
-                print(f"Sample segment: {len(heatmap_data[0]['coordinates'])} coordinates, color: {heatmap_data[0]['color']}")
-        else:
-            print("No FD values generated - heatmap will be empty")
+
+        # Use an adaptive local window for both peak curvature and heatmap
+        # coloring. Points are resampled at roughly 10m, so this window is
+        # approximately 200-500m depending on road length.
+        window_len = min(50, max(20, len(xs) // 10))
+        curv_peak = peak_curvature_density(xs, ys, window_pts=window_len)
+        heatmap_data = build_curvature_heatmap(coords_ll, xs, ys, window_len)
         
         return jsonify({
             'road_name': road_name,

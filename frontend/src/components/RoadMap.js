@@ -48,8 +48,7 @@ const RoadMap = ({
   onRoadClick,
   allRoads = [],
   isPreviewMode = false,
-  onRoadSelect,
-  tripRoute = null
+  onRoadSelect
 }) => {
   const mapRef = useRef();
   const [popoverPosition, setPopoverPosition] = useState({ x: 0, y: 0 });
@@ -61,24 +60,17 @@ const RoadMap = ({
   const defaultZoom = 10;
 
   const getMapCenter = () => {
-    // Priority 1: Trip route center (highest priority)
-    if (tripRoute?.coordinates && tripRoute.coordinates.length > 0) {
-      const avgLat = tripRoute.coordinates.reduce((sum, coord) => sum + coord[1], 0) / tripRoute.coordinates.length;
-      const avgLon = tripRoute.coordinates.reduce((sum, coord) => sum + coord[0], 0) / tripRoute.coordinates.length;
-      return [avgLat, avgLon];
-    }
-    
-    // Priority 2: Selected road details center
+    // Priority 1: Selected road details center
     if (roadDetails?.geometry?.center) {
       return roadDetails.geometry.center;
     }
     
-    // Priority 3: Preview road details center
+    // Priority 2: Preview road details center
     if (previewRoadDetails?.geometry?.center) {
       return previewRoadDetails.geometry.center;
     }
     
-    // Priority 4: If in preview mode and we have roads, calculate center from all roads
+    // Priority 3: If in preview mode and we have roads, calculate center from all roads
     if (isPreviewMode && allRoads.length > 0) {
       const allCoords = allRoads.flatMap(road => 
         road.geometry?.coordinates || []
@@ -94,16 +86,6 @@ const RoadMap = ({
   };
 
   const getMapZoom = () => {
-    // For trip routes, use a wider zoom to show the full route
-    if (tripRoute?.coordinates && tripRoute.coordinates.length > 0) {
-      return 9; // Wider zoom for trip routes
-    }
-    
-    // For trip routes (which have coordinates but no heatmap), use a wider zoom
-    if (roadDetails?.geometry?.coordinates && !roadDetails?.heatmap) {
-      return 10; // Wider zoom for trip routes
-    }
-    
     if (roadDetails?.geometry?.center || previewRoadDetails?.geometry?.center) {
       return 12;
     }
@@ -226,6 +208,39 @@ const RoadMap = ({
         console.log('First heatmap segment:', roadDetails.heatmap[0]);
         console.log('First segment coordinates:', roadDetails.heatmap[0].coordinates);
         console.log('First segment color:', roadDetails.heatmap[0].color);
+        
+        // Analyze color distribution
+        const colors = roadDetails.heatmap.map(seg => seg.color);
+        const uniqueColors = [...new Set(colors)];
+        console.log('Total segments:', roadDetails.heatmap.length);
+        console.log('Unique colors:', uniqueColors.length);
+        console.log('Color distribution:', uniqueColors);
+        
+        // Check for color clustering
+        const colorCounts = {};
+        colors.forEach(color => {
+          colorCounts[color] = (colorCounts[color] || 0) + 1;
+        });
+        console.log('Color counts:', colorCounts);
+        
+        // Check FD values
+        const fds = roadDetails.heatmap.map(seg => seg.fd);
+        console.log('FD range:', Math.min(...fds), 'to', Math.max(...fds));
+        console.log('Sample FD values:', fds.slice(0, 10));
+        
+        // Check normalized curvature scores if available
+        if (roadDetails.heatmap[0].curvature_score !== undefined) {
+          const scores = roadDetails.heatmap.map(seg => seg.curvature_score);
+          console.log('Curvature score range:', Math.min(...scores), 'to', Math.max(...scores));
+          console.log('Sample curvature scores:', scores.slice(0, 10));
+        }
+        
+        // Check curvature if available
+        if (roadDetails.heatmap[0].curvature !== undefined) {
+          const curvatures = roadDetails.heatmap.map(seg => seg.curvature);
+          console.log('Curvature range:', Math.min(...curvatures), 'to', Math.max(...curvatures));
+          console.log('Sample curvature values:', curvatures.slice(0, 10));
+        }
       }
     }
   }, [roadDetails]);
@@ -293,19 +308,6 @@ const RoadMap = ({
           />
           
           <MapUpdater center={getMapCenter()} zoom={getMapZoom()} onMapMove={handleMapMove} />
-          
-          {/* Trip Route: Always show the main route when available */}
-          {tripRoute?.coordinates && (
-            <Polyline
-              positions={tripRoute.coordinates.map(coord => [coord[1], coord[0]])}
-              color="#10b981"
-              weight={8}
-              opacity={0.9}
-              eventHandlers={{
-                click: handlePolylineClick
-              }}
-            />
-          )}
           
           {/* Preview Mode: Show all roads in light grey */}
           {isPreviewMode && allRoads.map((road, index) => (

@@ -68,12 +68,3 @@ export const getStatus = async () => {
     throw new Error(error.response?.data?.error || 'Failed to get status');
   }
 };
-
-export const planTrip = async (tripParams) => {
-  try {
-    const response = await apiClient.post('/plan-trip', tripParams);
-    return response.data;
-  } catch (error) {
-    throw new Error(error.response?.data?.error || 'Failed to plan trip');
-  }
-}; 
