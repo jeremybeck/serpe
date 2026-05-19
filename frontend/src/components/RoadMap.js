@@ -246,11 +246,11 @@ const RoadMap = ({
         console.log('FD range:', Math.min(...fds), 'to', Math.max(...fds));
         console.log('Sample FD values:', fds.slice(0, 10));
         
-        // Check complexity scores if available
-        if (roadDetails.heatmap[0].complexity_score !== undefined) {
-          const scores = roadDetails.heatmap.map(seg => seg.complexity_score);
-          console.log('Complexity score range:', Math.min(...scores), 'to', Math.max(...scores));
-          console.log('Sample complexity scores:', scores.slice(0, 10));
+        // Check normalized curvature scores if available
+        if (roadDetails.heatmap[0].curvature_score !== undefined) {
+          const scores = roadDetails.heatmap.map(seg => seg.curvature_score);
+          console.log('Curvature score range:', Math.min(...scores), 'to', Math.max(...scores));
+          console.log('Sample curvature scores:', scores.slice(0, 10));
         }
         
         // Check curvature if available

@@ -210,12 +210,12 @@ const RoadDetails = ({ details }) => {
         >
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Complexity Heatmap</CardTitle>
+              <CardTitle className="text-lg">Curvature Heatmap</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-gray-600">
-                The map above shows road segments colored by their local fractal dimension. 
-                Warmer colors indicate more complex/twisty sections.
+                The map above shows road spans colored by local curvature on a fixed scale. 
+                Warmer colors indicate twistier sections.
               </p>
               
               {/* Enhanced color scale with actual values */}
@@ -224,7 +224,10 @@ const RoadDetails = ({ details }) => {
                   <span>Straight</span>
                   <span>Twisty</span>
                 </div>
-                <div className="h-4 rounded-lg bg-gradient-to-r from-green-500 via-orange-500 via-red-500 to-purple-600" />
+                <div
+                  className="h-4 rounded-lg"
+                  style={{ background: 'linear-gradient(to right, #2563eb 0%, #7c3aed 15%, #facc15 45%, #f97316 72%, #dc2626 100%)' }}
+                />
                 
                 {/* Show actual FD range */}
                 {heatmap.length > 0 && (
@@ -233,8 +236,8 @@ const RoadDetails = ({ details }) => {
                     {heatmap[0].curvature !== undefined && (
                       <div>Curvature Range: {Math.min(...heatmap.map(h => h.curvature)).toFixed(6)} - {Math.max(...heatmap.map(h => h.curvature)).toFixed(6)}</div>
                     )}
-                    {heatmap[0].complexity_score !== undefined && (
-                      <div>Complexity Score: {Math.min(...heatmap.map(h => h.complexity_score)).toFixed(3)} - {Math.max(...heatmap.map(h => h.complexity_score)).toFixed(3)}</div>
+                    {heatmap[0].curvature_score !== undefined && (
+                      <div>Curvature Score: {Math.min(...heatmap.map(h => h.curvature_score)).toFixed(3)} - {Math.max(...heatmap.map(h => h.curvature_score)).toFixed(3)}</div>
                     )}
                   </div>
                 )}
@@ -245,9 +248,9 @@ const RoadDetails = ({ details }) => {
                   <div>Unique Colors: {new Set(heatmap.map(h => h.color)).size}</div>
                   {heatmap.length > 0 && (
                     <>
-                      <div>FD Variation: {Math.max(...heatmap.map(h => h.fd)) - Math.min(...heatmap.map(h => h.fd)) > 0.05 ? 'Good' : 'Low - may appear solid'}</div>
-                      {heatmap[0].complexity_score !== undefined && (
-                        <div>Complexity Variation: {Math.max(...heatmap.map(h => h.complexity_score)) - Math.min(...heatmap.map(h => h.complexity_score)) > 0.1 ? 'Good' : 'Low - may appear solid'}</div>
+                      <div>Curvature Variation: {Math.max(...heatmap.map(h => h.curvature)) - Math.min(...heatmap.map(h => h.curvature)) > 0.001 ? 'Good' : 'Low - may appear solid'}</div>
+                      {heatmap[0].curvature_score !== undefined && (
+                        <div>Score Variation: {Math.max(...heatmap.map(h => h.curvature_score)) - Math.min(...heatmap.map(h => h.curvature_score)) > 0.1 ? 'Good' : 'Low - may appear solid'}</div>
                       )}
                     </>
                   )}

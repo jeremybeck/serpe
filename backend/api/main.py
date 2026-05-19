@@ -3,7 +3,6 @@ from flask_cors import CORS
 import osmnx as ox
 import folium
 import numpy as np
-import matplotlib.cm as cm
 import matplotlib.colors as mcolors
 from pyproj import Transformer
 import json
@@ -23,7 +22,7 @@ import gc
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
 from core.fetch_roads import get_graph, get_named_edges, extract_road_geometry
-from core.fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density, sliding_curvature
+from core.fractal import resample, fractal_dim, total_absolute_curvature, peak_curvature_density
 from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
@@ -48,6 +47,8 @@ road_data = {
     'cache_dir': 'cache'
 }
 
+CURVATURE_HEATMAP_MAX = 0.015
+
 # Ensure cache directory exists
 os.makedirs(road_data['cache_dir'], exist_ok=True)
 
@@ -62,6 +63,74 @@ def get_memory_usage():
     """Get current memory usage in MB"""
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024
+
+
+def build_curvature_heatmap(coords_ll, xs, ys, window_len):
+    """
+    Build display-ready heatmap segments.
+
+    Each output segment is one visible span between adjacent road points. The
+    color is based on curvature from a centered local window, which avoids
+    drawing heavily overlapping sliding-window polylines on the frontend.
+    """
+    if len(coords_ll) < 2 or len(xs) < 2 or len(ys) < 2:
+        return []
+
+    half_window = max(1, window_len // 2)
+    values = []
+
+    for i in range(len(xs) - 1):
+        start = max(0, i - half_window + 1)
+        end = min(len(xs), i + half_window + 2)
+
+        if end - start < 3:
+            if start == 0:
+                end = min(len(xs), 3)
+            else:
+                start = max(0, end - 3)
+
+        seg_x = xs[start:end]
+        seg_y = ys[start:end]
+        curvature = total_absolute_curvature(seg_x, seg_y) if len(seg_x) >= 3 else 0.0
+        fd = fractal_dim(seg_x, seg_y) if len(seg_x) >= 2 else 1.0
+        values.append((curvature, fd))
+
+    curvatures = np.array([curvature for curvature, _ in values], dtype=float)
+    curv_min = float(np.min(curvatures))
+    curv_max = float(np.max(curvatures))
+    scores = np.clip(curvatures / CURVATURE_HEATMAP_MAX, 0, 1)
+
+    cmap = mcolors.LinearSegmentedColormap.from_list(
+        "curvature_heatmap",
+        [
+            (0.00, "#2563eb"),
+            (0.15, "#7c3aed"),
+            (0.45, "#facc15"),
+            (0.72, "#f97316"),
+            (1.00, "#dc2626"),
+        ],
+    )
+
+    heatmap_data = []
+    for i, ((curvature, fd), score) in enumerate(zip(values, scores)):
+        lon1, lat1 = coords_ll[i]
+        lon2, lat2 = coords_ll[i + 1]
+        heatmap_data.append({
+            'coordinates': [(float(lat1), float(lon1)), (float(lat2), float(lon2))],
+            'fd': float(fd),
+            'curvature': float(curvature),
+            'curvature_score': float(score),
+            'curvature_scale_max': CURVATURE_HEATMAP_MAX,
+            'color': mcolors.to_hex(cmap(float(score)))
+        })
+
+    logger.info(
+        "Generated %s curvature heatmap segments; curvature range %.6f to %.6f",
+        len(heatmap_data),
+        curv_min,
+        curv_max,
+    )
+    return heatmap_data
 
 def optimize_for_memory(place: str) -> float:
     """Determine optimal search radius based on place size and available memory"""
@@ -410,82 +479,13 @@ def get_road_details():
         
         # Calculate curvature metrics
         curv_avg = total_absolute_curvature(xs, ys)
-        curv_peak = peak_curvature_density(xs, ys, window_pts=50)
-        
-        # Calculate sliding window FD for heatmap
-        # Use a smaller window size for better segment differentiation
-        window_len = min(50, max(20, len(xs) // 10))  # Adaptive window size
-        fds, segs = sliding_fd(xs, ys, window_len)
-        
-        # Also calculate curvature for additional variation
-        curvatures, _ = sliding_curvature(xs, ys, window_len)
-        
-        # Debug logging
-        print(f"Sliding FD results: {len(fds)} FD values, {len(segs)} segments")
-        if fds:
-            print(f"FD range: {min(fds):.3f} to {max(fds):.3f}")
-            print(f"FD values: {[f'{fd:.3f}' for fd in fds[:10]]}...")  # Show first 10 values
-        
-        if curvatures:
-            print(f"Curvature range: {min(curvatures):.6f} to {max(curvatures):.6f}")
-        
-        # Convert segments back to lat/lon for display
-        transform_to_ll = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
-        heatmap_data = []
-        
-        if fds and len(fds) == len(curvatures):
-            # Combine FD and curvature for better color variation
-            # Normalize both metrics to 0-1 range
-            fd_norm = (np.array(fds) - min(fds)) / (max(fds) - min(fds) + 1e-8)
-            curv_norm = (np.array(curvatures) - min(curvatures)) / (max(curvatures) - min(curvatures) + 1e-8)
-            
-            # Create a combined complexity score (weighted average)
-            # This ensures even straight roads have some color variation
-            complexity_scores = 0.7 * fd_norm + 0.3 * curv_norm
-            
-            # Ensure minimum variation
-            if max(complexity_scores) - min(complexity_scores) < 0.1:
-                # Add some artificial variation based on position
-                position_variation = np.linspace(0, 0.2, len(complexity_scores))
-                complexity_scores = complexity_scores + position_variation
-                print("Added position-based variation for better color distribution")
-            
-            print(f"Complexity score range: {min(complexity_scores):.3f} to {max(complexity_scores):.3f}")
-            
-            # Use a fixed color range for consistency
-            norm = mcolors.Normalize(vmin=0, vmax=1)
-            cmap = cm.plasma
-            
-            for i, (seg, score) in enumerate(zip(segs, complexity_scores)):
-                try:
-                    seg_ll = [transform_to_ll.transform(x, y) for x, y in seg]
-                    color = mcolors.to_hex(cmap(norm(score)))
-                    
-                    # Debug: log every 10th segment to see color variation
-                    if i % 10 == 0:
-                        print(f"Segment {i}: Score={score:.3f}, color={color}")
-                    
-                    heatmap_data.append({
-                        'coordinates': [(lat, lon) for lon, lat in seg_ll],
-                        'fd': float(fds[i]),
-                        'curvature': float(curvatures[i]),
-                        'complexity_score': float(score),
-                        'color': color
-                    })
-                except Exception as e:
-                    print(f"Error processing segment {i}: {e}")
-                    continue
-            
-            print(f"Generated {len(heatmap_data)} heatmap segments")
-            if heatmap_data:
-                print(f"Sample segment: {len(heatmap_data[0]['coordinates'])} coordinates, color: {heatmap_data[0]['color']}")
-                # Show color distribution
-                colors_used = list(set([seg['color'] for seg in heatmap_data]))
-                print(f"Unique colors used: {len(colors_used)}")
-                if len(colors_used) <= 5:
-                    print(f"Colors: {colors_used}")
-        else:
-            print("No FD or curvature values generated - heatmap will be empty")
+
+        # Use an adaptive local window for both peak curvature and heatmap
+        # coloring. Points are resampled at roughly 10m, so this window is
+        # approximately 200-500m depending on road length.
+        window_len = min(50, max(20, len(xs) // 10))
+        curv_peak = peak_curvature_density(xs, ys, window_pts=window_len)
+        heatmap_data = build_curvature_heatmap(coords_ll, xs, ys, window_len)
         
         return jsonify({
             'road_name': road_name,
