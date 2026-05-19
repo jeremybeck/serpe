@@ -74,6 +74,10 @@ The application will be available at:
 - Frontend: http://localhost:3000
 - API: http://localhost:5050
 
+### Local PostGIS
+
+Serpe can run against a local Dockerized PostGIS database for backend and pipeline development. See `docs/local-postgis.md` for startup, health checks, migration notes, data loading, and reset commands.
+
 ## Features
 
 - **Road Discovery**: Find twisty roads based on fractal dimension analysis
