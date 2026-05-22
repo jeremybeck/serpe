@@ -43,17 +43,31 @@ FLASK_ENV=development
 
 `docker-compose.yml` mounts `backend/migrations` into `/docker-entrypoint-initdb.d` inside the PostGIS container. Docker runs scripts from that directory only when the database volume is created for the first time.
 
-Real migration files are expected in `INT-27`. After they exist, a fresh database volume will run them automatically on first startup. For an existing local volume, run them manually:
+Fresh database volumes run these files automatically on first startup. For an existing local volume, run them manually:
 
 ```bash
-psql "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
-psql "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
-psql "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
 ```
 
-## Load Road Data
+## Build And Load Road Data
 
-The PostGIS road loader is planned for later pipeline work. Once it exists, load the local processed road data with:
+To build the processed Parquet from a raw OSM PBF, run the ingest and metric pipeline:
+
+```bash
+backend/pipeline/osmium_ingest.sh \
+  --input /path/to/source.osm.pbf \
+  --output-dir backend/data/osm_pipeline \
+  --bbox=-109.1,36.9,-102.0,41.1
+
+python backend/pipeline/build_precomputed_roads.py \
+  --input backend/data/osm_pipeline/roads.geojsonseq \
+  --output backend/data/precomputed_roads.parquet \
+  --region CO
+```
+
+If `backend/data/precomputed_roads.parquet` already exists, load it directly into PostGIS:
 
 ```bash
 cd backend
@@ -61,6 +75,15 @@ python pipeline/load_roads_to_postgis.py \
   --database-url "$DATABASE_URL" \
   --input data/precomputed_roads.parquet \
   --region CO
+```
+
+Validate the loaded data:
+
+```bash
+cd backend
+python pipeline/validate_postgis_roads.py \
+  --database-url "$DATABASE_URL" \
+  --known-road "CO 92"
 ```
 
 ## Run The App

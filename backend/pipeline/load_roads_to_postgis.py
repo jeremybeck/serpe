@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Load Serpe precomputed road Parquet into PostGIS."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+import geopandas as gpd
+import pandas as pd
+from shapely.geometry import LineString, MultiLineString
+from shapely import wkt
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
+
+LOGGER = logging.getLogger("load_roads_to_postgis")
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
+PIPELINE_VERSION = "postgis-schema-data-pipeline-v1"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Load processed Serpe roads into PostGIS.")
+    parser.add_argument(
+        "--database-url",
+        default=os.environ.get("DATABASE_URL"),
+        help="Postgres/PostGIS URL. Defaults to DATABASE_URL.",
+    )
+    parser.add_argument(
+        "--input",
+        default=str(DEFAULT_INPUT),
+        help="Input precomputed road Parquet path.",
+    )
+    parser.add_argument("--region", default=None, help="Region label for loaded roads.")
+    parser.add_argument("--source-name", default="precomputed_roads.parquet")
+    parser.add_argument("--source-pbf-path", default=None)
+    parser.add_argument(
+        "--highways",
+        default="motorway,trunk,primary,secondary,tertiary,residential",
+        help="Comma-separated highway classes used by the source data.",
+    )
+    parser.add_argument(
+        "--simplify-tolerance",
+        type=float,
+        default=0.0005,
+        help="Simplification tolerance in EPSG:4326 degrees for geom_simplified.",
+    )
+    parser.add_argument(
+        "--skip-road-details",
+        action="store_true",
+        help="Do not populate road_details.full_geom/metrics.",
+    )
+    parser.add_argument("--notes", default=None)
+    return parser.parse_args()
+
+
+def engine_url(database_url: str) -> str:
+    if database_url.startswith("postgresql://"):
+        return database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    if database_url.startswith("postgres://"):
+        return database_url.replace("postgres://", "postgresql+psycopg://", 1)
+    return database_url
+
+
+def make_engine(database_url: str) -> Engine:
+    return create_engine(engine_url(database_url), future=True)
+
+
+def normalize_linestring(geom: object) -> LineString | None:
+    if geom is None or getattr(geom, "is_empty", True):
+        return None
+    if isinstance(geom, LineString):
+        return geom
+    if isinstance(geom, MultiLineString):
+        return max(geom.geoms, key=lambda part: part.length, default=None)
+    return None
+
+
+def clean_value(value: Any) -> Any:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if hasattr(value, "item"):
+        return value.item()
+    return value
+
+
+def stable_id(region: str | None, road_name: str, highway: str | None, geom: LineString) -> str:
+    geom_key = wkt.dumps(geom, rounding_precision=6, trim=True)
+    raw = "|".join([region or "", road_name or "", highway or "", geom_key])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def geometry_wkt(geom: object) -> str | None:
+    if geom is None or getattr(geom, "is_empty", True):
+        return None
+    return geom.wkt
+
+
+def load_roads(path: Path) -> gpd.GeoDataFrame:
+    roads = gpd.read_parquet(path)
+    if roads.crs is None:
+        roads = roads.set_crs("EPSG:4326")
+    elif roads.crs.to_epsg() != 4326:
+        roads = roads.to_crs("EPSG:4326")
+    return roads
+
+
+def create_pipeline_run(
+    engine: Engine,
+    source_name: str,
+    input_path: Path,
+    source_pbf_path: str | None,
+    region: str | None,
+    highway_classes: list[str],
+    notes: str | None,
+) -> str:
+    source_pbf_bytes = None
+    if source_pbf_path and Path(source_pbf_path).exists():
+        source_pbf_bytes = Path(source_pbf_path).stat().st_size
+
+    with engine.begin() as conn:
+        run_id = conn.execute(
+            text(
+                """
+                insert into pipeline_runs (
+                  source_name,
+                  source_pbf_path,
+                  source_pbf_bytes,
+                  region,
+                  highway_classes,
+                  pipeline_version,
+                  notes
+                )
+                values (
+                  :source_name,
+                  :source_pbf_path,
+                  :source_pbf_bytes,
+                  :region,
+                  :highway_classes,
+                  :pipeline_version,
+                  :notes
+                )
+                returning id
+                """
+            ),
+            {
+                "source_name": source_name,
+                "source_pbf_path": source_pbf_path or str(input_path),
+                "source_pbf_bytes": source_pbf_bytes,
+                "region": region,
+                "highway_classes": highway_classes,
+                "pipeline_version": PIPELINE_VERSION,
+                "notes": notes,
+            },
+        ).scalar_one()
+    return str(run_id)
+
+
+def finish_pipeline_run(engine: Engine, run_id: str, status: str, road_count: int, notes: str | None = None) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                update pipeline_runs
+                set finished_at = now(),
+                    status = :status,
+                    road_count = :road_count,
+                    notes = coalesce(:notes, notes)
+                where id = :run_id
+                """
+            ),
+            {"run_id": run_id, "status": status, "road_count": road_count, "notes": notes},
+        )
+
+
+def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolerance: float) -> dict[str, Any] | None:
+    geom = normalize_linestring(row.geometry)
+    if geom is None:
+        return None
+    road_name = clean_value(row.get("road_name"))
+    if not road_name:
+        return None
+    highway = clean_value(row.get("highway"))
+    row_region = region or clean_value(row.get("region"))
+    score = clean_value(row.get("score"))
+    fd_peak = clean_value(row.get("fd_peak"))
+    if score is None:
+        score = fd_peak
+
+    simplified = geom.simplify(simplify_tolerance, preserve_topology=True)
+    simplified = normalize_linestring(simplified) or geom
+    bbox = geom.envelope
+    center = geom.interpolate(0.5, normalized=True)
+    metrics = {
+        "fd_overall": clean_value(row.get("fd_overall")),
+        "fd_peak": fd_peak,
+        "curvature_avg": clean_value(row.get("curvature_avg")),
+        "curvature_peak": clean_value(row.get("curvature_peak")),
+        "score": score,
+    }
+    properties = {
+        "source_columns": sorted(str(col) for col in row.index if col != "geometry"),
+    }
+    return {
+        "stable_id": stable_id(row_region, str(road_name), str(highway) if highway else None, geom),
+        "pipeline_run_id": run_id,
+        "road_name": str(road_name),
+        "highway": str(highway) if highway else None,
+        "region": row_region,
+        "length_m": clean_value(row.get("length_m")),
+        "length_mi": clean_value(row.get("length_mi")),
+        "avg_speed_kph": clean_value(row.get("avg_speed_kph")),
+        "fd_overall": metrics["fd_overall"],
+        "fd_peak": metrics["fd_peak"],
+        "curvature_avg": metrics["curvature_avg"],
+        "curvature_peak": metrics["curvature_peak"],
+        "score": score,
+        "center_wkt": geometry_wkt(center),
+        "bbox_wkt": geometry_wkt(bbox),
+        "geom_wkt": geometry_wkt(geom),
+        "geom_simplified_wkt": geometry_wkt(simplified),
+        "properties": json.dumps(properties),
+        "metrics": json.dumps(metrics),
+    }
+
+
+UPSERT_ROAD_SQL = text(
+    """
+    insert into roads (
+      stable_id,
+      pipeline_run_id,
+      road_name,
+      highway,
+      region,
+      length_m,
+      length_mi,
+      avg_speed_kph,
+      fd_overall,
+      fd_peak,
+      curvature_avg,
+      curvature_peak,
+      score,
+      center,
+      bbox,
+      geom,
+      geom_simplified,
+      properties
+    )
+    values (
+      :stable_id,
+      :pipeline_run_id,
+      :road_name,
+      :highway,
+      :region,
+      :length_m,
+      :length_mi,
+      :avg_speed_kph,
+      :fd_overall,
+      :fd_peak,
+      :curvature_avg,
+      :curvature_peak,
+      :score,
+      ST_SetSRID(ST_GeomFromText(:center_wkt), 4326),
+      ST_SetSRID(ST_GeomFromText(:bbox_wkt), 4326),
+      ST_SetSRID(ST_GeomFromText(:geom_wkt), 4326),
+      ST_SetSRID(ST_GeomFromText(:geom_simplified_wkt), 4326),
+      cast(:properties as jsonb)
+    )
+    on conflict (stable_id) do update set
+      pipeline_run_id = excluded.pipeline_run_id,
+      road_name = excluded.road_name,
+      highway = excluded.highway,
+      region = excluded.region,
+      length_m = excluded.length_m,
+      length_mi = excluded.length_mi,
+      avg_speed_kph = excluded.avg_speed_kph,
+      fd_overall = excluded.fd_overall,
+      fd_peak = excluded.fd_peak,
+      curvature_avg = excluded.curvature_avg,
+      curvature_peak = excluded.curvature_peak,
+      score = excluded.score,
+      center = excluded.center,
+      bbox = excluded.bbox,
+      geom = excluded.geom,
+      geom_simplified = excluded.geom_simplified,
+      properties = excluded.properties,
+      updated_at = now()
+    returning id
+    """
+)
+
+
+UPSERT_DETAILS_SQL = text(
+    """
+    insert into road_details (road_id, full_geom, metrics)
+    values (
+      :road_id,
+      ST_SetSRID(ST_GeomFromText(:geom_wkt), 4326),
+      cast(:metrics as jsonb)
+    )
+    on conflict (road_id) do update set
+      full_geom = excluded.full_geom,
+      metrics = excluded.metrics,
+      updated_at = now()
+    """
+)
+
+
+def load_to_postgis(
+    engine: Engine,
+    roads: gpd.GeoDataFrame,
+    run_id: str,
+    region: str | None,
+    simplify_tolerance: float,
+    skip_road_details: bool,
+) -> int:
+    loaded = 0
+    with engine.begin() as conn:
+        for _, row in roads.iterrows():
+            params = road_params(row, run_id, region, simplify_tolerance)
+            if params is None:
+                continue
+            road_id = conn.execute(UPSERT_ROAD_SQL, params).scalar_one()
+            if not skip_road_details:
+                conn.execute(UPSERT_DETAILS_SQL, {**params, "road_id": road_id})
+            loaded += 1
+        conn.execute(text("analyze roads"))
+    return loaded
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    args = parse_args()
+    if not args.database_url:
+        LOGGER.error("Missing --database-url or DATABASE_URL")
+        return 2
+
+    input_path = Path(args.input)
+    if not input_path.exists():
+        LOGGER.error("Input Parquet does not exist: %s", input_path)
+        return 1
+
+    highway_classes = [value.strip() for value in args.highways.split(",") if value.strip()]
+    engine = make_engine(args.database_url)
+    run_id = create_pipeline_run(
+        engine,
+        args.source_name,
+        input_path,
+        args.source_pbf_path,
+        args.region,
+        highway_classes,
+        args.notes,
+    )
+    LOGGER.info("Created pipeline run %s", run_id)
+    try:
+        roads = load_roads(input_path)
+        LOGGER.info("Read %s roads from %s", len(roads), input_path)
+        loaded = load_to_postgis(
+            engine,
+            roads,
+            run_id,
+            args.region,
+            args.simplify_tolerance,
+            args.skip_road_details,
+        )
+        finish_pipeline_run(engine, run_id, "completed", loaded)
+        LOGGER.info("Loaded %s roads into PostGIS", loaded)
+        return 0
+    except Exception as exc:
+        LOGGER.exception("Load failed")
+        finish_pipeline_run(engine, run_id, "failed", 0, notes=str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
