@@ -26,7 +26,14 @@ from core.fractal import resample, fractal_dim, total_absolute_curvature, peak_c
 from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
-from core.precomputed import query_precomputed
+from core import road_repository
+from core.precomputed import (
+    get_data_source,
+    get_last_query_source,
+    is_postgis_enabled,
+    parquet_fallback_enabled,
+    query_precomputed,
+)
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -51,6 +58,16 @@ CURVATURE_HEATMAP_MAX = 0.015
 
 # Ensure cache directory exists
 os.makedirs(road_data['cache_dir'], exist_ok=True)
+
+
+@app.before_request
+def validate_runtime_config():
+    """Fail clearly in production-like PostGIS mode when DATABASE_URL is missing."""
+    if request.endpoint == "get_status":
+        return None
+    if is_postgis_enabled() and not parquet_fallback_enabled() and not road_repository.is_configured():
+        return jsonify({'error': 'DATABASE_URL is required when SERPE_DATA_SOURCE=postgis'}), 500
+    return None
 
 
 def get_cache_path(place: str) -> str:
@@ -276,6 +293,48 @@ def _serialize_roads(roads_gdf, max_roads: int = None) -> list:
     return results
 
 
+def _serialize_precomputed_result(roads, max_roads: int = None) -> list:
+    """Return precomputed/PostGIS road results in API-ready shape."""
+    if isinstance(roads, list):
+        return roads[:max_roads] if max_roads else roads
+    return _serialize_roads(roads, max_roads=max_roads)
+
+
+def _add_heatmap_if_missing(details: dict) -> dict:
+    if details.get("heatmap"):
+        return details
+    coords = details.get("geometry", {}).get("coordinates") or []
+    if len(coords) < 2:
+        details["heatmap"] = []
+        return details
+    try:
+        coords_ll = resample(coords, spacing_m=10)
+        transform_to_m = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+        coords_m = [transform_to_m.transform(lon, lat) for lon, lat in coords_ll]
+        xs = np.array([pt[0] for pt in coords_m])
+        ys = np.array([pt[1] for pt in coords_m])
+        window_len = min(50, max(20, len(xs) // 10))
+        details["geometry"]["coordinates"] = coords_ll
+        details["heatmap"] = build_curvature_heatmap(coords_ll, xs, ys, window_len)
+    except Exception:
+        logger.warning("Failed to generate PostGIS road-detail heatmap", exc_info=True)
+        details["heatmap"] = []
+    return details
+
+
+def _postgis_detail_or_error(road_id: str | None, road_name: str | None):
+    try:
+        details = road_repository.get_road_details(road_id=road_id, road_name=road_name)
+    except road_repository.PostGISQueryError as exc:
+        if not parquet_fallback_enabled():
+            return None, (jsonify({"error": str(exc)}), 500)
+        logger.warning("PostGIS road detail lookup failed; falling back to loaded road network", exc_info=True)
+        return None, None
+    if details is None:
+        return None, None
+    return _add_heatmap_if_missing(details), None
+
+
 def discover_roads_optimized(G, edges, min_len: float, min_speed: float,
                            peak_window: float, max_roads: int = 50):
     """
@@ -395,8 +454,10 @@ def discover_roads():
         precomp = query_precomputed(tuple(bounds), min_len_mi=min_len,
                                     min_speed_kph=min_speed_kph, max_roads=max_roads)
         if precomp is not None:
-            logger.info(f"Serving {len(precomp)} roads from precomputed cache")
-            return jsonify({'roads': _serialize_roads(precomp), 'source': 'precomputed'})
+            roads = _serialize_precomputed_result(precomp, max_roads=max_roads)
+            source = get_last_query_source() or 'precomputed'
+            logger.info("Serving %s roads from %s", len(roads), source)
+            return jsonify({'roads': roads, 'source': source})
 
         # Fall back to live OSMnx computation
         roads = discover_roads_optimized(
@@ -415,14 +476,24 @@ def discover_roads():
 @app.route('/api/road-details', methods=['POST'])
 def get_road_details():
     """Get detailed information and geometry for a specific road, including focus area."""
-    if road_data['G'] is None or road_data['edges'] is None:
-        return jsonify({'error': 'No road network loaded'}), 400
-    
     data = request.get_json()
+    road_id = data.get('id') or data.get('road_id')
     road_name = data.get('road_name')
     
+    if not road_id and not road_name:
+        return jsonify({'error': 'Road id or road name is required'}), 400
+
+    if is_postgis_enabled():
+        details, error_response = _postgis_detail_or_error(road_id, road_name)
+        if error_response is not None:
+            return error_response
+        if details is not None:
+            return jsonify(details)
+
+    if road_data['G'] is None or road_data['edges'] is None:
+        return jsonify({'error': 'No road network loaded'}), 400
     if not road_name:
-        return jsonify({'error': 'Road name is required'}), 400
+        return jsonify({'error': 'Road name is required for loaded road network fallback'}), 400
     
     try:
         edges = road_data['edges']
@@ -510,10 +581,22 @@ def get_road_details():
 @app.route('/api/status', methods=['GET'])
 def get_status():
     """Get current application status"""
+    data_source = get_data_source()
+    postgis_status = road_repository.health_check() if data_source == "postgis" else {
+        "configured": road_repository.is_configured(),
+        "available": False,
+    }
     return jsonify({
         'loaded': road_data['G'] is not None,
         'last_place': road_data['last_place'],
-        'cache_dir': road_data['cache_dir']
+        'cache_dir': road_data['cache_dir'],
+        'data_source': data_source,
+        'postgis': {
+            'enabled': data_source == 'postgis',
+            'configured': postgis_status.get('configured', False),
+            'available': postgis_status.get('available', False),
+            'error': postgis_status.get('error'),
+        }
     })
 
 @app.route('/api/clear-cache', methods=['POST'])
