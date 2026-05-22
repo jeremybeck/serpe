@@ -43,6 +43,12 @@ serpe/
    pip install -r requirements.txt
    ```
 
+   For backend test development, install the dev requirements instead:
+   ```bash
+   cd backend
+   pip install -r requirements-dev.txt
+   ```
+
 2. **Install Node.js dependencies:**
    ```bash
    cd frontend
@@ -114,6 +120,14 @@ The backend is organized into:
 - **Core modules**: Core road processing and analysis functions
 - **API layer**: Flask endpoints and request handling
 - **Utils**: Optimization and utility functions
+
+Run backend tests from the repository root:
+```bash
+python -m unittest discover backend
+python -m pytest backend
+```
+
+The live heatmap API smoke test requires a running Flask API and is skipped by default under pytest. Run it with `SERPE_RUN_LIVE_API_TESTS=1` when `http://localhost:5050` is available.
 
 ### Frontend Development
 

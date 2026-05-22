@@ -1,9 +1,31 @@
 from pathlib import Path
+import logging
+import os
 import geopandas as gpd
+
+from . import road_repository
 
 DATA_PATH = Path(__file__).parent.parent / "data" / "precomputed_roads.parquet"
 
 _cache = None  # module-level cache, populated on first load
+_last_query_source = None
+logger = logging.getLogger(__name__)
+
+
+def get_data_source() -> str:
+    return os.environ.get("SERPE_DATA_SOURCE", "parquet").strip().lower()
+
+
+def is_postgis_enabled() -> bool:
+    return get_data_source() == "postgis"
+
+
+def parquet_fallback_enabled() -> bool:
+    return os.environ.get("SERPE_ENABLE_PARQUET_FALLBACK", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def get_last_query_source() -> str | None:
+    return _last_query_source
 
 
 def load_precomputed() -> gpd.GeoDataFrame | None:
@@ -18,13 +40,31 @@ def load_precomputed() -> gpd.GeoDataFrame | None:
 
 
 def query_precomputed(bbox: tuple, min_len_mi: float, min_speed_kph: float,
-                      max_roads: int = 50) -> gpd.GeoDataFrame | None:
+                      max_roads: int = 50):
     """
     Spatial + attribute filter on precomputed roads.
 
     bbox: (minx, miny, maxx, maxy) in WGS84 (EPSG:4326)
     Returns GeoDataFrame matching discover_top_roads() schema, or None if no coverage.
     """
+    global _last_query_source
+    _last_query_source = None
+    if is_postgis_enabled():
+        try:
+            roads = road_repository.query_roads_by_bbox(
+                bbox,
+                min_len_mi=min_len_mi,
+                min_speed_kph=min_speed_kph,
+                max_roads=max_roads,
+            )
+            _last_query_source = "postgis"
+            logger.info("Serving %s roads from PostGIS", len(roads))
+            return roads
+        except road_repository.PostGISQueryError:
+            if not parquet_fallback_enabled():
+                raise
+            logger.warning("PostGIS query failed; falling back to local parquet", exc_info=True)
+
     gdf = load_precomputed()
     if gdf is None:
         return None
@@ -38,4 +78,6 @@ def query_precomputed(bbox: tuple, min_len_mi: float, min_speed_kph: float,
     if len(hits) == 0:
         return None
 
+    _last_query_source = "precomputed"
+    logger.info("Serving %s roads from parquet precomputed cache", len(hits))
     return hits.sort_values(['fd_peak', 'fd_overall'], ascending=False).head(max_roads)

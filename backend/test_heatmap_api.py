@@ -5,10 +5,18 @@ Test script to validate the improved heatmap generation through the API
 
 import requests
 import json
+import os
 import time
 
 def test_heatmap_generation():
     """Test the improved heatmap generation through the API"""
+    if os.environ.get("SERPE_RUN_LIVE_API_TESTS") != "1":
+        try:
+            import pytest
+            pytest.skip("requires a running Flask API; set SERPE_RUN_LIVE_API_TESTS=1")
+        except ImportError:
+            print("Skipping live API test; set SERPE_RUN_LIVE_API_TESTS=1 to run it")
+            return
     
     base_url = "http://localhost:5050"
     
