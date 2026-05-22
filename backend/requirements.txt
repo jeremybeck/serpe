@@ -5,6 +5,12 @@ matplotlib
 geopy
 flask
 flask-cors
+geopandas
+shapely
+SQLAlchemy
+psycopg[binary]
+GeoAlchemy2
+pyarrow
 pyproj
 requests
 tomli
