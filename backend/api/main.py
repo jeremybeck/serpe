@@ -41,11 +41,23 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app, origins=[
+
+DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
     "https://serpe-dev.onrender.com",
-    "*"  # For development - remove this in production
-])
+    "*",
+]
+
+
+def get_cors_origins():
+    configured_origins = os.environ.get("SERPE_CORS_ORIGINS")
+    if not configured_origins:
+        return DEFAULT_CORS_ORIGINS
+    origins = [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+    return origins or DEFAULT_CORS_ORIGINS
+
+
+CORS(app, origins=get_cors_origins())
 
 # Global state (in production, use Redis or database)
 road_data = {
@@ -98,6 +110,15 @@ def geocode_place_bounds(place: str) -> tuple[float, float, float, float]:
         raise ValueError(f"Could not geocode '{place}'")
     south, north, west, east = [float(value) for value in location.raw["boundingbox"]]
     return west, south, east, north
+
+
+def parse_bbox(value) -> tuple[float, float, float, float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        raise ValueError("bbox must be [min_lon, min_lat, max_lon, max_lat]")
+    min_lon, min_lat, max_lon, max_lat = [float(part) for part in value]
+    if min_lon >= max_lon or min_lat >= max_lat:
+        raise ValueError("bbox must be ordered as [min_lon, min_lat, max_lon, max_lat]")
+    return min_lon, min_lat, max_lon, max_lat
 
 
 def build_curvature_heatmap(coords_ll, xs, ys, window_len):
@@ -486,10 +507,11 @@ def get_road_names():
 @app.route('/api/discover-roads', methods=['POST'])
 def discover_roads():
     """Discover top twisty roads with optimized processing"""
-    if not is_roads_loaded():
+    data = request.get_json() or {}
+    requested_bbox = data.get('bbox')
+    if not is_roads_loaded() and not (is_postgis_enabled() and requested_bbox is not None):
         return jsonify({'error': 'No road network loaded'}), 400
-    
-    data = request.get_json()
+
     min_len = data.get('min_len', 5.0)
     min_speed = data.get('min_speed', 20.0)
     peak_window = data.get('peak_window', 1.0)
@@ -497,9 +519,13 @@ def discover_roads():
     
     try:
         if is_postgis_enabled():
+            try:
+                bounds = parse_bbox(requested_bbox) if requested_bbox is not None else road_data['bounds']
+            except ValueError as exc:
+                return jsonify({'error': str(exc)}), 400
             min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
             roads = road_repository.query_roads_by_bbox(
-                road_data['bounds'],
+                bounds,
                 min_len_mi=min_len,
                 min_speed_kph=min_speed_kph,
                 max_roads=max_roads,

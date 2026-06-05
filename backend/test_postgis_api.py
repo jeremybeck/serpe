@@ -170,6 +170,36 @@ class ApiPostGISTest(unittest.TestCase):
         self.assertEqual(payload["source"], "postgis")
         self.assertEqual(payload["roads"][0]["road_name"], "CO 92")
 
+    def test_discover_roads_accepts_postgis_bbox_without_loaded_state(self):
+        road = road_repository.road_summary_from_row(ROAD_ROW)
+        bounds = (-109.1, 36.9, -102.0, 41.1)
+
+        with patch.object(self.main, "is_postgis_enabled", return_value=True), patch.object(
+            self.main.road_repository,
+            "query_roads_by_bbox",
+            return_value=[road],
+        ) as query_roads:
+            response = self.client.post(
+                "/api/discover-roads",
+                json={"bbox": list(bounds), "min_len": 0, "min_speed": 0, "max_roads": 10},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        query_roads.assert_called_once_with(bounds, min_len_mi=0, min_speed_kph=0.0, max_roads=10)
+        payload = response.get_json()
+        self.assertEqual(payload["source"], "postgis")
+        self.assertEqual(payload["roads"][0]["road_name"], "CO 92")
+
+    def test_discover_roads_rejects_invalid_postgis_bbox(self):
+        with patch.object(self.main, "is_postgis_enabled", return_value=True):
+            response = self.client.post(
+                "/api/discover-roads",
+                json={"bbox": [-102.0, 36.9, -109.1, 41.1]},
+            )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("bbox", response.get_json()["error"])
+
     def test_load_roads_returns_postgis_roads_with_filters(self):
         road = road_repository.road_summary_from_row(ROAD_ROW)
         bounds = (-108.0, 38.0, -107.0, 39.0)
@@ -212,6 +242,23 @@ class ApiPostGISTest(unittest.TestCase):
         self.assertEqual(payload["data_source"], "postgis")
         self.assertTrue(payload["postgis"]["available"])
         self.assertNotIn("DATABASE_URL", str(payload))
+
+    def test_cors_origins_default_preserves_local_dev_access(self):
+        with patch.dict(os.environ, {}, clear=True):
+            origins = self.main.get_cors_origins()
+
+        self.assertIn("http://localhost:3000", origins)
+        self.assertIn("*", origins)
+
+    def test_cors_origins_can_be_configured_for_production(self):
+        with patch.dict(
+            os.environ,
+            {"SERPE_CORS_ORIGINS": "https://serpe.onrender.com, https://preview.example.com "},
+            clear=False,
+        ):
+            origins = self.main.get_cors_origins()
+
+        self.assertEqual(origins, ["https://serpe.onrender.com", "https://preview.example.com"])
 
     def test_road_details_returns_postgis_shape(self):
         details = road_repository.road_details_from_row(ROAD_ROW)
