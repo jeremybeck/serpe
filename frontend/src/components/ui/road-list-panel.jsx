@@ -15,7 +15,10 @@ const RoadListPanel = ({
 }) => {
   if (!roads || roads.length === 0) return null;
 
-  const currentRoad = roads[currentIndex];
+  const currentRoad = roads[currentIndex] || roads[0];
+  const formatNumber = (value, digits = 1) => Number(value || 0).toFixed(digits);
+  const speedMph = (road) => Number(road.avg_speed_kph || 0) * 0.621371;
+  const score = (road) => Number(road.score || road.fd_peak || road.fd_overall || 0);
 
   return (
     <AnimatePresence>
@@ -29,7 +32,7 @@ const RoadListPanel = ({
         >
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b">
-            <h2 className="text-lg font-semibold">Discovered Roads</h2>
+            <h2 className="text-lg font-semibold">Ranked Roads</h2>
             <Button
               variant="ghost"
               size="icon"
@@ -55,19 +58,19 @@ const RoadListPanel = ({
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <div className="text-gray-500">Length</div>
-                    <div className="font-semibold">{currentRoad.length_mi.toFixed(1)} mi</div>
+                    <div className="font-semibold">{formatNumber(currentRoad.length_mi)} mi</div>
                   </div>
                   <div>
                     <div className="text-gray-500">Speed</div>
-                    <div className="font-semibold">{(currentRoad.avg_speed_kph * 0.621371).toFixed(1)} mph</div>
+                    <div className="font-semibold">{formatNumber(speedMph(currentRoad))} mph</div>
                   </div>
                   <div>
-                    <div className="text-gray-500">Complexity</div>
-                    <div className="font-semibold">{currentRoad.fd_overall.toFixed(2)}</div>
+                    <div className="text-gray-500">Score</div>
+                    <div className="font-semibold">{formatNumber(score(currentRoad), 2)}</div>
                   </div>
                   <div>
                     <div className="text-gray-500">Curviness</div>
-                    <div className="font-semibold">{currentRoad.curvature_peak?.toFixed(6) || 'N/A'}</div>
+                    <div className="font-semibold">{currentRoad.curvature_peak ? formatNumber(currentRoad.curvature_peak, 6) : 'N/A'}</div>
                   </div>
                 </div>
               </CardContent>
@@ -105,7 +108,7 @@ const RoadListPanel = ({
               <div className="space-y-2">
                 {roads.map((road, index) => (
                   <motion.div
-                    key={index}
+                    key={road.id || `${road.road_name}-${index}`}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.05 }}
@@ -124,8 +127,8 @@ const RoadListPanel = ({
                             {index + 1}. {road.road_name}
                           </div>
                           <div className="text-sm text-gray-600 mt-1">
-                            {road.length_mi.toFixed(1)}mi • {(road.avg_speed_kph * 0.621371).toFixed(1)}mph • 
-                            Complexity: {road.fd_overall.toFixed(2)}
+                            {formatNumber(road.length_mi)}mi • {formatNumber(speedMph(road))}mph • 
+                            Score: {formatNumber(score(road), 2)}
                           </div>
                         </div>
                         {index === currentIndex && (

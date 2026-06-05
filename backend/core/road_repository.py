@@ -178,8 +178,8 @@ DISCOVERY_SQL = text(
       curvature_avg,
       curvature_peak,
       score,
-      ST_AsGeoJSON(coalesce(geom_simplified, geom))::json as geometry,
-      ST_AsGeoJSON(center)::json as center_geojson
+      ST_AsGeoJSON(coalesce(roads.geom_simplified, roads.geom))::json as geometry,
+      ST_AsGeoJSON(roads.center)::json as center_geojson
     from roads, area
     where roads.geom && area.geom
       and ST_Intersects(roads.geom, area.geom)
@@ -211,8 +211,8 @@ DETAIL_SQL = text(
       d.metrics
     from roads r
     left join road_details d on d.road_id = r.id
-    where (:road_id is not null and r.id = cast(:road_id as uuid))
-       or (:road_name is not null and r.road_name = :road_name)
+    where (cast(:road_id as uuid) is not null and r.id = cast(:road_id as uuid))
+       or (cast(:road_name as text) is not null and r.road_name = cast(:road_name as text))
     order by r.score desc nulls last, r.fd_peak desc nulls last
     limit 1
     """

@@ -7,4 +7,4 @@ echo "Starting Serpe application..."
 cd "$(dirname "$0")"
 
 # Start the backend services
-./backend/start.sh 
+exec ./backend/start.sh

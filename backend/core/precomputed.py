@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_data_source() -> str:
-    return os.environ.get("SERPE_DATA_SOURCE", "parquet").strip().lower()
+    return os.environ.get("SERPE_DATA_SOURCE", "postgis").strip().lower()
 
 
 def is_postgis_enabled() -> bool:
@@ -21,7 +21,7 @@ def is_postgis_enabled() -> bool:
 
 
 def parquet_fallback_enabled() -> bool:
-    return os.environ.get("SERPE_ENABLE_PARQUET_FALLBACK", "true").strip().lower() in {"1", "true", "yes", "on"}
+    return os.environ.get("SERPE_ENABLE_PARQUET_FALLBACK", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def get_last_query_source() -> str | None:

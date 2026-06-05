@@ -4,6 +4,7 @@ import osmnx as ox
 import folium
 import numpy as np
 import matplotlib.colors as mcolors
+from geopy.geocoders import Nominatim
 from pyproj import Transformer
 import json
 from shapely.geometry import LineString, Point, MultiLineString
@@ -51,6 +52,7 @@ road_data = {
     'G': None,
     'edges': None,
     'last_place': None,
+    'bounds': None,
     'cache_dir': 'cache'
 }
 
@@ -80,6 +82,22 @@ def get_memory_usage():
     """Get current memory usage in MB"""
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024
+
+
+def is_roads_loaded() -> bool:
+    if is_postgis_enabled():
+        return road_data['bounds'] is not None
+    return road_data['G'] is not None and road_data['edges'] is not None
+
+
+def geocode_place_bounds(place: str) -> tuple[float, float, float, float]:
+    """Return (min_lon, min_lat, max_lon, max_lat) for a place."""
+    geolocator = Nominatim(user_agent="serpe-road-discovery")
+    location = geolocator.geocode(place, exactly_one=True, timeout=10)
+    if location is None:
+        raise ValueError(f"Could not geocode '{place}'")
+    south, north, west, east = [float(value) for value in location.raw["boundingbox"]]
+    return west, south, east, north
 
 
 def build_curvature_heatmap(coords_ll, xs, ys, window_len):
@@ -394,8 +412,37 @@ def load_roads():
     data = request.get_json()
     place = data.get('place', 'Golden, CO, USA')
     dist_m = data.get('dist_m')  # Let the function determine optimal radius
+    min_len = data.get('min_len', 0)
+    min_speed = data.get('min_speed', 0)
+    max_roads = data.get('max_roads', 1000)
     
     try:
+        if is_postgis_enabled():
+            logger.info("PostGIS mode enabled; loading road bounds without OSMnx graph")
+            bounds = geocode_place_bounds(place)
+            min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
+            roads = road_repository.query_roads_by_bbox(
+                bounds,
+                min_len_mi=min_len,
+                min_speed_kph=min_speed_kph,
+                max_roads=max_roads,
+            )
+            road_data['G'] = None
+            road_data['edges'] = None
+            road_data['bounds'] = bounds
+            road_data['last_place'] = place
+            return jsonify({
+                'success': True,
+                'message': 'Road bounds loaded successfully from PostGIS',
+                'place': place,
+                'bounds': bounds,
+                'node_count': None,
+                'edge_count': len(roads),
+                'named_roads': len({road.get('road_name') for road in roads if road.get('road_name')}),
+                'roads': roads,
+                'source': 'postgis',
+            })
+
         logger.info(f"Memory before loading roads: {get_memory_usage():.1f}MB")
         
         G = load_graph_with_cache(place, dist_m)
@@ -407,6 +454,7 @@ def load_roads():
         
         road_data['G'] = G
         road_data['edges'] = edges
+        road_data['bounds'] = None
         road_data['last_place'] = place
         
         logger.info(f"Memory after loading roads: {get_memory_usage():.1f}MB")
@@ -438,7 +486,7 @@ def get_road_names():
 @app.route('/api/discover-roads', methods=['POST'])
 def discover_roads():
     """Discover top twisty roads with optimized processing"""
-    if road_data['G'] is None or road_data['edges'] is None:
+    if not is_roads_loaded():
         return jsonify({'error': 'No road network loaded'}), 400
     
     data = request.get_json()
@@ -448,6 +496,17 @@ def discover_roads():
     max_roads = data.get('max_roads', 50)  # Limit for performance
     
     try:
+        if is_postgis_enabled():
+            min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
+            roads = road_repository.query_roads_by_bbox(
+                road_data['bounds'],
+                min_len_mi=min_len,
+                min_speed_kph=min_speed_kph,
+                max_roads=max_roads,
+            )
+            logger.info("Serving %s roads from PostGIS", len(roads))
+            return jsonify({'roads': roads, 'source': 'postgis'})
+
         # Fast path: serve from precomputed parquet if available for this area
         bounds = road_data['edges'].total_bounds  # (minx, miny, maxx, maxy) in EPSG:4326
         min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
@@ -587,8 +646,9 @@ def get_status():
         "available": False,
     }
     return jsonify({
-        'loaded': road_data['G'] is not None,
+        'loaded': is_roads_loaded(),
         'last_place': road_data['last_place'],
+        'bounds': road_data['bounds'],
         'cache_dir': road_data['cache_dir'],
         'data_source': data_source,
         'postgis': {
@@ -613,10 +673,20 @@ def clear_cache():
 @app.route('/api/all-roads', methods=['GET'])
 def get_all_roads():
     """Get all available roads with basic information and geometries"""
-    if road_data['G'] is None or road_data['edges'] is None:
+    if not is_roads_loaded():
         return jsonify({'error': 'No road network loaded'}), 400
     
     try:
+        if is_postgis_enabled():
+            roads = road_repository.query_roads_by_bbox(
+                road_data['bounds'],
+                min_len_mi=0,
+                min_speed_kph=0,
+                max_roads=1000,
+            )
+            logger.info("Serving %s all-road preview roads from PostGIS", len(roads))
+            return jsonify({'roads': roads, 'source': 'postgis'})
+
         edges = road_data['edges']
         G = road_data['G']
         
@@ -764,4 +834,6 @@ def plan_trip():
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5050) 
+    debug = os.environ.get("SERPE_FLASK_DEBUG", "1") == "1"
+    use_reloader = os.environ.get("FLASK_USE_RELOADER", "0") == "1"
+    app.run(debug=debug, port=5050, use_reloader=use_reloader)

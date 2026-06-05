@@ -13,9 +13,9 @@ const apiClient = axios.create({
 });
 
 // API service functions
-export const loadRoads = async (place) => {
+export const loadRoads = async ({ place, min_len = 0, min_speed = 0, max_roads = 1000 }) => {
   try {
-    const payload = { place };
+    const payload = { place, min_len, min_speed, max_roads };
     const response = await apiClient.post('/load-roads', payload);
     return response.data;
   } catch (error) {
@@ -41,10 +41,12 @@ export const discoverRoads = async (criteria) => {
   }
 };
 
-export const getRoadDetails = async (roadName) => {
+export const getRoadDetails = async (road) => {
   try {
-    const response = await apiClient.post('/road-details', { road_name: roadName });
-    console.log('API response for road details:', response.data);
+    const payload = typeof road === 'string'
+      ? { road_name: road }
+      : { road_id: road.id, road_name: road.road_name };
+    const response = await apiClient.post('/road-details', payload);
     return response.data;
   } catch (error) {
     throw new Error(error.response?.data?.error || 'Failed to get road details');

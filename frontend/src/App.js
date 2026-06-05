@@ -1,29 +1,23 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Settings, X, List } from 'lucide-react';
+import { List, MapPin, Settings, X } from 'lucide-react';
 import DiscoverMode from './components/DiscoverMode';
-import RoadDetails from './components/RoadDetails';
 import RoadMap from './components/RoadMap';
 import SidePanel from './components/ui/side-panel';
-import BottomSheet from './components/ui/bottom-sheet';
 import FloatingActions from './components/ui/floating-actions';
 import RoadListPanel from './components/ui/road-list-panel';
 import { Button } from './components/ui/button';
-import { getStatus, getRoadDetails } from './services/api';
+import { getRoadDetails, getStatus } from './services/api';
 
 function App() {
+  const [roads, setRoads] = useState([]);
   const [selectedRoad, setSelectedRoad] = useState(null);
   const [roadDetails, setRoadDetails] = useState(null);
-  const [discoveredRoads, setDiscoveredRoads] = useState([]);
-  const [allRoads, setAllRoads] = useState([]); // All available roads for preview
   const [currentRoadIndex, setCurrentRoadIndex] = useState(0);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(null);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
-  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [isRoadListOpen, setIsRoadListOpen] = useState(false);
-  const [showMap, setShowMap] = useState(true);
-  const [isPreviewMode, setIsPreviewMode] = useState(true); // Start in preview mode
 
   React.useEffect(() => {
     checkStatus();
@@ -34,129 +28,79 @@ function App() {
       const apiStatus = await getStatus();
       setStatus(apiStatus);
     } catch (err) {
-      // Optionally handle error
+      setError(err.message);
     }
   };
 
-  const handleRoadSelect = async (road, index = 0, keepPanelOpen = false) => {
+  const loadDetailsForRoad = async (road) => {
+    try {
+      const details = await getRoadDetails(road);
+      setRoadDetails(details);
+      return details;
+    } catch (err) {
+      setError(err.message);
+      return null;
+    }
+  };
+
+  const handleRoadSelect = async (road, index = 0, keepPanelOpen = true) => {
     setSelectedRoad(road);
     setCurrentRoadIndex(index);
-    
-    // Only close the panel if keepPanelOpen is false
+
     if (!keepPanelOpen) {
       setIsRoadListOpen(false);
     }
-    
-    // Load road details when a road is selected
-    try {
-      const details = await getRoadDetails(road.road_name);
-      console.log('Loaded road details from API:', details);
-      setRoadDetails(details);
-    } catch (err) {
-      console.error('Failed to load road details:', err);
-    }
+
+    await loadDetailsForRoad(road);
   };
 
-  const handleRoadDetails = (details) => {
-    setRoadDetails(details);
-    // Don't open bottom sheet anymore - use popover instead
-  };
-
-  const handleDiscoveredRoads = async (roads) => {
-    setDiscoveredRoads(roads);
-    setIsPreviewMode(false); // Switch to discovery mode
-    if (roads.length > 0) {
-      // Select the first road and load its details
-      const firstRoad = roads[0];
-      setSelectedRoad(firstRoad);
-      setCurrentRoadIndex(0);
-      setIsRoadListOpen(true); // Automatically open the road list panel
-      
-      try {
-        const details = await getRoadDetails(firstRoad.road_name);
-        setRoadDetails(details);
-      } catch (err) {
-        console.error('Failed to load road details:', err);
-      }
-    }
-  };
-
-  const handleAllRoadsLoaded = (roads) => {
-    setAllRoads(roads);
-    setIsPreviewMode(true);
+  const handleRoadsLoaded = (result) => {
+    const loadedRoads = result.roads || [];
+    setRoads(loadedRoads);
     setSelectedRoad(null);
     setRoadDetails(null);
-    setDiscoveredRoads([]);
-  };
-
-  const handleFilter = () => {
-    setIsSidePanelOpen(true);
+    setCurrentRoadIndex(0);
+    setIsRoadListOpen(loadedRoads.length > 0);
+    setStatus(prevStatus => ({
+      ...(prevStatus || {}),
+      loaded: true,
+      last_place: result.place,
+      bounds: result.bounds,
+      data_source: result.source || prevStatus?.data_source
+    }));
   };
 
   const handleResetView = () => {
     setSelectedRoad(null);
     setRoadDetails(null);
-    setDiscoveredRoads([]);
     setCurrentRoadIndex(0);
-    // If we have all roads loaded, go back to preview mode
-    if (allRoads.length > 0) {
-      setIsPreviewMode(true);
-    }
   };
 
   const handleToggleList = () => {
-    if (discoveredRoads.length > 0) {
+    if (roads.length > 0) {
       setIsRoadListOpen(true);
     } else {
-      setShowMap(false);
       setIsSidePanelOpen(true);
     }
-  };
-
-  const handleToggleMap = () => {
-    setShowMap(true);
-    setIsSidePanelOpen(false);
-    setIsRoadListOpen(false);
   };
 
   const handlePreviousRoad = async () => {
     if (currentRoadIndex > 0) {
       const newIndex = currentRoadIndex - 1;
-      const road = discoveredRoads[newIndex];
-      setCurrentRoadIndex(newIndex);
-      setSelectedRoad(road);
-      
-      try {
-        const details = await getRoadDetails(road.road_name);
-        setRoadDetails(details);
-      } catch (err) {
-        console.error('Failed to load road details:', err);
-      }
+      await handleRoadSelect(roads[newIndex], newIndex, true);
     }
   };
 
   const handleNextRoad = async () => {
-    if (currentRoadIndex < discoveredRoads.length - 1) {
+    if (currentRoadIndex < roads.length - 1) {
       const newIndex = currentRoadIndex + 1;
-      const road = discoveredRoads[newIndex];
-      setCurrentRoadIndex(newIndex);
-      setSelectedRoad(road);
-      
-      try {
-        const details = await getRoadDetails(road.road_name);
-        setRoadDetails(details);
-      } catch (err) {
-        console.error('Failed to load road details:', err);
-      }
+      await handleRoadSelect(roads[newIndex], newIndex, true);
     }
   };
 
-
-
   return (
     <div className="h-screen bg-gray-50">
-      {/* Header */}
-      <motion.header 
+      <motion.header
         initial={{ y: -100 }}
         animate={{ y: 0 }}
         className="bg-white shadow-sm border-b z-30 relative"
@@ -164,63 +108,36 @@ function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center">
-              <h1 className="text-2xl font-bold text-gray-900">🌀 Serpe</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Serpe</h1>
               <span className="ml-2 text-sm text-gray-500">Road Complexity Explorer</span>
             </div>
-            
+
             <div className="flex items-center gap-2">
-              {/* Mode indicator */}
-              {allRoads.length > 0 && (
-                <div className="flex items-center gap-2 text-sm">
-                  {isPreviewMode ? (
-                    <div className="text-blue-600">
-                      <span className="font-medium">Preview Mode</span>
-                      <span className="ml-1">({allRoads.length} roads)</span>
-                    </div>
-                  ) : (
-                    <div className="text-green-600">
-                      <span className="font-medium">Discovery Mode</span>
-                      <span className="ml-1">({discoveredRoads.length} ranked)</span>
-                    </div>
-                  )}
-                </div>
-              )}
-              
-              {discoveredRoads.length > 0 && (
-                <div className="flex items-center gap-2 text-sm text-green-600">
+              {roads.length > 0 && (
+                <div className="hidden sm:flex items-center gap-2 text-sm text-blue-600">
                   <List className="h-4 w-4" />
-                  <span>{discoveredRoads.length} roads found</span>
+                  <span className="font-medium">{roads.length} roads loaded</span>
                 </div>
               )}
-              
-              {status && !status.loaded && discoveredRoads.length === 0 && allRoads.length === 0 && (
-                <div className="flex items-center gap-2 text-sm text-orange-600">
+
+              {status && !status.loaded && roads.length === 0 && (
+                <div className="hidden sm:flex items-center gap-2 text-sm text-orange-600">
                   <MapPin className="h-4 w-4" />
                   <span>No roads loaded</span>
                 </div>
               )}
-              
-              {/* Mode toggle button */}
-              {allRoads.length > 0 && discoveredRoads.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsPreviewMode(!isPreviewMode)}
-                  className="hidden md:flex"
-                >
-                  {isPreviewMode ? (
-                    <>
-                      <List className="h-4 w-4 mr-2" />
-                      Show Ranked
-                    </>
-                  ) : (
-                    <>
-                      <MapPin className="h-4 w-4 mr-2" />
-                      Show All
-                    </>
-                  )}
-                </Button>
-              )}
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsRoadListOpen(true)}
+                disabled={roads.length === 0}
+                className="hidden md:flex"
+              >
+                <List className="h-4 w-4 mr-2" />
+                Roads
+              </Button>
+
               <Button
                 variant="outline"
                 size="sm"
@@ -228,63 +145,35 @@ function App() {
                 className="hidden md:flex"
               >
                 <Settings className="h-4 w-4 mr-2" />
-                Discover
+                Load Roads
               </Button>
             </div>
           </div>
         </div>
       </motion.header>
 
-      {/* Main Content */}
       <div className="h-[calc(100vh-4rem)] relative">
-        {/* Map View */}
-        <AnimatePresence mode="wait">
-          {showMap ? (
-            <motion.div
-              key="map"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="h-full w-full"
-            >
-              <RoadMap 
-                selectedRoad={selectedRoad}
-                roadDetails={roadDetails}
-                allRoads={allRoads}
-                isPreviewMode={isPreviewMode}
-                onRoadSelect={handleRoadSelect}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="list"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="h-full w-full bg-white"
-            >
-              <div className="h-full flex items-center justify-center">
-                <div className="text-center">
-                  <div className="text-6xl mb-4">🗺️</div>
-                  <h3 className="text-xl font-semibold text-gray-900 mb-2">Map View</h3>
-                  <p className="text-gray-600">Switch back to map view to explore roads</p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="h-full w-full"
+        >
+          <RoadMap
+            selectedRoad={selectedRoad}
+            roadDetails={roadDetails}
+            roads={roads}
+            onRoadSelect={handleRoadSelect}
+          />
+        </motion.div>
 
-        {/* Floating Action Buttons */}
         <FloatingActions
-          onFilter={handleFilter}
+          onFilter={() => setIsSidePanelOpen(true)}
           onResetView={handleResetView}
           onToggleList={handleToggleList}
-          onToggleMap={handleToggleMap}
-          showList={!showMap}
-          showMap={showMap}
+          onToggleMap={() => setIsRoadListOpen(false)}
+          showMap
         />
 
-        {/* Error Toast */}
         <AnimatePresence>
           {error && (
             <motion.div
@@ -309,29 +198,23 @@ function App() {
         </AnimatePresence>
       </div>
 
-      {/* Side Panel for Discovery */}
       <SidePanel
         isOpen={isSidePanelOpen}
         onClose={() => setIsSidePanelOpen(false)}
-        title="Discover Roads"
+        title="Load Roads"
       >
         <div className="p-4">
-          <DiscoverMode 
-            onRoadSelect={handleRoadSelect}
-            onRoadDetails={handleRoadDetails}
-            onDiscoveredRoads={handleDiscoveredRoads}
-            onDiscoveryComplete={() => setIsSidePanelOpen(false)}
-            onAllRoadsLoaded={handleAllRoadsLoaded}
-            isPreviewMode={isPreviewMode}
-            allRoadsCount={allRoads.length}
+          <DiscoverMode
+            onRoadsLoaded={handleRoadsLoaded}
+            onLoadComplete={() => setIsSidePanelOpen(false)}
+            roadsCount={roads.length}
             currentPlace={status?.last_place || ''}
           />
         </div>
       </SidePanel>
 
-      {/* Road List Panel */}
       <RoadListPanel
-        roads={discoveredRoads}
+        roads={roads}
         currentIndex={currentRoadIndex}
         onRoadSelect={handleRoadSelect}
         onClose={() => setIsRoadListOpen(false)}
@@ -339,17 +222,8 @@ function App() {
         onPrevious={handlePreviousRoad}
         onNext={handleNextRoad}
       />
-
-      {/* Bottom Sheet for Road Details (fallback) */}
-      <BottomSheet
-        isOpen={isBottomSheetOpen}
-        onClose={() => setIsBottomSheetOpen(false)}
-        title={roadDetails?.road_name || "Road Details"}
-      >
-        {roadDetails && <RoadDetails details={roadDetails} />}
-      </BottomSheet>
     </div>
   );
 }
 
-export default App; 
+export default App;

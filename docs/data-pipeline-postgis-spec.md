@@ -269,8 +269,7 @@ Local API environment:
 ```text
 DATABASE_URL=postgresql://serpe:serpe_dev_password@localhost:5432/serpe
 SERPE_DATA_SOURCE=postgis
-SERPE_ENABLE_PARQUET_FALLBACK=true
-FLASK_ENV=development
+SERPE_ENABLE_PARQUET_FALLBACK=false
 ```
 
 Recommended local `.env` file:
@@ -278,7 +277,7 @@ Recommended local `.env` file:
 ```text
 DATABASE_URL=postgresql://serpe:serpe_dev_password@localhost:5432/serpe
 SERPE_DATA_SOURCE=postgis
-SERPE_ENABLE_PARQUET_FALLBACK=true
+SERPE_ENABLE_PARQUET_FALLBACK=false
 SERPE_DEFAULT_REGION=CO
 SERPE_QUERY_TIMEOUT_SECONDS=30
 SERPE_MAX_DISCOVERY_ROADS=100
@@ -318,13 +317,19 @@ python pipeline/load_roads_to_postgis.py \
   --region CO
 ```
 
-Run the API:
+Run the full app with the default local PostGIS settings:
+
+```bash
+./start.sh
+```
+
+Or run the API manually:
 
 ```bash
 cd backend
 DATABASE_URL="postgresql://serpe:serpe_dev_password@localhost:5432/serpe" \
 SERPE_DATA_SOURCE=postgis \
-SERPE_ENABLE_PARQUET_FALLBACK=true \
+SERPE_ENABLE_PARQUET_FALLBACK=false \
 python api/main.py
 ```
 
@@ -682,8 +687,8 @@ Responsibilities:
 Configuration:
 
 - `DATABASE_URL`
-- optional `SERPE_DATA_SOURCE=postgis|parquet`
-- optional `SERPE_ENABLE_PARQUET_FALLBACK=true|false`
+- optional `SERPE_DATA_SOURCE=postgis|parquet`; defaults to `postgis`
+- optional `SERPE_ENABLE_PARQUET_FALLBACK=true|false`; defaults to `false`
 
 Production behavior on Render:
 
@@ -694,15 +699,14 @@ Production behavior on Render:
 
 ### Phase 2: Replace In-Memory Precomputed Reads
 
-Current behavior:
+Legacy behavior:
 
 - `backend/core/precomputed.py` reads the whole Parquet into a module-level `_cache`.
 
-Target behavior:
+Current behavior:
 
-- `query_precomputed(...)` delegates to PostGIS when configured.
-- Keep Parquet fallback during migration.
-- Remove or reduce module-level GeoDataFrame caching once PostGIS is stable.
+- `query_precomputed(...)` delegates to PostGIS by default.
+- Parquet serving is an explicit override via `SERPE_DATA_SOURCE=parquet` or fallback via `SERPE_ENABLE_PARQUET_FALLBACK=true`.
 
 ### Phase 3: API Compatibility
 
