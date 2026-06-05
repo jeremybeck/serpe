@@ -4,7 +4,6 @@ import osmnx as ox
 import folium
 import numpy as np
 import matplotlib.colors as mcolors
-from geopy.geocoders import Nominatim
 from pyproj import Transformer
 import json
 from shapely.geometry import LineString, Point, MultiLineString
@@ -28,6 +27,7 @@ from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
 from core import road_repository
+from core.geocoding_service import GeocodingError, geocode_place_bounds
 from core.precomputed import (
     get_data_source,
     get_last_query_source,
@@ -100,16 +100,6 @@ def is_roads_loaded() -> bool:
     if is_postgis_enabled():
         return road_data['bounds'] is not None
     return road_data['G'] is not None and road_data['edges'] is not None
-
-
-def geocode_place_bounds(place: str) -> tuple[float, float, float, float]:
-    """Return (min_lon, min_lat, max_lon, max_lat) for a place."""
-    geolocator = Nominatim(user_agent="serpe-road-discovery")
-    location = geolocator.geocode(place, exactly_one=True, timeout=10)
-    if location is None:
-        raise ValueError(f"Could not geocode '{place}'")
-    south, north, west, east = [float(value) for value in location.raw["boundingbox"]]
-    return west, south, east, north
 
 
 def parse_bbox(value) -> tuple[float, float, float, float]:
@@ -440,7 +430,11 @@ def load_roads():
     try:
         if is_postgis_enabled():
             logger.info("PostGIS mode enabled; loading road bounds without OSMnx graph")
-            bounds = geocode_place_bounds(place)
+            try:
+                bounds = geocode_place_bounds(place)
+            except GeocodingError as exc:
+                logger.warning("Geocoding failed for %s: %s", place, exc)
+                return jsonify({'error': str(exc)}), exc.status_code
             min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
             roads = road_repository.query_roads_by_bbox(
                 bounds,

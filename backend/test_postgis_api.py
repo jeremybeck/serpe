@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from core import precomputed, road_repository
+from core import precomputed, road_interest, road_repository
+from core.geocoding_service import GeocodingRateLimitError
 
 
 ROAD_ROW = SimpleNamespace(
@@ -73,6 +74,41 @@ class FakeConnection:
         return False
 
     def execute(self, *args, **kwargs):
+        statement = args[0] if args else None
+        params = args[1] if len(args) > 1 else {}
+        if statement is road_repository.DISCOVERY_SQL:
+            min_length_mi = params.get("min_length_mi", 0)
+            min_speed_kph = params.get("min_speed_kph", 0)
+            min_curvature = params.get("min_interesting_curvature_peak", road_interest.min_interesting_curvature_peak())
+            min_complexity = params.get("min_interesting_complexity", road_interest.min_interesting_complexity())
+            max_roads = params.get("max_roads")
+            filtered = [
+                row
+                for row in self.rows
+                if (row.length_mi or 0) >= min_length_mi
+                and (row.avg_speed_kph or 0) >= min_speed_kph
+                and road_interest.is_interesting_road(
+                    curvature_peak=row.curvature_peak,
+                    fd_peak=row.fd_peak,
+                    fd_overall=row.fd_overall,
+                    min_curvature_peak=min_curvature,
+                    min_complexity=min_complexity,
+                )
+            ]
+            rows = sorted(
+                filtered,
+                key=lambda row: (
+                    row.curvature_peak or 0,
+                    row.curvature_avg or 0,
+                    row.score or 0,
+                    row.fd_peak or 0,
+                    row.fd_overall or 0,
+                ),
+                reverse=True,
+            )
+            if max_roads is not None:
+                rows = rows[:max_roads]
+            return FakeResult(rows)
         return FakeResult(self.rows)
 
 
@@ -98,6 +134,56 @@ class RoadRepositoryQueryTest(unittest.TestCase):
             roads = road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 10)
 
         self.assertEqual(roads, [])
+
+    def test_query_roads_by_bbox_orders_by_curvature_before_complexity(self):
+        curvy_road = SimpleNamespace(
+            **{
+                **ROAD_ROW.__dict__,
+                "id": "11111111-1111-1111-1111-111111111111",
+                "road_name": "Curvy Pass",
+                "fd_peak": 1.1,
+                "fd_overall": 1.05,
+                "curvature_avg": 0.01,
+                "curvature_peak": 0.04,
+                "score": 1.1,
+            }
+        )
+        complex_city_road = SimpleNamespace(
+            **{
+                **ROAD_ROW.__dict__,
+                "id": "22222222-2222-2222-2222-222222222222",
+                "road_name": "Grid Street",
+                "fd_peak": 1.8,
+                "fd_overall": 1.6,
+                "curvature_avg": 0.001,
+                "curvature_peak": 0.002,
+                "score": 1.8,
+            }
+        )
+
+        with patch.object(road_repository, "get_engine", return_value=FakeEngine([complex_city_road, curvy_road])):
+            roads = road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 10)
+
+        self.assertEqual(roads[0]["road_name"], "Curvy Pass")
+
+    def test_query_roads_by_bbox_filters_straight_simple_roads(self):
+        boring_road = SimpleNamespace(
+            **{
+                **ROAD_ROW.__dict__,
+                "id": "33333333-3333-3333-3333-333333333333",
+                "road_name": "Straight Local Road",
+                "fd_peak": 1.03,
+                "fd_overall": 1.01,
+                "curvature_avg": 0.0002,
+                "curvature_peak": 0.001,
+                "score": 1.03,
+            }
+        )
+
+        with patch.object(road_repository, "get_engine", return_value=FakeEngine([boring_road, ROAD_ROW])):
+            roads = road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 10)
+
+        self.assertEqual([road["road_name"] for road in roads], ["CO 92"])
 
     def test_detail_lookup_by_id_or_name(self):
         with patch.object(road_repository, "get_engine", return_value=FakeEngine([ROAD_ROW])):
@@ -228,6 +314,17 @@ class ApiPostGISTest(unittest.TestCase):
         self.assertEqual(payload["source"], "postgis")
         self.assertEqual(payload["bounds"], list(bounds))
         self.assertEqual(payload["roads"][0]["road_name"], "CO 92")
+
+    def test_load_roads_returns_geocoder_rate_limit_status(self):
+        with patch.object(self.main, "is_postgis_enabled", return_value=True), patch.object(
+            self.main,
+            "geocode_place_bounds",
+            side_effect=GeocodingRateLimitError("OpenRouteService geocoding rate limit reached; please try again later"),
+        ):
+            response = self.client.post("/api/load-roads", json={"place": "Golden, CO, USA"})
+
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("rate limit", response.get_json()["error"])
 
     def test_status_reports_postgis_without_secret(self):
         with patch.object(self.main, "get_data_source", return_value="postgis"), patch.object(

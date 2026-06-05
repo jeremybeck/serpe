@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,12 @@ LOGGER = logging.getLogger("load_roads_to_postgis")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
 PIPELINE_VERSION = "postgis-schema-data-pipeline-v1"
+
+
+class LoadPostGISError(RuntimeError):
+    def __init__(self, message: str, loaded_count: int):
+        super().__init__(message)
+        self.loaded_count = loaded_count
 
 
 def parse_args() -> argparse.Namespace:
@@ -54,6 +61,18 @@ def parse_args() -> argparse.Namespace:
         "--skip-road-details",
         action="store_true",
         help="Do not populate road_details.full_geom/metrics.",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=1000,
+        help="Rows to normalize and upsert per committed batch.",
+    )
+    parser.add_argument(
+        "--progress-interval",
+        type=int,
+        default=5000,
+        help="Log progress after this many loaded rows.",
     )
     parser.add_argument("--notes", default=None)
     return parser.parse_args()
@@ -234,7 +253,82 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
     }
 
 
-UPSERT_ROAD_SQL = text(
+CREATE_STAGING_SQL = text(
+    """
+    create temporary table if not exists road_load_staging (
+      stable_id text not null,
+      pipeline_run_id uuid not null,
+      road_name text not null,
+      highway text,
+      region text,
+      length_m double precision,
+      length_mi double precision,
+      avg_speed_kph double precision,
+      fd_overall double precision,
+      fd_peak double precision,
+      curvature_avg double precision,
+      curvature_peak double precision,
+      score double precision,
+      center_wkt text not null,
+      bbox_wkt text not null,
+      geom_wkt text not null,
+      geom_simplified_wkt text not null,
+      properties text not null,
+      metrics text not null
+    ) on commit delete rows
+    """
+)
+
+
+INSERT_STAGING_SQL = text(
+    """
+    insert into road_load_staging (
+      stable_id,
+      pipeline_run_id,
+      road_name,
+      highway,
+      region,
+      length_m,
+      length_mi,
+      avg_speed_kph,
+      fd_overall,
+      fd_peak,
+      curvature_avg,
+      curvature_peak,
+      score,
+      center_wkt,
+      bbox_wkt,
+      geom_wkt,
+      geom_simplified_wkt,
+      properties,
+      metrics
+    )
+    values (
+      :stable_id,
+      :pipeline_run_id,
+      :road_name,
+      :highway,
+      :region,
+      :length_m,
+      :length_mi,
+      :avg_speed_kph,
+      :fd_overall,
+      :fd_peak,
+      :curvature_avg,
+      :curvature_peak,
+      :score,
+      :center_wkt,
+      :bbox_wkt,
+      :geom_wkt,
+      :geom_simplified_wkt,
+      :properties,
+      :metrics
+    )
+    """
+)
+
+
+UPSERT_ROADS_FROM_STAGING_SQL = text(
     """
     insert into roads (
       stable_id,
@@ -256,26 +350,26 @@ UPSERT_ROAD_SQL = text(
       geom_simplified,
       properties
     )
-    values (
-      :stable_id,
-      :pipeline_run_id,
-      :road_name,
-      :highway,
-      :region,
-      :length_m,
-      :length_mi,
-      :avg_speed_kph,
-      :fd_overall,
-      :fd_peak,
-      :curvature_avg,
-      :curvature_peak,
-      :score,
-      ST_SetSRID(ST_GeomFromText(:center_wkt), 4326),
-      ST_SetSRID(ST_GeomFromText(:bbox_wkt), 4326),
-      ST_SetSRID(ST_GeomFromText(:geom_wkt), 4326),
-      ST_SetSRID(ST_GeomFromText(:geom_simplified_wkt), 4326),
-      cast(:properties as jsonb)
-    )
+    select
+      stable_id,
+      pipeline_run_id,
+      road_name,
+      highway,
+      region,
+      length_m,
+      length_mi,
+      avg_speed_kph,
+      fd_overall,
+      fd_peak,
+      curvature_avg,
+      curvature_peak,
+      score,
+      ST_SetSRID(ST_GeomFromText(center_wkt), 4326),
+      ST_SetSRID(ST_GeomFromText(bbox_wkt), 4326),
+      ST_SetSRID(ST_GeomFromText(geom_wkt), 4326),
+      ST_SetSRID(ST_GeomFromText(geom_simplified_wkt), 4326),
+      cast(properties as jsonb)
+    from road_load_staging
     on conflict (stable_id) do update set
       pipeline_run_id = excluded.pipeline_run_id,
       road_name = excluded.road_name,
@@ -295,19 +389,19 @@ UPSERT_ROAD_SQL = text(
       geom_simplified = excluded.geom_simplified,
       properties = excluded.properties,
       updated_at = now()
-    returning id
     """
 )
 
 
-UPSERT_DETAILS_SQL = text(
+UPSERT_DETAILS_FROM_STAGING_SQL = text(
     """
     insert into road_details (road_id, full_geom, metrics)
-    values (
-      :road_id,
-      ST_SetSRID(ST_GeomFromText(:geom_wkt), 4326),
-      cast(:metrics as jsonb)
-    )
+    select
+      roads.id,
+      ST_SetSRID(ST_GeomFromText(road_load_staging.geom_wkt), 4326),
+      cast(road_load_staging.metrics as jsonb)
+    from road_load_staging
+    join roads on roads.stable_id = road_load_staging.stable_id
     on conflict (road_id) do update set
       full_geom = excluded.full_geom,
       metrics = excluded.metrics,
@@ -323,18 +417,66 @@ def load_to_postgis(
     region: str | None,
     simplify_tolerance: float,
     skip_road_details: bool,
+    batch_size: int = 1000,
+    progress_interval: int = 5000,
 ) -> int:
+    if batch_size <= 0:
+        raise ValueError("batch_size must be greater than 0")
+
     loaded = 0
+    skipped = 0
+    total_rows = len(roads)
+    next_progress = progress_interval if progress_interval > 0 else None
+    LOGGER.info(
+        "Loading %s candidate rows in batches of %s%s",
+        total_rows,
+        batch_size,
+        " without road_details" if skip_road_details else "",
+    )
+
+    try:
+        with engine.connect() as conn:
+            conn.execute(CREATE_STAGING_SQL)
+            conn.commit()
+            batch: list[dict[str, Any]] = []
+            for _, row in roads.iterrows():
+                params = road_params(row, run_id, region, simplify_tolerance)
+                if params is None:
+                    skipped += 1
+                    continue
+                batch.append(params)
+                if len(batch) >= batch_size:
+                    started_at = time.monotonic()
+                    with conn.begin():
+                        conn.execute(INSERT_STAGING_SQL, batch)
+                        conn.execute(UPSERT_ROADS_FROM_STAGING_SQL)
+                        if not skip_road_details:
+                            conn.execute(UPSERT_DETAILS_FROM_STAGING_SQL)
+                    loaded += len(batch)
+                    LOGGER.info("Committed batch of %s rows in %.2fs", len(batch), time.monotonic() - started_at)
+                    batch = []
+                    if next_progress is not None and loaded >= next_progress:
+                        LOGGER.info("Progress: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
+                        while next_progress <= loaded:
+                            next_progress += progress_interval
+
+            if batch:
+                started_at = time.monotonic()
+                with conn.begin():
+                    conn.execute(INSERT_STAGING_SQL, batch)
+                    conn.execute(UPSERT_ROADS_FROM_STAGING_SQL)
+                    if not skip_road_details:
+                        conn.execute(UPSERT_DETAILS_FROM_STAGING_SQL)
+                loaded += len(batch)
+                LOGGER.info("Committed final batch of %s rows in %.2fs", len(batch), time.monotonic() - started_at)
+    except Exception as exc:
+        raise LoadPostGISError(f"Load failed after {loaded} committed rows", loaded) from exc
+
     with engine.begin() as conn:
-        for _, row in roads.iterrows():
-            params = road_params(row, run_id, region, simplify_tolerance)
-            if params is None:
-                continue
-            road_id = conn.execute(UPSERT_ROAD_SQL, params).scalar_one()
-            if not skip_road_details:
-                conn.execute(UPSERT_DETAILS_SQL, {**params, "road_id": road_id})
-            loaded += 1
         conn.execute(text("analyze roads"))
+        if not skip_road_details:
+            conn.execute(text("analyze road_details"))
+    LOGGER.info("Finished loading: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
     return loaded
 
 
@@ -372,13 +514,15 @@ def main() -> int:
             args.region,
             args.simplify_tolerance,
             args.skip_road_details,
+            batch_size=args.batch_size,
+            progress_interval=args.progress_interval,
         )
         finish_pipeline_run(engine, run_id, "completed", loaded)
         LOGGER.info("Loaded %s roads into PostGIS", loaded)
         return 0
     except Exception as exc:
         LOGGER.exception("Load failed")
-        finish_pipeline_run(engine, run_id, "failed", 0, notes=str(exc))
+        finish_pipeline_run(engine, run_id, "failed", getattr(exc, "loaded_count", 0), notes=str(exc))
         return 1
 
 

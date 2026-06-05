@@ -12,6 +12,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from .road_interest import min_interesting_complexity, min_interesting_curvature_peak
+
 logger = logging.getLogger(__name__)
 
 
@@ -185,7 +187,15 @@ DISCOVERY_SQL = text(
       and ST_Intersects(roads.geom, area.geom)
       and coalesce(length_mi, 0) >= :min_length_mi
       and coalesce(avg_speed_kph, 0) >= :min_speed_kph
-    order by score desc nulls last, fd_peak desc nulls last, fd_overall desc nulls last
+      and not (
+        coalesce(curvature_peak, 0) < :min_interesting_curvature_peak
+        and greatest(coalesce(fd_peak, 1), coalesce(fd_overall, 1)) < :min_interesting_complexity
+      )
+    order by curvature_peak desc nulls last,
+             curvature_avg desc nulls last,
+             score desc nulls last,
+             fd_peak desc nulls last,
+             fd_overall desc nulls last
     limit :max_roads
     """
 )
@@ -213,7 +223,10 @@ DETAIL_SQL = text(
     left join road_details d on d.road_id = r.id
     where (cast(:road_id as uuid) is not null and r.id = cast(:road_id as uuid))
        or (cast(:road_name as text) is not null and r.road_name = cast(:road_name as text))
-    order by r.score desc nulls last, r.fd_peak desc nulls last
+    order by r.curvature_peak desc nulls last,
+             r.curvature_avg desc nulls last,
+             r.score desc nulls last,
+             r.fd_peak desc nulls last
     limit 1
     """
 )
@@ -238,6 +251,8 @@ def query_roads_by_bbox(
                     "min_length_mi": min_len_mi,
                     "min_speed_kph": min_speed_kph,
                     "max_roads": max_roads,
+                    "min_interesting_curvature_peak": min_interesting_curvature_peak(),
+                    "min_interesting_complexity": min_interesting_complexity(),
                 },
             ).all()
     except (SQLAlchemyError, PostGISConfigError) as exc:

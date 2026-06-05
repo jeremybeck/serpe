@@ -36,7 +36,7 @@ log_level = "INFO"
 1. Go to [OpenRouteService Sign Up](https://openrouteservice.org/sign-up/)
 2. Create a free account
 3. Get your API key from the dashboard
-4. Free tier: 2,500 requests/day
+4. The Standard plan is free and includes geocoding limits suitable for light usage.
 
 #### Alternative Services
 - **Mapbox**: [Sign up here](https://account.mapbox.com/auth/signup/) (100k requests/month free)
@@ -50,9 +50,13 @@ For production, use environment variables instead of the secrets file:
 # Set environment variables
 export OPENROUTESERVICE_API_KEY="your_api_key_here"
 export OPENROUTESERVICE_BASE_URL="https://api.openrouteservice.org/v2"
+export SERPE_GEOCODER_PROVIDER="openrouteservice"
+export SERPE_GEOCODE_MIN_BOUNDS_RADIUS_KM="50"
 export DEVELOPMENT_DEBUG="false"
 export DEVELOPMENT_LOG_LEVEL="WARNING"
 ```
+
+`POST /api/load-roads` uses OpenRouteService geocoding in production to convert a place name into a bounding box before querying PostGIS. Set `OPENROUTESERVICE_API_KEY` on Render's `serpe-api` service; do not expose it in frontend environment variables.
 
 ## Using Secrets in Code
 
@@ -90,4 +94,4 @@ This is normal if you're using environment variables or haven't created the secr
 ### Environment variables not working
 Make sure the environment variable names match the expected format:
 - `openrouteservice.api_key` → `OPENROUTESERVICE_API_KEY`
-- `development.debug` → `DEVELOPMENT_DEBUG` 
+- `development.debug` → `DEVELOPMENT_DEBUG`

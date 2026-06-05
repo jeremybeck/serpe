@@ -3,6 +3,7 @@ import geopandas as gpd
 import numpy as np
 from .fetch_roads import extract_road_geometry
 from .fractal import resample, sliding_fd, fractal_dim, total_absolute_curvature, peak_curvature_density
+from .road_interest import is_interesting_road
 from shapely.geometry import LineString, MultiLineString
 from typing import Union
 from pyproj import Transformer
@@ -195,6 +196,8 @@ def discover_top_roads(
             # curvature metrics
             curv_avg = total_absolute_curvature(xs, ys)
             curv_peak = peak_curvature_density(xs, ys, window_pts=50)
+            if not is_interesting_road(curvature_peak=curv_peak, fd_peak=fd_pk, fd_overall=fd_ovr):
+                continue
 
             results.append({
                 'road_name': name,
@@ -221,7 +224,6 @@ def discover_top_roads(
     roads = pd.DataFrame(results)
     roads = gpd.GeoDataFrame(roads, geometry='geometry', crs='EPSG:4326')
 
-    # sort by peak twistiness
-    roads = roads.sort_values(['fd_peak','fd_overall'], ascending=False)
+    # sort by curvature-first twistiness; complexity remains a tie-breaker
+    roads = roads.sort_values(['curvature_peak', 'curvature_avg', 'fd_peak', 'fd_overall'], ascending=False)
     return roads
-

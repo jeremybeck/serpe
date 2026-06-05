@@ -130,8 +130,14 @@ def find_route_with_fun_roads(G, origin: str, destination: str,
                     logger.warning(f"Error calculating distance for road {road['road_name']}: {e}")
                     continue
         
-        # Sort by distance to route and then by fun factor (fractal dimension)
-        nearby_fun_roads.sort(key=lambda x: (x['distance_to_route'], -x['road']['fd_overall']))
+        # Sort by distance to route and then by curvature-first fun factor.
+        nearby_fun_roads.sort(
+            key=lambda x: (
+                x['distance_to_route'],
+                -float(x['road'].get('curvature_peak', x['road'].get('fd_overall', 0)) or 0),
+                -float(x['road'].get('curvature_avg', 0) or 0),
+            )
+        )
         
         # Take the top fun roads
         selected_fun_roads = nearby_fun_roads[:max_fun_roads]
@@ -247,4 +253,4 @@ def get_trip_summary(route_data: Dict) -> Dict:
         'avg_fun_factor': avg_fun_factor,
         'detour_percentage': detour_percentage,
         'summary': summary
-    } 
+    }

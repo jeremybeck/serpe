@@ -23,6 +23,10 @@ DATABASE_URL=<managed by Render from serpe-postgis>
 SERPE_DATA_SOURCE=postgis
 SERPE_ENABLE_PARQUET_FALLBACK=false
 SERPE_CORS_ORIGINS=https://serpe.onrender.com
+SERPE_GEOCODER_PROVIDER=openrouteservice
+SERPE_GEOCODE_FALLBACK_RADIUS_KM=50
+SERPE_GEOCODE_MIN_BOUNDS_RADIUS_KM=50
+OPENROUTESERVICE_API_KEY=<set in Render, do not commit>
 FLASK_ENV=production
 PYTHON_VERSION=3.11.9
 ```
@@ -35,6 +39,8 @@ REACT_APP_API_URL=https://serpe-api.onrender.com/api
 
 If Render assigns different public hostnames, update `SERPE_CORS_ORIGINS` and `REACT_APP_API_URL` before the final deploy.
 
+Create a free OpenRouteService API key from the ORS dashboard and set it on the `serpe-api` service as `OPENROUTESERVICE_API_KEY`. The backend uses ORS geocoding for `POST /api/load-roads`; this avoids relying on public Nominatim, whose 429 responses indicate upstream geocoder throttling rather than PostGIS migration or database throttling.
+
 ## Migrate Render Postgres
 
 Run migrations explicitly from a trusted machine with `psql` installed. Use the Render external database URL for this step:
@@ -44,14 +50,21 @@ export DATABASE_URL="<render-external-postgres-url>"
 
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
 ```
+
+For the first bulk load, run `003_create_road_indexes.sql` only after road data is loaded. Loading into an indexed empty schema is much slower because every inserted geometry must also maintain GiST and filter indexes.
 
 Verify the core extensions and tables:
 
 ```bash
 psql "$DATABASE_URL" -c "select extname from pg_extension where extname in ('postgis', 'pgcrypto');"
 psql "$DATABASE_URL" -c "select table_name from information_schema.tables where table_schema = 'public' and table_name in ('pipeline_runs', 'roads', 'road_details', 'road_segments') order by table_name;"
+```
+
+If `003_create_road_indexes.sql` was already run before the initial load, drop only those secondary indexes before retrying. Keep primary keys and the `roads.stable_id` unique constraint in place because the loader depends on them for idempotent upserts.
+
+```bash
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/drop_road_indexes_for_bulk_load.sql
 ```
 
 ## Load Road Data
@@ -65,10 +78,19 @@ cd backend
 python pipeline/load_roads_to_postgis.py \
   --database-url "$DATABASE_URL" \
   --input data/precomputed_roads.parquet \
-  --region CO
+  --region CO \
+  --batch-size 1000 \
+  --progress-interval 5000
 ```
 
-The loader is idempotent by `stable_id` and writes a `pipeline_runs` row for each attempt.
+The loader is idempotent by `stable_id`, commits each batch, logs progress, and writes a `pipeline_runs` row for each attempt. During a running load, `select count(*) from roads;` should increase as batches commit.
+
+After loading, create serving indexes:
+
+```bash
+cd ..
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
+```
 
 ## Validate The Database
 
@@ -141,7 +163,12 @@ Finally, open `https://serpe.onrender.com` and verify the map can load and displ
 ## Rollback And Failed Loads
 
 - If migrations fail, stop and fix the migration error before loading data. The commands use `ON_ERROR_STOP=1` so later migrations should not continue after a failure.
-- If a load fails, inspect the latest `pipeline_runs` rows and keep the failed run as diagnostic history.
+- If a load is canceled, mark the abandoned run failed:
+  ```bash
+  psql "$DATABASE_URL" -c "update pipeline_runs set status = 'failed', finished_at = now(), notes = 'Canceled load retry' where status = 'running';"
+  ```
+- If a load fails, inspect the latest `pipeline_runs` rows and keep the failed run as diagnostic history. Failed batch loads record the committed row count where possible.
+- Before retrying a first load, confirm the secondary indexes from `003_create_road_indexes.sql` are absent or drop them using the command above.
 - If the input and schema are correct, rerun the loader; existing roads are upserted by stable ID.
 - If bad production data was loaded, prefer restoring from a Render backup. For small, well-understood corrections, use manual SQL cleanup against affected `stable_id`, `pipeline_run_id`, or region values.
 - Re-run `pipeline/validate_postgis_roads.py` and the API/frontend smoke tests after any rollback or reload.
