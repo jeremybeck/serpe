@@ -156,23 +156,47 @@ class ApiPostGISTest(unittest.TestCase):
     def tearDown(self):
         self.main.road_data["G"] = None
         self.main.road_data["edges"] = None
+        self.main.road_data["bounds"] = None
 
     def test_discover_roads_uses_postgis_result(self):
-        fake_edges = SimpleNamespace(total_bounds=(-108.0, 38.0, -107.0, 39.0))
-        self.main.road_data["G"] = object()
-        self.main.road_data["edges"] = fake_edges
+        self.main.road_data["bounds"] = (-108.0, 38.0, -107.0, 39.0)
         road = road_repository.road_summary_from_row(ROAD_ROW)
 
-        with patch.object(self.main, "query_precomputed", return_value=[road]), patch.object(
-            self.main,
-            "get_last_query_source",
-            return_value="postgis",
-        ):
+        with patch.object(self.main.road_repository, "query_roads_by_bbox", return_value=[road]):
             response = self.client.post("/api/discover-roads", json={"min_len": 5, "min_speed": 30})
 
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         self.assertEqual(payload["source"], "postgis")
+        self.assertEqual(payload["roads"][0]["road_name"], "CO 92")
+
+    def test_load_roads_returns_postgis_roads_with_filters(self):
+        road = road_repository.road_summary_from_row(ROAD_ROW)
+        bounds = (-108.0, 38.0, -107.0, 39.0)
+
+        with patch.object(self.main, "is_postgis_enabled", return_value=True), patch.object(
+            self.main.road_repository,
+            "is_configured",
+            return_value=True,
+        ), patch.object(
+            self.main,
+            "geocode_place_bounds",
+            return_value=bounds,
+        ), patch.object(
+            self.main.road_repository,
+            "query_roads_by_bbox",
+            return_value=[road],
+        ) as query_roads:
+            response = self.client.post(
+                "/api/load-roads",
+                json={"place": "Golden, CO, USA", "min_len": 5, "min_speed": 30, "max_roads": 25},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        query_roads.assert_called_once_with(bounds, min_len_mi=5, min_speed_kph=48.2802, max_roads=25)
+        payload = response.get_json()
+        self.assertEqual(payload["source"], "postgis")
+        self.assertEqual(payload["bounds"], list(bounds))
         self.assertEqual(payload["roads"][0]["road_name"], "CO 92")
 
     def test_status_reports_postgis_without_secret(self):

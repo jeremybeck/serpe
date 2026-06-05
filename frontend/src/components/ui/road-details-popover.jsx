@@ -99,6 +99,12 @@ const RoadDetailsPopover = ({ details, isOpen, onClose, position = { x: 0, y: 0 
     return 0;
   };
 
+  const getPeakCurvature = () => {
+    return metrics.peak_curvature ?? metrics.curvature_peak ?? null;
+  };
+
+  const peakCurvature = getPeakCurvature();
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -144,10 +150,10 @@ const RoadDetailsPopover = ({ details, isOpen, onClose, position = { x: 0, y: 0 
                     <TrendingUp className="h-4 w-4" />
                     <span>Complexity: {metrics.fd_overall ? metrics.fd_overall.toFixed(3) : 'N/A'}</span>
                   </div>
-                  {metrics.peak_curvature && (
+                  {peakCurvature && (
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <RotateCcw className="h-4 w-4" />
-                      <span>Curviness: {metrics.peak_curvature.toFixed(6)}</span>
+                      <span>Curviness: {peakCurvature.toFixed(6)}</span>
                     </div>
                   )}
                 </div>
@@ -166,7 +172,7 @@ const RoadDetailsPopover = ({ details, isOpen, onClose, position = { x: 0, y: 0 
                     <div className="flex items-center gap-2 text-sm">
                       <Gauge className="h-4 w-4 text-green-600" />
                       <div>
-                        <div className="font-semibold">{metrics.avg_speed_mph ? metrics.avg_speed_mph.toFixed(1) : 'N/A'} mph</div>
+                        <div className="font-semibold">{getSpeedMph() ? getSpeedMph().toFixed(1) : 'N/A'} mph</div>
                         <div className="text-xs text-gray-500">Speed</div>
                       </div>
                     </div>
@@ -203,18 +209,18 @@ const RoadDetailsPopover = ({ details, isOpen, onClose, position = { x: 0, y: 0 
                       </div>
                     </div>
 
-                    {metrics.peak_curvature && (
+                    {peakCurvature && (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-gray-600">Curviness</span>
-                          <span className={`text-xs text-white px-2 py-1 rounded-full ${getCurvinessColor(metrics.peak_curvature)}`}>
-                            {getCurvinessLabel(metrics.peak_curvature)}
+                          <span className={`text-xs text-white px-2 py-1 rounded-full ${getCurvinessColor(peakCurvature)}`}>
+                            {getCurvinessLabel(peakCurvature)}
                           </span>
                         </div>
                         <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                           <div
-                            className={`h-full bg-gradient-to-r ${getCurvinessColor(metrics.peak_curvature)} rounded-full transition-all duration-500`}
-                            style={{ width: `${Math.min(metrics.peak_curvature * 6000, 100)}%` }}
+                            className={`h-full bg-gradient-to-r ${getCurvinessColor(peakCurvature)} rounded-full transition-all duration-500`}
+                            style={{ width: `${Math.min(peakCurvature * 6000, 100)}%` }}
                           />
                         </div>
                       </div>

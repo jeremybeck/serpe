@@ -1,6 +1,6 @@
 # Local PostGIS Development
 
-This guide starts a local PostGIS database for Serpe backend and pipeline development. It mirrors the production storage target closely enough for local work while keeping the API and frontend running directly on your machine.
+This guide starts a local PostGIS database for Serpe backend and pipeline development. PostGIS is the default serving source for local app startup and mirrors the production storage target closely enough for local work while keeping the API and frontend running directly on your machine.
 
 The local credentials below are for development only. Do not reuse them in Render or any production environment.
 
@@ -26,18 +26,29 @@ Local connection string:
 postgresql://serpe:serpe_dev_password@localhost:5432/serpe
 ```
 
-## Local API Environment
+## Local API Defaults
 
-Use these values when running the backend against local PostGIS:
+`./start.sh` defaults to these local PostGIS values when they are not already set:
 
 ```text
 DATABASE_URL=postgresql://serpe:serpe_dev_password@localhost:5432/serpe
 SERPE_DATA_SOURCE=postgis
-SERPE_ENABLE_PARQUET_FALLBACK=true
-FLASK_ENV=development
+SERPE_ENABLE_PARQUET_FALLBACK=false
 ```
 
-`SERPE_ENABLE_PARQUET_FALLBACK=true` is intended for local development while PostGIS-backed queries are being introduced. Production Render deployments should use PostGIS directly and disable the fallback.
+This means the normal local workflow is PostGIS-first and fails clearly if the database is unavailable or missing data. To explicitly use the old local Parquet fallback path for debugging, start the app with:
+
+```bash
+SERPE_DATA_SOURCE=parquet ./start.sh
+```
+
+To keep PostGIS primary but allow fallback to `backend/data/precomputed_roads.parquet` if a PostGIS query fails:
+
+```bash
+SERPE_ENABLE_PARQUET_FALLBACK=true ./start.sh
+```
+
+In PostGIS mode, `POST /api/load-roads` geocodes the place to a bounding box and queries PostGIS. It does not download or build a live OSMnx road graph.
 
 ## Migrations
 
@@ -88,27 +99,36 @@ python pipeline/validate_postgis_roads.py \
 
 ## Run The App
 
-Start the API with local PostGIS environment values:
+Start PostGIS, then start the full app from the repo root:
 
 ```bash
-cd backend
-DATABASE_URL="postgresql://serpe:serpe_dev_password@localhost:5432/serpe" \
-SERPE_DATA_SOURCE=postgis \
-SERPE_ENABLE_PARQUET_FALLBACK=true \
-python api/main.py
-```
-
-In another terminal, start the frontend:
-
-```bash
-cd frontend
-npm start
+docker compose up -d postgis
+./start.sh
 ```
 
 The app runs at:
 
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:5050
+
+Confirm the API is using PostGIS:
+
+```bash
+curl http://localhost:5050/api/status
+```
+
+You should see:
+
+```json
+{
+  "data_source": "postgis",
+  "postgis": {
+    "enabled": true,
+    "configured": true,
+    "available": true
+  }
+}
+```
 
 ## Reset Local Data
 

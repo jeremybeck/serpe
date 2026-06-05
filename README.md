@@ -1,6 +1,6 @@
 # Serpe - Road Discovery Application
 
-A web application for discovering twisty roads using OSMnx and fractal dimension analysis.
+A web application for discovering twisty roads using PostGIS-backed road data, OSMnx fallback tooling, and fractal dimension analysis.
 
 ## Project Structure
 
@@ -34,6 +34,7 @@ serpe/
 - Python 3.8+
 - Node.js 16+
 - npm or yarn
+- Docker Desktop for the default local PostGIS database
 
 ### Installation
 
@@ -59,18 +60,26 @@ serpe/
 
 **Option 1: Use the main start script (recommended)**
 ```bash
+docker compose up -d postgis
 ./start.sh
 ```
 
+By default, `./start.sh` runs the backend against the local Docker PostGIS database at `postgresql://serpe:serpe_dev_password@localhost:5432/serpe`.
+
 **Option 2: Start services manually**
 
-1. Start the Flask API:
+1. Start PostGIS:
    ```bash
-   cd backend
-   python api/main.py
+   docker compose up -d postgis
    ```
 
-2. In a new terminal, start the React app:
+2. Start the Flask API:
+   ```bash
+   cd backend
+   DATABASE_URL="postgresql://serpe:serpe_dev_password@localhost:5432/serpe" python api/main.py
+   ```
+
+3. In a new terminal, start the React app:
    ```bash
    cd frontend
    npm start
@@ -82,7 +91,7 @@ The application will be available at:
 
 ### Local PostGIS
 
-Serpe can run against a local Dockerized PostGIS database for backend and pipeline development. See `docs/local-postgis.md` for startup, health checks, migration notes, data loading, and reset commands.
+Serpe defaults to a local Dockerized PostGIS database for backend and pipeline development. See `docs/local-postgis.md` for startup, health checks, migration notes, data loading, fallback overrides, and reset commands.
 
 ## Features
 
@@ -94,7 +103,7 @@ Serpe can run against a local Dockerized PostGIS database for backend and pipeli
 
 ## API Endpoints
 
-- `POST /api/load-roads` - Load road network for a place
+- `POST /api/load-roads` - Load road bounds/data for a place
 - `GET /api/road-names` - Get list of available road names
 - `POST /api/discover-roads` - Discover twisty roads
 - `POST /api/road-details` - Get detailed road information
