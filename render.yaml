@@ -18,10 +18,6 @@ services:
         value: https://serpe.onrender.com
       - key: SERPE_GEOCODER_PROVIDER
         value: openrouteservice
-      - key: SERPE_GEOCODE_FALLBACK_RADIUS_KM
-        value: "50"
-      - key: SERPE_GEOCODE_MIN_BOUNDS_RADIUS_KM
-        value: "50"
       - key: OPENROUTESERVICE_API_KEY
         sync: false
       - key: FLASK_ENV

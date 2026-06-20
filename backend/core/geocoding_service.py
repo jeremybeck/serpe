@@ -15,8 +15,9 @@ from utils.secrets import secrets
 LOGGER = logging.getLogger(__name__)
 
 ORS_GEOCODE_URL = "https://api.openrouteservice.org/geocode/search"
-DEFAULT_FALLBACK_RADIUS_KM = 50.0
-DEFAULT_MIN_BOUNDS_RADIUS_KM = 50.0
+DEFAULT_FALLBACK_RADIUS_KM = 25.0
+DEFAULT_MIN_BOUNDS_RADIUS_KM = 25.0
+DEFAULT_MAX_BOUNDS_RADIUS_KM = 25.0
 DEFAULT_CACHE_MAX = 256
 US_STATE_ABBREVIATIONS = {
     "al", "ak", "az", "ar", "ca", "co", "ct", "de", "fl", "ga", "hi", "id",
@@ -208,14 +209,23 @@ def _place_tokens(normalized: str) -> list[str]:
 
 
 def _bounds_from_feature(feature: dict[str, Any], place: str) -> tuple[float, float, float, float]:
+    coords = ((feature.get("geometry") or {}).get("coordinates") or [])
+    center = (float(coords[0]), float(coords[1])) if len(coords) >= 2 else None
     bbox = feature.get("bbox")
     if bbox and len(bbox) == 4:
-        return _expand_bounds_to_min_radius(_parse_bbox(bbox), _env_float("SERPE_GEOCODE_MIN_BOUNDS_RADIUS_KM", DEFAULT_MIN_BOUNDS_RADIUS_KM))
+        bounds = _expand_bounds_to_min_radius(
+            _parse_bbox(bbox),
+            _env_float("SERPE_GEOCODE_MIN_BOUNDS_RADIUS_KM", DEFAULT_MIN_BOUNDS_RADIUS_KM),
+        )
+        return _cap_bounds_to_max_radius(
+            bounds,
+            _env_float("SERPE_GEOCODE_MAX_BOUNDS_RADIUS_KM", DEFAULT_MAX_BOUNDS_RADIUS_KM),
+            center=center,
+        )
 
-    coords = ((feature.get("geometry") or {}).get("coordinates") or [])
-    if len(coords) >= 2:
+    if center is not None:
         radius_km = _env_float("SERPE_GEOCODE_FALLBACK_RADIUS_KM", DEFAULT_FALLBACK_RADIUS_KM)
-        return _bounds_around_point(float(coords[0]), float(coords[1]), radius_km)
+        return _bounds_around_point(center[0], center[1], radius_km)
 
     raise GeocodingNotFoundError(f"Could not geocode '{place}'")
 
@@ -252,6 +262,25 @@ def _expand_bounds_to_min_radius(
         min(min_lat, radius_bounds[1]),
         max(max_lon, radius_bounds[2]),
         max(max_lat, radius_bounds[3]),
+    )
+
+
+def _cap_bounds_to_max_radius(
+    bounds: tuple[float, float, float, float],
+    max_radius_km: float,
+    center: tuple[float, float] | None = None,
+) -> tuple[float, float, float, float]:
+    if max_radius_km <= 0:
+        return bounds
+
+    min_lon, min_lat, max_lon, max_lat = bounds
+    center_lon, center_lat = center or ((min_lon + max_lon) / 2, (min_lat + max_lat) / 2)
+    radius_bounds = _bounds_around_point(center_lon, center_lat, max_radius_km)
+    return (
+        max(min_lon, radius_bounds[0]),
+        max(min_lat, radius_bounds[1]),
+        min(max_lon, radius_bounds[2]),
+        min(max_lat, radius_bounds[3]),
     )
 
 

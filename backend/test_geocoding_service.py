@@ -24,6 +24,7 @@ class GeocodingServiceTest(unittest.TestCase):
             {
                 "SERPE_GEOCODER_PROVIDER": "openrouteservice",
                 "SERPE_GEOCODE_MIN_BOUNDS_RADIUS_KM": "0",
+                "SERPE_GEOCODE_MAX_BOUNDS_RADIUS_KM": "0",
             },
             clear=False,
         )
@@ -78,6 +79,33 @@ class GeocodingServiceTest(unittest.TestCase):
         self.assertLess(min_lat, 39.74)
         self.assertGreater(max_lon, -107.49)
         self.assertGreater(max_lat, 39.76)
+
+    def test_openrouteservice_bbox_caps_to_max_radius(self):
+        payload = {
+            "features": [
+                {
+                    "bbox": [-84.0, 33.0, -75.0, 37.0],
+                    "geometry": {"coordinates": [-80.0, 35.0]},
+                }
+            ]
+        }
+
+        with patch.dict(os.environ, {"SERPE_GEOCODE_MAX_BOUNDS_RADIUS_KM": "25"}, clear=False), patch.object(
+            geocoding_service.secrets,
+            "get_openrouteservice_key",
+            return_value="key",
+        ), patch.object(
+            geocoding_service.requests,
+            "get",
+            return_value=FakeResponse(payload=payload),
+        ):
+            min_lon, min_lat, max_lon, max_lat = geocoding_service.geocode_place_bounds("Example, NC")
+
+        self.assertGreater(min_lon, -84.0)
+        self.assertGreater(min_lat, 33.0)
+        self.assertLess(max_lon, -75.0)
+        self.assertLess(max_lat, 37.0)
+        self.assertLess(max_lat - min_lat, 0.6)
 
     def test_openrouteservice_point_result_uses_fallback_radius(self):
         payload = {"features": [{"geometry": {"coordinates": [-107.5, 38.5]}}]}
