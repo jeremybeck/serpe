@@ -3,13 +3,16 @@ import sys
 import tempfile
 import unittest
 from argparse import Namespace
+from pathlib import Path
 from unittest.mock import ANY, patch
 
 import geopandas as gpd
+import pyarrow.parquet as pq
 from shapely.geometry import LineString
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+from pipeline import build_precomputed_roads as builder
 from pipeline import load_roads_to_postgis as loader
 
 
@@ -170,8 +173,8 @@ class BatchLoaderTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as temp_file, patch.object(loader, "parse_args") as parse_args, patch.object(
             loader, "make_engine", return_value=object()
         ), patch.object(loader, "create_pipeline_run", return_value=RUN_ID), patch.object(
-            loader, "load_roads", return_value=road_frame([road_row("CO 92")])
-        ), patch.object(
+            loader, "iter_road_batches", return_value=[road_frame([road_row("CO 92")])]
+        ) as iter_road_batches, patch.object(
             loader,
             "load_to_postgis",
             side_effect=loader.LoadPostGISError("Load failed after 17 committed rows", 17),
@@ -195,6 +198,7 @@ class BatchLoaderTest(unittest.TestCase):
             result = loader.main()
 
         self.assertEqual(result, 1)
+        iter_road_batches.assert_called_with(Path(temp_file.name), 1000)
         finish_pipeline_run.assert_called_with(
             ANY,
             RUN_ID,
@@ -202,6 +206,40 @@ class BatchLoaderTest(unittest.TestCase):
             17,
             notes="Load failed after 17 committed rows",
         )
+
+    def test_iter_road_batches_reads_streaming_builder_geoparquet(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "roads.parquet"
+            table = builder.rows_to_table(
+                [
+                    {
+                        **road_row("CO 92"),
+                        "region": "US",
+                        "score": 1.3,
+                        "geometry": road_row("CO 92")["geometry"].wkb,
+                    }
+                ]
+            )
+            pq.write_table(table, path)
+
+            batches = list(loader.iter_road_batches(path, batch_size=1))
+
+        self.assertEqual(len(batches), 1)
+        self.assertEqual(len(batches[0]), 1)
+        self.assertEqual(batches[0].crs.to_epsg(), 4326)
+        self.assertEqual(batches[0].iloc[0]["road_name"], "CO 92")
+        self.assertIsInstance(batches[0].iloc[0].geometry, LineString)
+
+    def test_iter_road_batches_reads_existing_geopandas_parquet(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "roads.parquet"
+            road_frame([road_row("CO 92"), road_row("US 50", 0.1)]).to_parquet(path, index=False)
+
+            batches = list(loader.iter_road_batches(path, batch_size=1))
+
+        self.assertEqual([len(batch) for batch in batches], [1, 1])
+        self.assertEqual(batches[0].crs.to_epsg(), 4326)
+        self.assertIsInstance(batches[0].iloc[0].geometry, LineString)
 
     @staticmethod
     def count_statement(connection: FakeConnection, statement) -> int:

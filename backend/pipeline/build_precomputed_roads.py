@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""Build Serpe's canonical precomputed road Parquet from GeoJSONSeq."""
+"""Build Serpe's canonical precomputed road Parquet from GeoJSONSeq.
+
+The full-US extract is too large to materialize as one GeoDataFrame. This
+builder streams GeoJSONSeq into an on-disk SQLite staging table, then processes
+one named-road group at a time and writes Parquet row groups incrementally.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import logging
+import os
+import sqlite3
 import sys
+import tempfile
+import time
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
-import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+from pyproj import CRS, Transformer
+from shapely import wkb
 from shapely.geometry import LineString, MultiLineString, shape
-from shapely.ops import linemerge, unary_union
+from shapely.ops import linemerge, transform, unary_union
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -53,6 +65,21 @@ HIGHWAY_SPEEDS_KPH = {
     "residential": 30.0,
 }
 
+OUTPUT_COLUMNS = [
+    "road_name",
+    "highway",
+    "region",
+    "length_m",
+    "length_mi",
+    "avg_speed_kph",
+    "fd_overall",
+    "fd_peak",
+    "curvature_avg",
+    "curvature_peak",
+    "score",
+    "geometry",
+]
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -79,6 +106,28 @@ def parse_args() -> argparse.Namespace:
         "--region",
         default=None,
         help="Optional region label to include in the output.",
+    )
+    parser.add_argument(
+        "--work-db",
+        default=None,
+        help="SQLite staging DB path. Defaults to a temporary file next to output.",
+    )
+    parser.add_argument(
+        "--keep-work-db",
+        action="store_true",
+        help="Keep the SQLite staging DB after a successful build.",
+    )
+    parser.add_argument(
+        "--row-group-size",
+        type=int,
+        default=1000,
+        help="Output road rows to buffer before flushing a Parquet row group.",
+    )
+    parser.add_argument(
+        "--progress-interval",
+        type=int,
+        default=100000,
+        help="Log progress after this many input features or output roads. Use 0 to disable.",
     )
     return parser.parse_args()
 
@@ -108,29 +157,6 @@ def first_nonempty(*values: object) -> str | None:
     return None
 
 
-def read_geojsonseq(path: Path) -> gpd.GeoDataFrame:
-    rows = []
-    with path.open("r", encoding="utf-8") as handle:
-        for line_no, raw_line in enumerate(handle, start=1):
-            line = raw_line.strip().lstrip("\x1e")
-            if not line:
-                continue
-            try:
-                feature = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"Invalid GeoJSONSeq at line {line_no}: {exc}") from exc
-
-            geometry = feature.get("geometry")
-            if not geometry:
-                continue
-            props = feature.get("properties") or {}
-            rows.append({**props, "geometry": shape(geometry)})
-
-    if not rows:
-        return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326")
-    return gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:4326")
-
-
 def flatten_lines(geometries: Iterable[object]) -> list[LineString]:
     lines: list[LineString] = []
     for geom in geometries:
@@ -143,26 +169,18 @@ def flatten_lines(geometries: Iterable[object]) -> list[LineString]:
     return lines
 
 
-def normalize_to_linestring(geom: object) -> LineString | None:
-    if geom is None or getattr(geom, "is_empty", True):
-        return None
-    if isinstance(geom, LineString):
-        return geom
-    if isinstance(geom, MultiLineString):
-        return max(geom.geoms, key=lambda part: part.length, default=None)
-    return None
-
-
-def merged_line(lines: list[LineString]) -> LineString | None:
+def merged_lines(lines: list[LineString]) -> list[LineString]:
     if not lines:
-        return None
+        return []
     if len(lines) == 1:
-        return lines[0]
+        return lines
+
     unioned = unary_union(lines)
     if isinstance(unioned, LineString):
-        return unioned
+        return [unioned]
+
     merged = linemerge(unioned)
-    return normalize_to_linestring(merged)
+    return flatten_lines([merged])
 
 
 def road_metrics(geom: LineString, peak_window_mi: float) -> dict[str, float] | None:
@@ -191,56 +209,254 @@ def road_metrics(geom: LineString, peak_window_mi: float) -> dict[str, float] | 
     }
 
 
-def build_roads(
-    source: gpd.GeoDataFrame,
+def parquet_schema() -> pa.Schema:
+    fields = [
+        pa.field("road_name", pa.string()),
+        pa.field("highway", pa.string()),
+        pa.field("region", pa.string()),
+        pa.field("length_m", pa.float64()),
+        pa.field("length_mi", pa.float64()),
+        pa.field("avg_speed_kph", pa.float64()),
+        pa.field("fd_overall", pa.float64()),
+        pa.field("fd_peak", pa.float64()),
+        pa.field("curvature_avg", pa.float64()),
+        pa.field("curvature_peak", pa.float64()),
+        pa.field("score", pa.float64()),
+        pa.field("geometry", pa.binary()),
+    ]
+    geo_metadata = {
+        "version": "1.0.0",
+        "primary_column": "geometry",
+        "columns": {
+            "geometry": {
+                "encoding": "WKB",
+                "crs": CRS.from_epsg(4326).to_json_dict(),
+                "geometry_types": ["LineString"],
+            }
+        },
+    }
+    return pa.schema(fields).with_metadata({b"geo": json.dumps(geo_metadata).encode("utf-8")})
+
+
+def rows_to_table(rows: list[dict[str, object]]) -> pa.Table:
+    values = {column: [row.get(column) for row in rows] for column in OUTPUT_COLUMNS}
+    return pa.Table.from_pydict(values, schema=parquet_schema())
+
+
+def setup_staging(conn: sqlite3.Connection) -> None:
+    conn.execute("pragma journal_mode = wal")
+    conn.execute("pragma synchronous = normal")
+    conn.execute("pragma temp_store = file")
+    conn.execute(
+        """
+        create table if not exists road_segments (
+          road_name text not null,
+          highway text not null,
+          geom_wkb blob not null
+        )
+        """
+    )
+    conn.commit()
+
+
+def insert_batch(conn: sqlite3.Connection, batch: list[tuple[str, str, bytes]]) -> None:
+    if not batch:
+        return
+    conn.executemany(
+        "insert into road_segments (road_name, highway, geom_wkb) values (?, ?, ?)",
+        batch,
+    )
+    conn.commit()
+    batch.clear()
+
+
+def stage_geojsonseq(
+    input_path: Path,
+    conn: sqlite3.Connection,
+    highway_filter: set[str],
+    progress_interval: int,
+) -> tuple[int, int]:
+    to_meters = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True).transform
+    batch: list[tuple[str, str, bytes]] = []
+    read_count = 0
+    kept_count = 0
+    started_at = time.monotonic()
+
+    with input_path.open("r", encoding="utf-8") as handle:
+        for line_no, raw_line in enumerate(handle, start=1):
+            line = raw_line.strip().lstrip("\x1e")
+            if not line:
+                continue
+            read_count += 1
+            try:
+                feature = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid GeoJSONSeq at line {line_no}: {exc}") from exc
+
+            props = feature.get("properties") or {}
+            values = highway_values(props.get("highway"))
+            highway = next((value for value in values if value in highway_filter), values[0] if values else None)
+            if highway is None or highway not in highway_filter:
+                continue
+            road_name = first_nonempty(props.get("name"), props.get("ref"))
+            if not road_name:
+                continue
+
+            geometry = feature.get("geometry")
+            if not geometry:
+                continue
+            lines = flatten_lines([shape(geometry)])
+            for line_geom in lines:
+                if len(line_geom.coords) < 2:
+                    continue
+                projected = transform(to_meters, line_geom)
+                if projected.is_empty or projected.length <= 0:
+                    continue
+                batch.append((road_name, highway, wkb.dumps(projected)))
+                kept_count += 1
+                if len(batch) >= 10000:
+                    insert_batch(conn, batch)
+
+            if progress_interval > 0 and read_count % progress_interval == 0:
+                LOGGER.info(
+                    "Staged %s road segments from %s input features in %.1fs",
+                    kept_count,
+                    read_count,
+                    time.monotonic() - started_at,
+                )
+
+    insert_batch(conn, batch)
+    conn.execute("create index if not exists road_segments_group_idx on road_segments (road_name, highway)")
+    conn.commit()
+    return read_count, kept_count
+
+
+def road_groups(conn: sqlite3.Connection) -> Iterator[tuple[str, str]]:
+    cursor = conn.execute("select distinct road_name, highway from road_segments order by road_name, highway")
+    yield from cursor
+
+
+def group_lines(conn: sqlite3.Connection, road_name: str, highway: str) -> list[LineString]:
+    cursor = conn.execute(
+        "select geom_wkb from road_segments where road_name = ? and highway = ?",
+        (road_name, highway),
+    )
+    return flatten_lines([wkb.loads(bytes(row[0])) for row in cursor])
+
+
+def output_row(
+    road_name: str,
+    highway: str,
+    region: str | None,
+    geom_m: LineString,
+    peak_window_mi: float,
+) -> dict[str, object] | None:
+    length_m = float(geom_m.length)
+    if length_m <= 0:
+        return None
+    metrics = road_metrics(geom_m, peak_window_mi)
+    if metrics is None:
+        return None
+    to_degrees = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True).transform
+    geom_4326 = transform(to_degrees, geom_m)
+    return {
+        "road_name": road_name,
+        "highway": highway,
+        "region": region,
+        "length_m": length_m,
+        "length_mi": length_m / 1609.34,
+        "avg_speed_kph": HIGHWAY_SPEEDS_KPH.get(str(highway), 50.0),
+        **metrics,
+        "score": metrics["fd_peak"],
+        "geometry": wkb.dumps(geom_4326),
+    }
+
+
+def write_roads(
+    conn: sqlite3.Connection,
+    output_path: Path,
+    region: str | None,
+    peak_window_mi: float,
+    row_group_size: int,
+    progress_interval: int,
+) -> int:
+    if row_group_size <= 0:
+        raise ValueError("row_group_size must be greater than 0")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    writer = pq.ParquetWriter(output_path, parquet_schema())
+    rows: list[dict[str, object]] = []
+    written = 0
+    started_at = time.monotonic()
+
+    try:
+        for road_name, highway in road_groups(conn):
+            components = merged_lines(group_lines(conn, road_name, highway))
+            for component in components:
+                row = output_row(road_name, highway, region, component, peak_window_mi)
+                if row is None:
+                    continue
+                rows.append(row)
+                if len(rows) >= row_group_size:
+                    writer.write_table(rows_to_table(rows))
+                    written += len(rows)
+                    rows.clear()
+                    if progress_interval > 0 and written % progress_interval == 0:
+                        LOGGER.info("Wrote %s output roads in %.1fs", written, time.monotonic() - started_at)
+        if rows:
+            writer.write_table(rows_to_table(rows))
+            written += len(rows)
+    finally:
+        writer.close()
+
+    return written
+
+
+def default_work_db(output_path: Path) -> Path:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = tempfile.NamedTemporaryFile(
+        prefix=f"{output_path.stem}.",
+        suffix=".sqlite",
+        dir=output_path.parent,
+        delete=False,
+    )
+    handle.close()
+    return Path(handle.name)
+
+
+def cleanup_work_db(work_db: Path) -> None:
+    for path in (work_db, Path(f"{work_db}-wal"), Path(f"{work_db}-shm")):
+        if path.exists():
+            os.unlink(path)
+
+
+def build_streaming_roads(
+    input_path: Path,
+    output_path: Path,
     highway_filter: set[str],
     peak_window_mi: float,
     region: str | None,
-) -> gpd.GeoDataFrame:
-    if source.empty:
-        return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326")
-
-    roads = source.copy()
-    roads["highway_values"] = roads.get("highway", pd.Series(index=roads.index)).apply(highway_values)
-    roads = roads[roads["highway_values"].apply(lambda values: bool(set(values) & highway_filter))].copy()
-    roads["highway"] = roads["highway_values"].apply(lambda values: next((v for v in values if v in highway_filter), values[0] if values else None))
-    roads["road_name"] = roads.apply(lambda row: first_nonempty(row.get("name"), row.get("ref")), axis=1)
-    roads = roads[roads["road_name"].notna() & (roads["road_name"] != "")].copy()
-    if roads.empty:
-        return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326")
-
-    projected = roads.to_crs("EPSG:3857")
-    rows = []
-    for (road_name, highway), group in projected.groupby(["road_name", "highway"], dropna=False):
-        lines = flatten_lines(group.geometry)
-        geom_m = merged_line(lines)
-        if geom_m is None:
-            continue
-        length_m = float(sum(line.length for line in lines))
-        if length_m <= 0:
-            continue
-        metrics = road_metrics(geom_m, peak_window_mi)
-        if metrics is None:
-            continue
-        avg_speed_kph = HIGHWAY_SPEEDS_KPH.get(str(highway), 50.0)
-        rows.append(
-            {
-                "road_name": str(road_name),
-                "highway": None if pd.isna(highway) else str(highway),
-                "region": region,
-                "length_m": length_m,
-                "length_mi": length_m / 1609.34,
-                "avg_speed_kph": avg_speed_kph,
-                **metrics,
-                "score": metrics["fd_peak"],
-                "geometry": geom_m,
-            }
+    work_db: Path,
+    row_group_size: int,
+    progress_interval: int,
+) -> tuple[int, int, int]:
+    if work_db.exists():
+        cleanup_work_db(work_db)
+    conn = sqlite3.connect(work_db)
+    try:
+        setup_staging(conn)
+        read_count, kept_count = stage_geojsonseq(input_path, conn, highway_filter, progress_interval)
+        written_count = write_roads(
+            conn,
+            output_path,
+            region,
+            peak_window_mi,
+            row_group_size,
+            progress_interval,
         )
-
-    output = gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:3857")
-    if output.empty:
-        return output.to_crs("EPSG:4326")
-    return output.to_crs("EPSG:4326")
+        return read_count, kept_count, written_count
+    finally:
+        conn.close()
 
 
 def main() -> int:
@@ -253,21 +469,30 @@ def main() -> int:
         return 1
 
     highways = {value.strip() for value in args.highways.split(",") if value.strip()}
-    LOGGER.info("Reading %s", input_path)
-    source = read_geojsonseq(input_path)
-    LOGGER.info("Read %s features", len(source))
-    roads = build_roads(source, highways, args.peak_window_mi, args.region)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    roads.to_parquet(output_path, index=False)
-    LOGGER.info("Wrote %s roads to %s", len(roads), output_path)
-    if not roads.empty:
-        LOGGER.info(
-            "Metrics: length_mi %.2f-%.2f, fd_peak %.4f-%.4f",
-            roads["length_mi"].min(),
-            roads["length_mi"].max(),
-            roads["fd_peak"].min(),
-            roads["fd_peak"].max(),
+    work_db = Path(args.work_db) if args.work_db else default_work_db(output_path)
+    LOGGER.info("Streaming %s through SQLite staging DB %s", input_path, work_db)
+    try:
+        read_count, kept_count, written_count = build_streaming_roads(
+            input_path,
+            output_path,
+            highways,
+            args.peak_window_mi,
+            args.region,
+            work_db,
+            args.row_group_size,
+            args.progress_interval,
         )
+    finally:
+        if not args.keep_work_db:
+            cleanup_work_db(work_db)
+
+    LOGGER.info(
+        "Read %s features, staged %s segments, wrote %s roads to %s",
+        read_count,
+        kept_count,
+        written_count,
+        output_path,
+    )
     return 0
 
 

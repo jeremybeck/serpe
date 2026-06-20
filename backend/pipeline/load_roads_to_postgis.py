@@ -14,6 +14,9 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
+import pyarrow.parquet as pq
+from pyproj import CRS
+from shapely import wkb as shapely_wkb
 from shapely.geometry import LineString, MultiLineString
 from shapely import wkt
 from sqlalchemy import create_engine, text
@@ -132,6 +135,50 @@ def load_roads(path: Path) -> gpd.GeoDataFrame:
     elif roads.crs.to_epsg() != 4326:
         roads = roads.to_crs("EPSG:4326")
     return roads
+
+
+def parquet_crs(parquet_file: pq.ParquetFile) -> CRS | str:
+    metadata = parquet_file.metadata.metadata or {}
+    raw_geo = metadata.get(b"geo")
+    if not raw_geo:
+        return "EPSG:4326"
+    try:
+        geo = json.loads(raw_geo.decode("utf-8"))
+        primary_column = geo.get("primary_column", "geometry")
+        crs = (geo.get("columns") or {}).get(primary_column, {}).get("crs")
+        if crs:
+            return CRS.from_user_input(crs)
+    except Exception:
+        LOGGER.warning("Could not parse GeoParquet CRS metadata; assuming EPSG:4326", exc_info=True)
+    return "EPSG:4326"
+
+
+def geometry_from_parquet_value(value: object) -> object:
+    if value is None:
+        return None
+    if isinstance(value, memoryview):
+        value = value.tobytes()
+    if isinstance(value, (bytes, bytearray)):
+        return shapely_wkb.loads(bytes(value))
+    return value
+
+
+def iter_road_batches(path: Path, batch_size: int) -> Any:
+    if batch_size <= 0:
+        raise ValueError("batch_size must be greater than 0")
+
+    parquet_file = pq.ParquetFile(path)
+    crs = parquet_crs(parquet_file)
+    for record_batch in parquet_file.iter_batches(batch_size=batch_size):
+        frame = record_batch.to_pandas()
+        if "geometry" in frame.columns:
+            frame["geometry"] = frame["geometry"].map(geometry_from_parquet_value)
+        roads = gpd.GeoDataFrame(frame, geometry="geometry", crs=crs)
+        if roads.crs is None:
+            roads = roads.set_crs("EPSG:4326")
+        elif roads.crs.to_epsg() != 4326:
+            roads = roads.to_crs("EPSG:4326")
+        yield roads
 
 
 def create_pipeline_run(
@@ -412,7 +459,7 @@ UPSERT_DETAILS_FROM_STAGING_SQL = text(
 
 def load_to_postgis(
     engine: Engine,
-    roads: gpd.GeoDataFrame,
+    roads: Any,
     run_id: str,
     region: str | None,
     simplify_tolerance: float,
@@ -425,11 +472,11 @@ def load_to_postgis(
 
     loaded = 0
     skipped = 0
-    total_rows = len(roads)
+    total_rows = len(roads) if hasattr(roads, "__len__") else None
     next_progress = progress_interval if progress_interval > 0 else None
     LOGGER.info(
         "Loading %s candidate rows in batches of %s%s",
-        total_rows,
+        total_rows if total_rows is not None else "streamed",
         batch_size,
         " without road_details" if skip_road_details else "",
     )
@@ -439,26 +486,28 @@ def load_to_postgis(
             conn.execute(CREATE_STAGING_SQL)
             conn.commit()
             batch: list[dict[str, Any]] = []
-            for _, row in roads.iterrows():
-                params = road_params(row, run_id, region, simplify_tolerance)
-                if params is None:
-                    skipped += 1
-                    continue
-                batch.append(params)
-                if len(batch) >= batch_size:
-                    started_at = time.monotonic()
-                    with conn.begin():
-                        conn.execute(INSERT_STAGING_SQL, batch)
-                        conn.execute(UPSERT_ROADS_FROM_STAGING_SQL)
-                        if not skip_road_details:
-                            conn.execute(UPSERT_DETAILS_FROM_STAGING_SQL)
-                    loaded += len(batch)
-                    LOGGER.info("Committed batch of %s rows in %.2fs", len(batch), time.monotonic() - started_at)
-                    batch = []
-                    if next_progress is not None and loaded >= next_progress:
-                        LOGGER.info("Progress: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
-                        while next_progress <= loaded:
-                            next_progress += progress_interval
+            road_frames = roads if not hasattr(roads, "iterrows") else [roads]
+            for road_frame in road_frames:
+                for _, row in road_frame.iterrows():
+                    params = road_params(row, run_id, region, simplify_tolerance)
+                    if params is None:
+                        skipped += 1
+                        continue
+                    batch.append(params)
+                    if len(batch) >= batch_size:
+                        started_at = time.monotonic()
+                        with conn.begin():
+                            conn.execute(INSERT_STAGING_SQL, batch)
+                            conn.execute(UPSERT_ROADS_FROM_STAGING_SQL)
+                            if not skip_road_details:
+                                conn.execute(UPSERT_DETAILS_FROM_STAGING_SQL)
+                        loaded += len(batch)
+                        LOGGER.info("Committed batch of %s rows in %.2fs", len(batch), time.monotonic() - started_at)
+                        batch = []
+                        if next_progress is not None and loaded >= next_progress:
+                            LOGGER.info("Progress: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
+                            while next_progress <= loaded:
+                                next_progress += progress_interval
 
             if batch:
                 started_at = time.monotonic()
@@ -505,11 +554,9 @@ def main() -> int:
     )
     LOGGER.info("Created pipeline run %s", run_id)
     try:
-        roads = load_roads(input_path)
-        LOGGER.info("Read %s roads from %s", len(roads), input_path)
         loaded = load_to_postgis(
             engine,
-            roads,
+            iter_road_batches(input_path, args.batch_size),
             run_id,
             args.region,
             args.simplify_tolerance,

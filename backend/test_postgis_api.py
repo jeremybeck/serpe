@@ -66,6 +66,7 @@ class FakeResult:
 class FakeConnection:
     def __init__(self, rows):
         self.rows = rows
+        self.executions = []
 
     def __enter__(self):
         return self
@@ -76,12 +77,14 @@ class FakeConnection:
     def execute(self, *args, **kwargs):
         statement = args[0] if args else None
         params = args[1] if len(args) > 1 else {}
+        self.executions.append((statement, params))
         if statement is road_repository.DISCOVERY_SQL:
             min_length_mi = params.get("min_length_mi", 0)
             min_speed_kph = params.get("min_speed_kph", 0)
             min_curvature = params.get("min_interesting_curvature_peak", road_interest.min_interesting_curvature_peak())
             min_complexity = params.get("min_interesting_complexity", road_interest.min_interesting_complexity())
             max_roads = params.get("max_roads")
+            candidate_limit = params.get("candidate_limit")
             filtered = [
                 row
                 for row in self.rows
@@ -106,6 +109,8 @@ class FakeConnection:
                 ),
                 reverse=True,
             )
+            if candidate_limit is not None:
+                rows = rows[:candidate_limit]
             if max_roads is not None:
                 rows = rows[:max_roads]
             return FakeResult(rows)
@@ -184,6 +189,18 @@ class RoadRepositoryQueryTest(unittest.TestCase):
             roads = road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 10)
 
         self.assertEqual([road["road_name"] for road in roads], ["CO 92"])
+
+    def test_query_roads_by_bbox_sets_candidate_limit(self):
+        connection = FakeConnection([ROAD_ROW])
+        with patch.object(road_repository, "get_engine", return_value=SimpleNamespace(connect=lambda: connection)):
+            road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 50)
+
+        _, params = connection.executions[0]
+        self.assertEqual(params["candidate_limit"], 1000)
+
+    def test_statement_timeout_can_be_configured(self):
+        with patch.dict(os.environ, {"SERPE_POSTGIS_STATEMENT_TIMEOUT_MS": "45000"}, clear=False):
+            self.assertEqual(road_repository.statement_timeout_ms(), 45000)
 
     def test_detail_lookup_by_id_or_name(self):
         with patch.object(road_repository, "get_engine", return_value=FakeEngine([ROAD_ROW])):

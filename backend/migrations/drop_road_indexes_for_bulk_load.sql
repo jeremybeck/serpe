@@ -4,6 +4,7 @@ drop index if exists roads_bbox_gix;
 drop index if exists roads_center_gix;
 drop index if exists roads_score_idx;
 drop index if exists roads_rank_idx;
+drop index if exists roads_discovery_rank_idx;
 drop index if exists roads_region_highway_idx;
 drop index if exists roads_filters_idx;
 drop index if exists roads_name_idx;

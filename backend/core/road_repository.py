@@ -42,6 +42,16 @@ def is_configured() -> bool:
     return bool(get_database_url())
 
 
+def statement_timeout_ms() -> int:
+    return int(os.environ.get("SERPE_POSTGIS_STATEMENT_TIMEOUT_MS", "30000"))
+
+
+def discovery_candidate_limit(max_roads: int) -> int:
+    multiplier = int(os.environ.get("SERPE_DISCOVERY_CANDIDATE_MULTIPLIER", "20"))
+    floor = int(os.environ.get("SERPE_DISCOVERY_CANDIDATE_FLOOR", "1000"))
+    return max(max_roads, min(max(max_roads * multiplier, floor), 10000))
+
+
 @lru_cache(maxsize=1)
 def get_engine() -> Engine:
     database_url = get_database_url()
@@ -51,7 +61,7 @@ def get_engine() -> Engine:
         engine_url(database_url),
         future=True,
         pool_pre_ping=True,
-        connect_args={"connect_timeout": 5, "options": "-c statement_timeout=5000"},
+        connect_args={"connect_timeout": 5, "options": f"-c statement_timeout={statement_timeout_ms()}"},
     )
 
 
@@ -167,35 +177,59 @@ DISCOVERY_SQL = text(
     """
     with area as (
       select ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) as geom
+    ),
+    candidates as (
+      select
+        roads.id,
+        roads.road_name,
+        roads.highway,
+        roads.region,
+        roads.length_mi,
+        roads.avg_speed_kph,
+        roads.fd_overall,
+        roads.fd_peak,
+        roads.curvature_avg,
+        roads.curvature_peak,
+        roads.score
+      from roads, area
+      where roads.bbox && area.geom
+        and coalesce(roads.length_mi, 0) >= :min_length_mi
+        and coalesce(roads.avg_speed_kph, 0) >= :min_speed_kph
+        and not (
+          coalesce(roads.curvature_peak, 0) < :min_interesting_curvature_peak
+          and greatest(coalesce(roads.fd_peak, 1), coalesce(roads.fd_overall, 1)) < :min_interesting_complexity
+        )
+      order by roads.curvature_peak desc nulls last,
+               roads.curvature_avg desc nulls last,
+               roads.score desc nulls last,
+               roads.fd_peak desc nulls last,
+               roads.fd_overall desc nulls last
+      limit :candidate_limit
     )
     select
-      id,
-      road_name,
-      highway,
-      region,
-      length_mi,
-      avg_speed_kph,
-      fd_overall,
-      fd_peak,
-      curvature_avg,
-      curvature_peak,
-      score,
+      candidates.id,
+      candidates.road_name,
+      candidates.highway,
+      candidates.region,
+      candidates.length_mi,
+      candidates.avg_speed_kph,
+      candidates.fd_overall,
+      candidates.fd_peak,
+      candidates.curvature_avg,
+      candidates.curvature_peak,
+      candidates.score,
       ST_AsGeoJSON(coalesce(roads.geom_simplified, roads.geom))::json as geometry,
       ST_AsGeoJSON(roads.center)::json as center_geojson
-    from roads, area
+    from candidates
+    join roads on roads.id = candidates.id
+    cross join area
     where roads.geom && area.geom
       and ST_Intersects(roads.geom, area.geom)
-      and coalesce(length_mi, 0) >= :min_length_mi
-      and coalesce(avg_speed_kph, 0) >= :min_speed_kph
-      and not (
-        coalesce(curvature_peak, 0) < :min_interesting_curvature_peak
-        and greatest(coalesce(fd_peak, 1), coalesce(fd_overall, 1)) < :min_interesting_complexity
-      )
-    order by curvature_peak desc nulls last,
-             curvature_avg desc nulls last,
-             score desc nulls last,
-             fd_peak desc nulls last,
-             fd_overall desc nulls last
+    order by candidates.curvature_peak desc nulls last,
+             candidates.curvature_avg desc nulls last,
+             candidates.score desc nulls last,
+             candidates.fd_peak desc nulls last,
+             candidates.fd_overall desc nulls last
     limit :max_roads
     """
 )
@@ -253,6 +287,7 @@ def query_roads_by_bbox(
                     "max_roads": max_roads,
                     "min_interesting_curvature_peak": min_interesting_curvature_peak(),
                     "min_interesting_complexity": min_interesting_complexity(),
+                    "candidate_limit": discovery_candidate_limit(max_roads),
                 },
             ).all()
     except (SQLAlchemyError, PostGISConfigError) as exc:
