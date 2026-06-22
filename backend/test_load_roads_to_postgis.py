@@ -92,6 +92,15 @@ class FakeEngine:
 
 
 class BatchLoaderTest(unittest.TestCase):
+    def test_road_search_migration_defines_serving_table_and_indexes(self):
+        migration = Path(__file__).parent / "migrations" / "004_create_road_search.sql"
+        sql = migration.read_text(encoding="utf-8")
+
+        self.assertIn("create table if not exists road_search", sql)
+        self.assertIn("road_id uuid primary key references roads(id)", sql)
+        self.assertIn("road_search_bbox_gix", sql)
+        self.assertIn("road_search_interesting_bbox_gix", sql)
+
     def test_batch_loader_uses_one_staging_and_upsert_cycle_per_batch(self):
         rows = road_frame([road_row("CO 92", 0.0), road_row("US 50", 0.1), road_row("CO 141", 0.2)])
         connection = FakeConnection()
@@ -111,6 +120,7 @@ class BatchLoaderTest(unittest.TestCase):
         self.assertEqual(self.count_statement(connection, loader.INSERT_STAGING_SQL), 2)
         self.assertEqual(self.count_statement(connection, loader.UPSERT_ROADS_FROM_STAGING_SQL), 2)
         self.assertEqual(self.count_statement(connection, loader.UPSERT_DETAILS_FROM_STAGING_SQL), 2)
+        self.assertEqual(self.count_statement(connection, loader.REFRESH_ROAD_SEARCH_SQL), 1)
 
     def test_batch_loader_skips_rows_without_required_fields(self):
         rows = road_frame([road_row("CO 92", 0.0), road_row(None, 0.1), road_row_without_geometry("US 50")])
@@ -150,6 +160,36 @@ class BatchLoaderTest(unittest.TestCase):
         self.assertEqual(loaded, 2)
         self.assertEqual(self.count_statement(connection, loader.UPSERT_ROADS_FROM_STAGING_SQL), 2)
         self.assertEqual(self.count_statement(connection, loader.UPSERT_DETAILS_FROM_STAGING_SQL), 0)
+
+    def test_batch_loader_can_skip_road_search_refresh(self):
+        rows = road_frame([road_row("CO 92", 0.0)])
+        connection = FakeConnection()
+
+        loaded = loader.load_to_postgis(
+            FakeEngine(connection),
+            rows,
+            RUN_ID,
+            "CO",
+            0.0005,
+            skip_road_details=True,
+            batch_size=1,
+            progress_interval=0,
+            refresh_search=False,
+        )
+
+        self.assertEqual(loaded, 1)
+        self.assertEqual(self.count_statement(connection, loader.REFRESH_ROAD_SEARCH_SQL), 0)
+
+    def test_refresh_road_search_maintains_serving_table(self):
+        connection = FakeConnection()
+
+        loader.refresh_road_search(FakeEngine(connection))
+
+        self.assertEqual(self.count_statement(connection, loader.CREATE_ROAD_SEARCH_SQL), 1)
+        self.assertEqual(self.count_statement(connection, loader.REFRESH_ROAD_SEARCH_SQL), 1)
+        self.assertEqual(self.count_statement(connection, loader.DELETE_STALE_ROAD_SEARCH_SQL), 1)
+        for statement in loader.CREATE_ROAD_SEARCH_INDEX_SQL:
+            self.assertEqual(self.count_statement(connection, statement), 1)
 
     def test_batch_loader_failure_reports_committed_count(self):
         rows = road_frame([road_row("CO 92", 0.0), road_row("US 50", 0.1)])
@@ -193,6 +233,8 @@ class BatchLoaderTest(unittest.TestCase):
                 skip_road_details=False,
                 batch_size=1000,
                 progress_interval=5000,
+                skip_road_search_refresh=False,
+                refresh_road_search_only=False,
             )
 
             result = loader.main()
@@ -206,6 +248,23 @@ class BatchLoaderTest(unittest.TestCase):
             17,
             notes="Load failed after 17 committed rows",
         )
+
+    def test_main_can_refresh_road_search_without_loading_parquet(self):
+        engine = object()
+        with patch.object(loader, "parse_args") as parse_args, patch.object(
+            loader, "make_engine", return_value=engine
+        ) as make_engine, patch.object(loader, "refresh_road_search") as refresh_road_search:
+            parse_args.return_value = Namespace(
+                database_url="postgresql://example/db",
+                input="/does/not/matter.parquet",
+                refresh_road_search_only=True,
+            )
+
+            result = loader.main()
+
+        self.assertEqual(result, 0)
+        make_engine.assert_called_once_with("postgresql://example/db")
+        refresh_road_search.assert_called_once_with(engine)
 
     def test_iter_road_batches_reads_streaming_builder_geoparquet(self):
         with tempfile.TemporaryDirectory() as temp_dir:

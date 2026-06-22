@@ -77,6 +77,16 @@ def parse_args() -> argparse.Namespace:
         default=5000,
         help="Log progress after this many loaded rows.",
     )
+    parser.add_argument(
+        "--skip-road-search-refresh",
+        action="store_true",
+        help="Do not refresh the road_search serving table after loading.",
+    )
+    parser.add_argument(
+        "--refresh-road-search-only",
+        action="store_true",
+        help="Refresh road_search from existing roads and exit without loading Parquet.",
+    )
     parser.add_argument("--notes", default=None)
     return parser.parse_args()
 
@@ -457,6 +467,134 @@ UPSERT_DETAILS_FROM_STAGING_SQL = text(
 )
 
 
+CREATE_ROAD_SEARCH_SQL = text(
+    """
+    create table if not exists road_search (
+      road_id uuid primary key references roads(id) on delete cascade,
+      road_name text not null,
+      highway text,
+      region text,
+      length_mi double precision,
+      avg_speed_kph double precision,
+      fd_overall double precision,
+      fd_peak double precision,
+      curvature_avg double precision,
+      curvature_peak double precision,
+      score double precision,
+      bbox geometry(Polygon, 4326) not null,
+      center geometry(Point, 4326) not null,
+      updated_at timestamptz not null default now()
+    )
+    """
+)
+
+
+REFRESH_ROAD_SEARCH_SQL = text(
+    """
+    insert into road_search (
+      road_id,
+      road_name,
+      highway,
+      region,
+      length_mi,
+      avg_speed_kph,
+      fd_overall,
+      fd_peak,
+      curvature_avg,
+      curvature_peak,
+      score,
+      bbox,
+      center,
+      updated_at
+    )
+    select
+      id,
+      road_name,
+      highway,
+      region,
+      length_mi,
+      avg_speed_kph,
+      fd_overall,
+      fd_peak,
+      curvature_avg,
+      curvature_peak,
+      score,
+      bbox,
+      center,
+      now()
+    from roads
+    where bbox is not null
+      and center is not null
+    on conflict (road_id) do update set
+      road_name = excluded.road_name,
+      highway = excluded.highway,
+      region = excluded.region,
+      length_mi = excluded.length_mi,
+      avg_speed_kph = excluded.avg_speed_kph,
+      fd_overall = excluded.fd_overall,
+      fd_peak = excluded.fd_peak,
+      curvature_avg = excluded.curvature_avg,
+      curvature_peak = excluded.curvature_peak,
+      score = excluded.score,
+      bbox = excluded.bbox,
+      center = excluded.center,
+      updated_at = excluded.updated_at
+    """
+)
+
+
+DELETE_STALE_ROAD_SEARCH_SQL = text(
+    """
+    delete from road_search search
+    where not exists (
+      select 1
+      from roads
+      where roads.id = search.road_id
+    )
+    """
+)
+
+
+CREATE_ROAD_SEARCH_INDEX_SQL = [
+    text("create index if not exists road_search_bbox_gix on road_search using gist (bbox)"),
+    text("create index if not exists road_search_center_gix on road_search using gist (center)"),
+    text(
+        """
+        create index if not exists road_search_rank_idx on road_search (
+          curvature_peak desc nulls last,
+          curvature_avg desc nulls last,
+          score desc nulls last,
+          fd_peak desc nulls last,
+          fd_overall desc nulls last
+        )
+        """
+    ),
+    text("create index if not exists road_search_filters_idx on road_search (length_mi, avg_speed_kph)"),
+    text("create index if not exists road_search_name_idx on road_search (road_name)"),
+    text(
+        """
+        create index if not exists road_search_interesting_bbox_gix on road_search using gist (bbox)
+        where curvature_peak >= 0.003
+           or fd_peak >= 1.08
+           or fd_overall >= 1.08
+        """
+    ),
+]
+
+
+def refresh_road_search(engine: Engine) -> None:
+    """Refresh the narrow discovery table used by production PostGIS queries."""
+    started_at = time.monotonic()
+    with engine.begin() as conn:
+        conn.execute(CREATE_ROAD_SEARCH_SQL)
+        conn.execute(REFRESH_ROAD_SEARCH_SQL)
+        conn.execute(DELETE_STALE_ROAD_SEARCH_SQL)
+        for statement in CREATE_ROAD_SEARCH_INDEX_SQL:
+            conn.execute(statement)
+        conn.execute(text("analyze road_search"))
+    LOGGER.info("Refreshed road_search in %.2fs", time.monotonic() - started_at)
+
+
 def load_to_postgis(
     engine: Engine,
     roads: Any,
@@ -466,6 +604,7 @@ def load_to_postgis(
     skip_road_details: bool,
     batch_size: int = 1000,
     progress_interval: int = 5000,
+    refresh_search: bool = True,
 ) -> int:
     if batch_size <= 0:
         raise ValueError("batch_size must be greater than 0")
@@ -525,6 +664,8 @@ def load_to_postgis(
         conn.execute(text("analyze roads"))
         if not skip_road_details:
             conn.execute(text("analyze road_details"))
+    if refresh_search:
+        refresh_road_search(engine)
     LOGGER.info("Finished loading: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
     return loaded
 
@@ -536,13 +677,17 @@ def main() -> int:
         LOGGER.error("Missing --database-url or DATABASE_URL")
         return 2
 
+    engine = make_engine(args.database_url)
+    if args.refresh_road_search_only:
+        refresh_road_search(engine)
+        return 0
+
     input_path = Path(args.input)
     if not input_path.exists():
         LOGGER.error("Input Parquet does not exist: %s", input_path)
         return 1
 
     highway_classes = [value.strip() for value in args.highways.split(",") if value.strip()]
-    engine = make_engine(args.database_url)
     run_id = create_pipeline_run(
         engine,
         args.source_name,
@@ -563,6 +708,7 @@ def main() -> int:
             args.skip_road_details,
             batch_size=args.batch_size,
             progress_interval=args.progress_interval,
+            refresh_search=not args.skip_road_search_refresh,
         )
         finish_pipeline_run(engine, run_id, "completed", loaded)
         LOGGER.info("Loaded %s roads into PostGIS", loaded)

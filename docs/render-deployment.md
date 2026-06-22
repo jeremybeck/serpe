@@ -50,15 +50,16 @@ export DATABASE_URL="<render-external-postgres-url>"
 
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/004_create_road_search.sql
 ```
 
-For the first bulk load, run `003_create_road_indexes.sql` only after road data is loaded. Loading into an indexed empty schema is much slower because every inserted geometry must also maintain GiST and filter indexes.
+For the first bulk load, run `003_create_road_indexes.sql` only after road data is loaded. Loading into an indexed empty schema is much slower because every inserted geometry must also maintain GiST and filter indexes. `004_create_road_search.sql` can run before or after the load; the table is populated by the loader's post-load refresh.
 
 Verify the core extensions and tables:
 
 ```bash
 psql "$DATABASE_URL" -c "select extname from pg_extension where extname in ('postgis', 'pgcrypto');"
-psql "$DATABASE_URL" -c "select table_name from information_schema.tables where table_schema = 'public' and table_name in ('pipeline_runs', 'roads', 'road_details', 'road_segments') order by table_name;"
+psql "$DATABASE_URL" -c "select table_name from information_schema.tables where table_schema = 'public' and table_name in ('pipeline_runs', 'roads', 'road_details', 'road_search', 'road_segments') order by table_name;"
 ```
 
 If `003_create_road_indexes.sql` was already run before the initial load, drop only those secondary indexes before retrying. Keep primary keys and the `roads.stable_id` unique constraint in place because the loader depends on them for idempotent upserts.
@@ -90,7 +91,38 @@ After loading, create serving indexes:
 ```bash
 cd ..
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/004_create_road_search.sql
 ```
+
+The loader refreshes the narrow `road_search` serving table by default after loading and analyzing `roads`/`road_details`. If roads are already loaded and you are applying this optimization to an existing database, refresh the serving table without reloading Parquet:
+
+```bash
+cd backend
+python pipeline/load_roads_to_postgis.py \
+  --database-url "$DATABASE_URL" \
+  --refresh-road-search-only
+```
+
+If you intentionally skip that refresh during a load with `--skip-road-search-refresh`, run the same command before deploying the API.
+
+Run a final maintenance pass after full-US loads:
+
+```bash
+psql "$DATABASE_URL" -c "vacuum (analyze) roads;"
+psql "$DATABASE_URL" -c "vacuum (analyze) road_details;"
+psql "$DATABASE_URL" -c "vacuum (analyze) road_search;"
+```
+
+Profile the serving query path without exposing credentials:
+
+```bash
+cd backend
+python pipeline/profile_postgis_discovery.py \
+  --database-url "$DATABASE_URL" \
+  --max-roads 1000
+```
+
+The profiler reports table/index sizes, stats freshness, and bounded `EXPLAIN ANALYZE` timings for Golden and Los Angeles city-sized bboxes. Use it before and after query/index changes so improvements are measured, not wished into existence.
 
 ## Validate The Database
 
@@ -109,6 +141,7 @@ Useful manual SQL spot checks:
 
 ```bash
 psql "$DATABASE_URL" -c "select count(*) from roads;"
+psql "$DATABASE_URL" -c "select count(*) from road_search;"
 psql "$DATABASE_URL" -c "select ST_SRID(geom) as srid, count(*) from roads group by ST_SRID(geom) order by srid;"
 psql "$DATABASE_URL" -c "select count(*) from roads where geom is not null and not ST_IsValid(geom);"
 psql "$DATABASE_URL" -c "select road_name, highway, length_mi, score from roads where road_name ilike '%CO 92%' order by score desc nulls last limit 5;"

@@ -65,6 +65,19 @@ def run_checks(engine: Engine, min_road_count: int, bbox: str, known_road: str, 
         total = conn.execute(text("select count(*) from roads")).scalar_one()
         checks.append(CheckResult("road_count", total >= min_road_count, f"{total} roads loaded"))
 
+        road_search_table = conn.execute(text("select to_regclass('public.road_search')")).scalar_one()
+        if road_search_table:
+            search_total = conn.execute(text("select count(*) from road_search")).scalar_one()
+            checks.append(
+                CheckResult(
+                    "road_search_count",
+                    search_total >= min_road_count,
+                    f"{search_total} searchable roads",
+                )
+            )
+        else:
+            checks.append(CheckResult("road_search_count", False, "road_search table is missing"))
+
         invalid = conn.execute(
             text("select count(*) from roads where geom is not null and not ST_IsValid(geom)")
         ).scalar_one()

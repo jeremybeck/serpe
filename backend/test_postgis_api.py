@@ -195,8 +195,33 @@ class RoadRepositoryQueryTest(unittest.TestCase):
         with patch.object(road_repository, "get_engine", return_value=SimpleNamespace(connect=lambda: connection)):
             road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 50)
 
-        _, params = connection.executions[0]
-        self.assertEqual(params["candidate_limit"], 1000)
+        _, first_params = connection.executions[0]
+        _, retry_params = connection.executions[1]
+        self.assertEqual(first_params["candidate_limit"], 1500)
+        self.assertEqual(retry_params["candidate_limit"], 10000)
+
+    def test_candidate_limit_defaults_are_tuned_for_city_search(self):
+        self.assertEqual(road_repository.discovery_candidate_limit(50), 1500)
+        self.assertEqual(road_repository.discovery_candidate_limit(1000), 3000)
+        self.assertEqual(road_repository.discovery_retry_candidate_limit(1000), 10000)
+
+    def test_candidate_limit_can_be_configured(self):
+        env = {
+            "SERPE_DISCOVERY_CANDIDATE_MULTIPLIER": "5",
+            "SERPE_DISCOVERY_CANDIDATE_FLOOR": "2000",
+            "SERPE_DISCOVERY_CANDIDATE_CAP": "6000",
+            "SERPE_DISCOVERY_RETRY_CANDIDATE_CAP": "12000",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            self.assertEqual(road_repository.discovery_candidate_limit(1000), 5000)
+            self.assertEqual(road_repository.discovery_retry_candidate_limit(1000), 12000)
+
+    def test_discovery_sql_uses_narrow_search_table(self):
+        sql = str(road_repository.DISCOVERY_SQL)
+
+        self.assertIn("from road_search", sql)
+        self.assertIn("join roads on roads.id = candidates.id", sql)
+        self.assertNotIn("from roads, area", sql)
 
     def test_statement_timeout_can_be_configured(self):
         with patch.dict(os.environ, {"SERPE_POSTGIS_STATEMENT_TIMEOUT_MS": "45000"}, clear=False):

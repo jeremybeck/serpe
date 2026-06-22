@@ -46,10 +46,23 @@ def statement_timeout_ms() -> int:
     return int(os.environ.get("SERPE_POSTGIS_STATEMENT_TIMEOUT_MS", "30000"))
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
 def discovery_candidate_limit(max_roads: int) -> int:
-    multiplier = int(os.environ.get("SERPE_DISCOVERY_CANDIDATE_MULTIPLIER", "20"))
-    floor = int(os.environ.get("SERPE_DISCOVERY_CANDIDATE_FLOOR", "1000"))
-    return max(max_roads, min(max(max_roads * multiplier, floor), 10000))
+    multiplier = _env_int("SERPE_DISCOVERY_CANDIDATE_MULTIPLIER", 3)
+    floor = _env_int("SERPE_DISCOVERY_CANDIDATE_FLOOR", 1500)
+    cap = _env_int("SERPE_DISCOVERY_CANDIDATE_CAP", 3000)
+    return max(max_roads, min(max(max_roads * multiplier, floor), cap))
+
+
+def discovery_retry_candidate_limit(max_roads: int) -> int:
+    cap = _env_int("SERPE_DISCOVERY_RETRY_CANDIDATE_CAP", 10000)
+    return max(max_roads, cap)
 
 
 @lru_cache(maxsize=1)
@@ -175,35 +188,33 @@ def road_details_from_row(row: Any) -> dict[str, Any]:
 
 DISCOVERY_SQL = text(
     """
-    with area as (
-      select ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326) as geom
-    ),
-    candidates as (
+    with candidates as (
       select
-        roads.id,
-        roads.road_name,
-        roads.highway,
-        roads.region,
-        roads.length_mi,
-        roads.avg_speed_kph,
-        roads.fd_overall,
-        roads.fd_peak,
-        roads.curvature_avg,
-        roads.curvature_peak,
-        roads.score
-      from roads, area
-      where roads.bbox && area.geom
-        and coalesce(roads.length_mi, 0) >= :min_length_mi
-        and coalesce(roads.avg_speed_kph, 0) >= :min_speed_kph
-        and not (
-          coalesce(roads.curvature_peak, 0) < :min_interesting_curvature_peak
-          and greatest(coalesce(roads.fd_peak, 1), coalesce(roads.fd_overall, 1)) < :min_interesting_complexity
+        road_search.road_id as id,
+        road_search.road_name,
+        road_search.highway,
+        road_search.region,
+        road_search.length_mi,
+        road_search.avg_speed_kph,
+        road_search.fd_overall,
+        road_search.fd_peak,
+        road_search.curvature_avg,
+        road_search.curvature_peak,
+        road_search.score
+      from road_search
+      where road_search.bbox && ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326)
+        and coalesce(road_search.length_mi, 0) >= :min_length_mi
+        and coalesce(road_search.avg_speed_kph, 0) >= :min_speed_kph
+        and (
+          coalesce(road_search.curvature_peak, 0) >= :min_interesting_curvature_peak
+          or coalesce(road_search.fd_peak, 1) >= :min_interesting_complexity
+          or coalesce(road_search.fd_overall, 1) >= :min_interesting_complexity
         )
-      order by roads.curvature_peak desc nulls last,
-               roads.curvature_avg desc nulls last,
-               roads.score desc nulls last,
-               roads.fd_peak desc nulls last,
-               roads.fd_overall desc nulls last
+      order by road_search.curvature_peak desc nulls last,
+               road_search.curvature_avg desc nulls last,
+               road_search.score desc nulls last,
+               road_search.fd_peak desc nulls last,
+               road_search.fd_overall desc nulls last
       limit :candidate_limit
     )
     select
@@ -222,9 +233,8 @@ DISCOVERY_SQL = text(
       ST_AsGeoJSON(roads.center)::json as center_geojson
     from candidates
     join roads on roads.id = candidates.id
-    cross join area
-    where roads.geom && area.geom
-      and ST_Intersects(roads.geom, area.geom)
+    where roads.geom && ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326)
+      and ST_Intersects(roads.geom, ST_MakeEnvelope(:min_lon, :min_lat, :max_lon, :max_lat, 4326))
     order by candidates.curvature_peak desc nulls last,
              candidates.curvature_avg desc nulls last,
              candidates.score desc nulls last,
@@ -273,23 +283,24 @@ def query_roads_by_bbox(
     max_roads: int = 50,
 ) -> list[dict[str, Any]]:
     min_lon, min_lat, max_lon, max_lat = bbox
+    base_params = {
+        "min_lon": min_lon,
+        "min_lat": min_lat,
+        "max_lon": max_lon,
+        "max_lat": max_lat,
+        "min_length_mi": min_len_mi,
+        "min_speed_kph": min_speed_kph,
+        "max_roads": max_roads,
+        "min_interesting_curvature_peak": min_interesting_curvature_peak(),
+        "min_interesting_complexity": min_interesting_complexity(),
+    }
+    candidate_limit = discovery_candidate_limit(max_roads)
     try:
         with get_engine().connect() as conn:
-            rows = conn.execute(
-                DISCOVERY_SQL,
-                {
-                    "min_lon": min_lon,
-                    "min_lat": min_lat,
-                    "max_lon": max_lon,
-                    "max_lat": max_lat,
-                    "min_length_mi": min_len_mi,
-                    "min_speed_kph": min_speed_kph,
-                    "max_roads": max_roads,
-                    "min_interesting_curvature_peak": min_interesting_curvature_peak(),
-                    "min_interesting_complexity": min_interesting_complexity(),
-                    "candidate_limit": discovery_candidate_limit(max_roads),
-                },
-            ).all()
+            rows = conn.execute(DISCOVERY_SQL, {**base_params, "candidate_limit": candidate_limit}).all()
+            retry_candidate_limit = discovery_retry_candidate_limit(max_roads)
+            if len(rows) < max_roads and candidate_limit < retry_candidate_limit:
+                rows = conn.execute(DISCOVERY_SQL, {**base_params, "candidate_limit": retry_candidate_limit}).all()
     except (SQLAlchemyError, PostGISConfigError) as exc:
         raise PostGISQueryError(f"PostGIS road discovery failed: {exc}") from exc
     return [road_summary_from_row(row) for row in rows]
