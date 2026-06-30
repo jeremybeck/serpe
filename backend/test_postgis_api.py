@@ -114,6 +114,24 @@ class FakeConnection:
             if max_roads is not None:
                 rows = rows[:max_roads]
             return FakeResult(rows)
+        if statement is road_repository.DETAIL_SQL:
+            road_id = params.get("road_id")
+            road_name = params.get("road_name")
+            if road_id:
+                rows = [row for row in self.rows if row.id == road_id]
+            else:
+                rows = [row for row in self.rows if road_name and row.road_name == road_name]
+            rows = sorted(
+                rows,
+                key=lambda row: (
+                    row.curvature_peak or 0,
+                    row.curvature_avg or 0,
+                    row.score or 0,
+                    row.fd_peak or 0,
+                ),
+                reverse=True,
+            )
+            return FakeResult(rows[:1])
         return FakeResult(self.rows)
 
 
@@ -234,6 +252,49 @@ class RoadRepositoryQueryTest(unittest.TestCase):
 
         self.assertEqual(by_id["road_name"], "CO 92")
         self.assertEqual(by_name["road_name"], "CO 92")
+
+    def test_detail_lookup_id_takes_precedence_over_duplicate_name(self):
+        colorado_lookout = SimpleNamespace(
+            **{
+                **ROAD_ROW.__dict__,
+                "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                "road_name": "Lookout Mountain Road",
+                "region": "colorado",
+                "curvature_avg": 0.004,
+                "curvature_peak": 0.012,
+                "score": 1.2,
+                "geometry": {"type": "LineString", "coordinates": [[-105.253, 39.716], [-105.227, 39.749]]},
+                "center_geojson": {"type": "Point", "coordinates": [-105.241, 39.736]},
+            }
+        )
+        higher_ranked_duplicate = SimpleNamespace(
+            **{
+                **ROAD_ROW.__dict__,
+                "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                "road_name": "Lookout Mountain Road",
+                "region": "oregon",
+                "curvature_avg": 0.02,
+                "curvature_peak": 0.05,
+                "score": 2.0,
+                "geometry": {"type": "LineString", "coordinates": [[-121.792, 43.826], [-121.702, 43.836]]},
+                "center_geojson": {"type": "Point", "coordinates": [-121.746, 43.829]},
+            }
+        )
+
+        with patch.object(
+            road_repository,
+            "get_engine",
+            return_value=FakeEngine([higher_ranked_duplicate, colorado_lookout]),
+        ):
+            by_id = road_repository.get_road_details(
+                road_id=colorado_lookout.id,
+                road_name="Lookout Mountain Road",
+            )
+            by_name = road_repository.get_road_details(road_name="Lookout Mountain Road")
+
+        self.assertEqual(by_id["id"], colorado_lookout.id)
+        self.assertEqual(by_id["geometry"]["center"], [39.736, -105.241])
+        self.assertEqual(by_name["id"], higher_ranked_duplicate.id)
 
 
 class PrecomputedSourceSelectionTest(unittest.TestCase):

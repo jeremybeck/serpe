@@ -265,8 +265,15 @@ DETAIL_SQL = text(
       d.metrics
     from roads r
     left join road_details d on d.road_id = r.id
-    where (cast(:road_id as uuid) is not null and r.id = cast(:road_id as uuid))
-       or (cast(:road_name as text) is not null and r.road_name = cast(:road_name as text))
+    where (
+      cast(:road_id as uuid) is not null
+      and r.id = cast(:road_id as uuid)
+    )
+       or (
+         cast(:road_id as uuid) is null
+         and cast(:road_name as text) is not null
+         and r.road_name = cast(:road_name as text)
+       )
     order by r.curvature_peak desc nulls last,
              r.curvature_avg desc nulls last,
              r.score desc nulls last,
