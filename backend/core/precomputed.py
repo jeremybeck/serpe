@@ -4,6 +4,7 @@ import os
 import geopandas as gpd
 
 from . import road_repository
+from .road_interest import is_interesting_road
 
 DATA_PATH = Path(__file__).parent.parent / "data" / "precomputed_roads.parquet"
 
@@ -75,9 +76,19 @@ def query_precomputed(bbox: tuple, min_len_mi: float, min_speed_kph: float,
         return None
 
     hits = hits[(hits['length_mi'] >= min_len_mi) & (hits['avg_speed_kph'] >= min_speed_kph)]
+    hits = hits[
+        hits.apply(
+            lambda row: is_interesting_road(
+                curvature_peak=row.get('curvature_peak'),
+                fd_peak=row.get('fd_peak'),
+                fd_overall=row.get('fd_overall'),
+            ),
+            axis=1,
+        )
+    ]
     if len(hits) == 0:
         return None
 
     _last_query_source = "precomputed"
     logger.info("Serving %s roads from parquet precomputed cache", len(hits))
-    return hits.sort_values(['fd_peak', 'fd_overall'], ascending=False).head(max_roads)
+    return hits.sort_values(['curvature_peak', 'curvature_avg', 'fd_peak', 'fd_overall'], ascending=False).head(max_roads)

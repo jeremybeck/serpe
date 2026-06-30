@@ -270,8 +270,16 @@ def find_fun_roads_along_route(route_coordinates: List[List[float]],
                 logger.warning(f"Error processing road {road.get('road_name', 'unknown')}: {e}")
                 continue
         
-        # Sort by fun factor and limit results
-        fun_roads_with_distance.sort(key=lambda x: x['fd_overall'], reverse=True)
+        # Sort by curvature-first fun factor and limit results.
+        fun_roads_with_distance.sort(
+            key=lambda x: (
+                x.get('peak_curvature_density', 0),
+                x.get('total_curvature', 0),
+                x.get('fd_peak', 0),
+                x.get('fd_overall', 0),
+            ),
+            reverse=True,
+        )
         fun_roads_with_distance = fun_roads_with_distance[:max_fun_roads]
         
         logger.info(f"Returning {len(fun_roads_with_distance)} fun roads along route")
@@ -355,4 +363,4 @@ def create_route_buffer_for_analysis(route_coordinates: List[List[float]],
         
     except Exception as e:
         logger.error(f"Error creating route buffer: {e}")
-        return None 
+        return None

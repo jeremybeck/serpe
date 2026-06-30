@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: serpe-api
+    runtime: python
+    plan: starter
+    buildCommand: cd backend && pip install -r requirements.txt
+    startCommand: cd backend && gunicorn wsgi:app --bind 0.0.0.0:$PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: serpe-postgis
+          property: connectionString
+      - key: SERPE_DATA_SOURCE
+        value: postgis
+      - key: SERPE_ENABLE_PARQUET_FALLBACK
+        value: "false"
+      - key: SERPE_CORS_ORIGINS
+        value: https://serpe.onrender.com
+      - key: SERPE_GEOCODER_PROVIDER
+        value: openrouteservice
+      - key: OPENROUTESERVICE_API_KEY
+        sync: false
+      - key: FLASK_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.9
+
+  - type: web
+    name: serpe
+    runtime: static
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: frontend/build
+    envVars:
+      - key: REACT_APP_API_URL
+        value: https://serpe-api.onrender.com/api
+
+databases:
+  - name: serpe-postgis
+    plan: basic-1gb
+    databaseName: serpe
+    postgresMajorVersion: "17"

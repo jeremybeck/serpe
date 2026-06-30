@@ -4,7 +4,6 @@ import osmnx as ox
 import folium
 import numpy as np
 import matplotlib.colors as mcolors
-from geopy.geocoders import Nominatim
 from pyproj import Transformer
 import json
 from shapely.geometry import LineString, Point, MultiLineString
@@ -28,6 +27,7 @@ from core.discover import discover_top_roads
 from core.trip_planner import find_route_with_fun_roads, get_trip_summary
 from core.trip_planner_v2 import find_route_with_fun_roads_external, get_trip_summary_external
 from core import road_repository
+from core.geocoding_service import GeocodingError, geocode_place_bounds
 from core.precomputed import (
     get_data_source,
     get_last_query_source,
@@ -41,11 +41,23 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app, origins=[
+
+DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
     "https://serpe-dev.onrender.com",
-    "*"  # For development - remove this in production
-])
+    "*",
+]
+
+
+def get_cors_origins():
+    configured_origins = os.environ.get("SERPE_CORS_ORIGINS")
+    if not configured_origins:
+        return DEFAULT_CORS_ORIGINS
+    origins = [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+    return origins or DEFAULT_CORS_ORIGINS
+
+
+CORS(app, origins=get_cors_origins())
 
 # Global state (in production, use Redis or database)
 road_data = {
@@ -90,14 +102,13 @@ def is_roads_loaded() -> bool:
     return road_data['G'] is not None and road_data['edges'] is not None
 
 
-def geocode_place_bounds(place: str) -> tuple[float, float, float, float]:
-    """Return (min_lon, min_lat, max_lon, max_lat) for a place."""
-    geolocator = Nominatim(user_agent="serpe-road-discovery")
-    location = geolocator.geocode(place, exactly_one=True, timeout=10)
-    if location is None:
-        raise ValueError(f"Could not geocode '{place}'")
-    south, north, west, east = [float(value) for value in location.raw["boundingbox"]]
-    return west, south, east, north
+def parse_bbox(value) -> tuple[float, float, float, float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        raise ValueError("bbox must be [min_lon, min_lat, max_lon, max_lat]")
+    min_lon, min_lat, max_lon, max_lat = [float(part) for part in value]
+    if min_lon >= max_lon or min_lat >= max_lat:
+        raise ValueError("bbox must be ordered as [min_lon, min_lat, max_lon, max_lat]")
+    return min_lon, min_lat, max_lon, max_lat
 
 
 def build_curvature_heatmap(coords_ll, xs, ys, window_len):
@@ -419,7 +430,11 @@ def load_roads():
     try:
         if is_postgis_enabled():
             logger.info("PostGIS mode enabled; loading road bounds without OSMnx graph")
-            bounds = geocode_place_bounds(place)
+            try:
+                bounds = geocode_place_bounds(place)
+            except GeocodingError as exc:
+                logger.warning("Geocoding failed for %s: %s", place, exc)
+                return jsonify({'error': str(exc)}), exc.status_code
             min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
             roads = road_repository.query_roads_by_bbox(
                 bounds,
@@ -486,10 +501,11 @@ def get_road_names():
 @app.route('/api/discover-roads', methods=['POST'])
 def discover_roads():
     """Discover top twisty roads with optimized processing"""
-    if not is_roads_loaded():
+    data = request.get_json() or {}
+    requested_bbox = data.get('bbox')
+    if not is_roads_loaded() and not (is_postgis_enabled() and requested_bbox is not None):
         return jsonify({'error': 'No road network loaded'}), 400
-    
-    data = request.get_json()
+
     min_len = data.get('min_len', 5.0)
     min_speed = data.get('min_speed', 20.0)
     peak_window = data.get('peak_window', 1.0)
@@ -497,9 +513,13 @@ def discover_roads():
     
     try:
         if is_postgis_enabled():
+            try:
+                bounds = parse_bbox(requested_bbox) if requested_bbox is not None else road_data['bounds']
+            except ValueError as exc:
+                return jsonify({'error': str(exc)}), 400
             min_speed_kph = min_speed if min_speed > 50 else min_speed * 1.60934
             roads = road_repository.query_roads_by_bbox(
-                road_data['bounds'],
+                bounds,
                 min_len_mi=min_len,
                 min_speed_kph=min_speed_kph,
                 max_roads=max_roads,

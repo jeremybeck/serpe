@@ -83,7 +83,7 @@ Recommended first production topology:
 
 ```text
 serpe-api               Render Web Service, Python
-serpe-frontend          Render Static Site
+serpe                   Render Static Site
 serpe-postgis           Render Postgres
 ```
 
@@ -150,7 +150,7 @@ frontend/build
 Required frontend environment variable:
 
 ```text
-REACT_APP_API_URL=https://<serpe-api-render-host>/api
+REACT_APP_API_URL=https://serpe-api.onrender.com/api
 ```
 
 ### Blueprint Example
@@ -174,13 +174,15 @@ services:
         value: postgis
       - key: SERPE_ENABLE_PARQUET_FALLBACK
         value: "false"
+      - key: SERPE_CORS_ORIGINS
+        value: https://serpe.onrender.com
       - key: FLASK_ENV
         value: production
       - key: PYTHON_VERSION
         value: 3.11.9
 
   - type: web
-    name: serpe-frontend
+    name: serpe
     runtime: static
     buildCommand: cd frontend && npm ci && npm run build
     staticPublishPath: frontend/build

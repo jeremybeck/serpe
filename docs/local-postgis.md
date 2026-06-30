@@ -60,6 +60,7 @@ Fresh database volumes run these files automatically on first startup. For an ex
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/004_create_road_search.sql
 ```
 
 ## Build And Load Road Data
@@ -86,6 +87,24 @@ python pipeline/load_roads_to_postgis.py \
   --database-url "$DATABASE_URL" \
   --input data/precomputed_roads.parquet \
   --region CO
+```
+
+The loader refreshes `road_search`, the narrow serving table used by discovery queries, unless you pass `--skip-road-search-refresh`. To refresh it from already-loaded roads without reloading Parquet:
+
+```bash
+cd backend
+python pipeline/load_roads_to_postgis.py \
+  --database-url "$DATABASE_URL" \
+  --refresh-road-search-only
+```
+
+Profile local or Render-style discovery performance:
+
+```bash
+cd backend
+python pipeline/profile_postgis_discovery.py \
+  --database-url "$DATABASE_URL" \
+  --max-roads 1000
 ```
 
 Validate the loaded data:
