@@ -14,7 +14,7 @@ from utils.secrets import secrets
 
 LOGGER = logging.getLogger(__name__)
 
-ORS_GEOCODE_URL = "https://api.openrouteservice.org/geocode/search"
+ORS_GEOCODE_URL = "https://api.heigit.org/pelias/v1/search"
 DEFAULT_FALLBACK_RADIUS_KM = 25.0
 DEFAULT_MIN_BOUNDS_RADIUS_KM = 25.0
 DEFAULT_MAX_BOUNDS_RADIUS_KM = 25.0
