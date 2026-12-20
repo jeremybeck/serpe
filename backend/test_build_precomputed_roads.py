@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
 from shapely.geometry import LineString, MultiLineString, mapping
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -242,6 +243,45 @@ class StreamingBuilderTest(unittest.TestCase):
         roads = self.build_features(self.node_fixture(coordinates, [[1, 2, 3], [2, 4]]))
         self.assertEqual(roads.stretch_id.nunique(), 1)
         self.assertEqual({tuple(ids) for ids in roads.way_ids}, {(101,), (102,)})
+
+    def connector_fixture(self, offset=0):
+        coordinates = {1: (-105.43, 39.7), 2: (-105.42, 39.7),
+                       3: (-105.42 + offset, 39.7), 4: (-105.41, 39.7)}
+        return self.node_fixture(coordinates, [[1, 2], [2, 3], [3, 4]])
+
+    def test_zero_length_connector_retains_topology_and_provenance(self):
+        roads = self.build_features(self.connector_fixture())
+        self.assertEqual(len(roads), 1)
+        self.assertEqual(list(roads.iloc[0].way_ids), [101, 102, 103])
+        raw = json.loads(roads.iloc[0].properties)["way_attributes"]
+        connector = next(item for item in raw if item["way_id"] == 102)
+        self.assertEqual(connector["length_m"], 0)
+        self.assertEqual(connector["length_share"], 0)
+        self.assertTrue(roads.iloc[0].geometry.is_valid)
+
+    def test_zero_length_connector_becoming_nonzero_preserves_both_ids(self):
+        before = self.build_features(self.connector_fixture())
+        moved = self.build_features(self.connector_fixture(.0001))
+        self.assertEqual(list(before.stretch_id), list(moved.stretch_id))
+        self.assertEqual(list(before.path_id), list(moved.path_id))
+        self.assertEqual(list(moved.iloc[0].way_ids), [101, 102, 103])
+
+    def test_zero_length_attribute_has_zero_aggregate_weight(self):
+        features = self.connector_fixture()
+        features[1]["properties"].update(maxspeed="55 mph", lanes="1")
+        features[0]["properties"]["lanes"] = "2"
+        row = self.build_features(features).iloc[0]
+        self.assertTrue(pd.isna(row.maxspeed_mph))
+        self.assertEqual(row.lanes_min, 2)
+        self.assertEqual(row.lanes_max, 2)
+
+    def test_wholly_zero_length_component_is_explicitly_reported(self):
+        features = self.node_fixture({1: (-105.4, 39.7), 2: (-105.4, 39.7)}, [[1, 2]])
+        with self.assertLogs("build_precomputed_roads", level="WARNING") as logs:
+            roads = self.build_features(features)
+        self.assertEqual(len(roads), 0)
+        self.assertIn("Skipping degenerate path", "\n".join(logs.output))
+        self.assertIn("101", "\n".join(logs.output))
 
     def test_raw_attributes_and_length_weighted_speed(self):
         roads = self.build_features([

@@ -342,7 +342,7 @@ def stage_geojsonseq(
                 if len(line_geom.coords) < 2:
                     continue
                 projected = transform(to_meters, line_geom)
-                if projected.is_empty or projected.length <= 0:
+                if projected.is_empty:
                     continue
                 batch.append((road_name, normalized_name(road_name), way_id, highway,
                               json.dumps(part_nodes), json.dumps(props, sort_keys=True), wkb.dumps(projected)))
@@ -440,9 +440,10 @@ def path_attributes(contributors: list[tuple[dict, float]]) -> dict:
         for ref in str(tags.get("ref") or "").split(";"):
             if ref.strip():
                 refs[ref.strip()] += length
-        lanes.extend(parse_lanes(tags.get("lanes")))
+        if length > 0:
+            lanes.extend(parse_lanes(tags.get("lanes")))
         speed = speed_mph(tags.get("maxspeed"))
-        if speed is not None:
+        if speed is not None and length > 0:
             speeds.append((speed, length))
         raw.append({"way_id": segment["way_id"], "length_m": length, "length_share": length / total,
                     "tags": {key: value for key, value in tags.items()
@@ -517,6 +518,12 @@ def component_rows(name_key: str, segments: list[dict], region: str | None, peak
     for path, source_segments in paths:
         contributors = [(segment, float(segment["geom"].length)) for segment in source_segments]
         way_ids = sorted({segment["way_id"] for segment in source_segments})
+        if path.length <= 0:
+            LOGGER.warning(
+                "Skipping degenerate path %s in stretch %s: zero length, way_ids=%s",
+                identity(name_key, way_ids), parent_id, way_ids,
+            )
+            continue
         attributes = path_attributes(contributors)
         name = min(segment["road_name"] for segment, _ in contributors)
         row = output_row(name, attributes["highway_dominant"], region, path, peak_window_mi)

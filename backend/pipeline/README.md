@@ -22,7 +22,13 @@ Interior shared nodes connect the parent stretch without splitting the
 through-way. Coincident coordinates, geometric overlaps, or moving a vertex
 do not affect path membership. Contributor IDs and raw-tag lengths are carried
 from those traversed ways, rather than inferred from spatial intersections.
-Cycles are retained as closed LineStrings.
+Cycles are retained as closed LineStrings. Zero-length ways remain in the
+node graph and ID/provenance lists, including connectors whose distinct nodes
+currently share coordinates. They have zero aggregate attribute weight.
+A wholly zero-length path cannot produce a valid road row: it is explicitly
+reported with its logical path/stretch IDs and source way IDs, rather than
+emitting invalid geometry. Its topology still participates in the parent
+component; positive-length paths retain their IDs when a connector moves.
 
 A stretch can own multiple LineString path rows (Director amendment,
 2026-12-20). `stretch_id` hashes the normalized name and sorted component way
