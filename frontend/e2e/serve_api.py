@@ -17,8 +17,10 @@ from shapely.geometry import shape
 ROOT = Path(__file__).resolve().parents[2]
 url = os.environ.get('DATABASE_URL', '')
 parsed = urlparse(url)
-if parsed.hostname not in ('localhost', '127.0.0.1') or parsed.port != 55469:
-    raise SystemExit('Use the isolated local smoke database at localhost:55469')
+if (parsed.hostname not in ('localhost', '127.0.0.1') or parsed.port != 55469
+        or parsed.path != '/serpe_smoke_p1'):
+    raise SystemExit('Run bash frontend/e2e/setup_db.sh, then use the isolated '
+                     'smoke database at localhost:55469/serpe_smoke_p1')
 fixture = json.loads((Path(__file__).parent / 'fixtures/golden-roads.geojson').read_text())
 rows = [dict(feature['properties'], geometry=shape(feature['geometry'])) for feature in fixture['features']]
 with tempfile.TemporaryDirectory() as directory:
