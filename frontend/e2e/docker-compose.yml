@@ -1,0 +1,23 @@
+# Isolated smoke database; never reuses the developer's Serpe container/volume.
+name: serpe-f0-int69
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    container_name: serpe-postgis-f0-int69
+    ports:
+      - "55469:5432"
+    environment:
+      POSTGRES_DB: serpe
+      POSTGRES_USER: serpe
+      POSTGRES_PASSWORD: serpe_dev_password
+    volumes:
+      - serpe-postgis-data:/var/lib/postgresql/data
+      - ../../backend/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U serpe -d serpe"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+volumes:
+  serpe-postgis-data:

@@ -109,7 +109,7 @@ wait_for_api
 
 echo "Starting React development server..."
 cd "$FRONTEND_DIR" || exit 1
-npm start &
+npm run dev &
 REACT_PID=$!
 
 echo ""
