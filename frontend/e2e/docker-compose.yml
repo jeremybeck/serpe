@@ -13,7 +13,12 @@ services:
       POSTGRES_PASSWORD: serpe_dev_password
     volumes:
       - serpe-postgis-data:/var/lib/postgresql/data
-      - ../../backend/migrations:/docker-entrypoint-initdb.d:ro
+      # Only forward migrations; the bulk-load index-drop helper is not bootstrap SQL.
+      - ../../backend/migrations/001_enable_postgis.sql:/docker-entrypoint-initdb.d/001_enable_postgis.sql:ro
+      - ../../backend/migrations/002_create_road_tables.sql:/docker-entrypoint-initdb.d/002_create_road_tables.sql:ro
+      - ../../backend/migrations/003_create_road_indexes.sql:/docker-entrypoint-initdb.d/003_create_road_indexes.sql:ro
+      - ../../backend/migrations/004_create_road_search.sql:/docker-entrypoint-initdb.d/004_create_road_search.sql:ro
+      - ../../backend/migrations/005_road_identity_attributes.sql:/docker-entrypoint-initdb.d/005_road_identity_attributes.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U serpe -d serpe"]
       interval: 2s

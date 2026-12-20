@@ -9,18 +9,24 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[2]
+url = os.environ.get('DATABASE_URL', '')
+fixture_url = 'postgresql://serpe:serpe_dev_password@127.0.0.1:55469/serpe_smoke_p1'
+if url not in (fixture_url, fixture_url.replace('127.0.0.1', 'localhost')):
+    raise SystemExit('Run bash frontend/e2e/setup_db.sh, then use the isolated '
+                     'smoke database at localhost:55469/serpe_smoke_p1')
+# Use a canonical target for both the loader subprocess and Flask repository.
+# libpq environment defaults (notably PGHOSTADDR/PGSERVICE) can override target
+# details even when a URL contains a host. This affects only this helper process.
+for key in list(os.environ):
+    if key.startswith('PG'):
+        del os.environ[key]
+os.environ['DATABASE_URL'] = fixture_url
 
 import geopandas as gpd
 from shapely.geometry import shape
 
-ROOT = Path(__file__).resolve().parents[2]
-url = os.environ.get('DATABASE_URL', '')
-parsed = urlparse(url)
-if (parsed.hostname not in ('localhost', '127.0.0.1') or parsed.port != 55469
-        or parsed.path != '/serpe_smoke_p1'):
-    raise SystemExit('Run bash frontend/e2e/setup_db.sh, then use the isolated '
-                     'smoke database at localhost:55469/serpe_smoke_p1')
 fixture = json.loads((Path(__file__).parent / 'fixtures/golden-roads.geojson').read_text())
 rows = [dict(feature['properties'], geometry=shape(feature['geometry'])) for feature in fixture['features']]
 with tempfile.TemporaryDirectory() as directory:
