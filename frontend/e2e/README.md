@@ -3,8 +3,8 @@
 From the repository root, with backend requirements installed and Docker running:
 
 ```sh
-docker compose -f frontend/e2e/docker-compose.yml up -d --wait
-DATABASE_URL=postgresql://serpe:serpe_dev_password@localhost:55469/serpe python frontend/e2e/serve_api.py
+bash frontend/e2e/setup_db.sh
+DATABASE_URL=postgresql://serpe:serpe_dev_password@localhost:55469/serpe_smoke_p1 python frontend/e2e/serve_api.py
 ```
 
 In another terminal:
@@ -28,7 +28,21 @@ GeoJSON (ODbL 1.0). The helper creates the small Parquet temporarily and loads i
 through the unchanged production loader. Geocoding alone is seeded to fixed
 Golden bounds, so this suite does not verify ORS/Nominatim availability.
 
-The helper refuses databases outside localhost:55469. The compose file uses its
+The setup script starts the isolated Compose container, creates `serpe_smoke_p1`
+if absent, and applies numbered forward migrations to that database on every run.
+First-volume initialization also mounts only those forward migrations; the
+bulk-load index-removal helper is excluded from both paths.
+It works with a retained F0 volume: the old `serpe` database and its three legacy
+fixture rows remain untouched. Docker's first-volume initialization alone does
+not apply new migrations to retained volumes. Using a separate database also
+prevents the old geometry-based fixture IDs from duplicating the new path IDs.
+Setup and seeding can be repeated; the loader upserts the same three fixture IDs.
+Do not load other datasets into `serpe_smoke_p1`.
+
+The helper accepts only the documented URL (or `127.0.0.1` in place of
+`localhost`), with the fixture credentials, no query options or fragments. It
+uses a canonical connection URL and removes inherited `PG*` connection settings
+inside its own process before starting the loader or API. The compose file uses its
 own container and named volume; it does not change the normal developer database.
 After stopping the helper, stop this test database with:
 

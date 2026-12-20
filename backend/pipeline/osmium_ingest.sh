@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-DEFAULT_HIGHWAYS="motorway,trunk,primary,secondary,tertiary,residential"
+DEFAULT_HIGHWAYS="motorway,trunk,primary,secondary,tertiary,residential,unclassified"
 
 usage() {
   cat <<'EOF'
@@ -16,7 +16,7 @@ Options:
   --output-dir DIR   Directory for generated artifacts. Default: backend/data/osm_pipeline
   --bbox BBOX        Optional clip bbox as min_lon,min_lat,max_lon,max_lat.
   --highways LIST    Comma-separated highway classes.
-                     Default: motorway,trunk,primary,secondary,tertiary,residential
+                     Default: motorway,trunk,primary,secondary,tertiary,residential,unclassified
   -h, --help         Show this help.
 
 Outputs:
@@ -125,6 +125,9 @@ fi
 
 echo "Step 5: exporting GeoJSONSeq from $FINAL_PBF"
 osmium export "$FINAL_PBF" \
+  --add-unique-id=type_id \
+  --attributes=way_nodes \
+  --geometry-types=linestring \
   -f geojsonseq \
   -o "$OUTPUT_GEOJSONSEQ" \
   --overwrite

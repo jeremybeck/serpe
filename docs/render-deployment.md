@@ -85,6 +85,8 @@ python pipeline/load_roads_to_postgis.py \
   --progress-interval 5000
 ```
 
+P1 identity artifacts require migration `005_road_identity_attributes.sql` and rebuilt way/node-aware input; see [the pipeline guide](../backend/pipeline/README.md). Old geometry-hash and new path IDs must not be mixed in a live upsert: the run-scoped dataset replacement belongs to P4.
+
 The loader is idempotent by `stable_id`, commits each batch, logs progress, and writes a `pipeline_runs` row for each attempt. During a running load, `select count(*) from roads;` should increase as batches commit.
 
 After loading, create serving indexes:

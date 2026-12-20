@@ -1,4 +1,5 @@
 import os
+import json
 import sys
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from unittest.mock import ANY, patch
 
 import geopandas as gpd
 import pyarrow.parquet as pq
-from shapely.geometry import LineString
+from shapely.geometry import LineString, MultiLineString
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -25,6 +26,8 @@ def road_frame(rows):
 
 def road_row(name: str | None, offset: float = 0.0):
     return {
+        "path_id": f"fixture:{name}:{offset}",
+        "stretch_id": f"parent:{name}:{offset}",
         "road_name": name,
         "highway": "primary",
         "length_m": 1000.0,
@@ -100,6 +103,41 @@ class BatchLoaderTest(unittest.TestCase):
         self.assertIn("road_id uuid primary key references roads(id)", sql)
         self.assertIn("road_search_bbox_gix", sql)
         self.assertIn("road_search_interesting_bbox_gix", sql)
+
+    def test_loader_uses_pipeline_identity_and_preserves_attributes(self):
+        row = road_row("CO 92")
+        row.update(path_id="pipeline-path", stretch_id="pipeline-stretch", path_index=2, path_count=3,
+                   way_ids=[103, 101], highway_dominant="secondary", ref="CO 92", lanes_min=2,
+                   lanes_max=3, maxspeed_mph=45, properties='{"way_attributes":[{"surface":"asphalt"}]}')
+        params = loader.road_params(road_frame([row]).iloc[0], RUN_ID, "CO", .0005)
+        self.assertEqual(params["stable_id"], "pipeline-path")
+        self.assertEqual(params["stretch_id"], "pipeline-stretch")
+        self.assertEqual(params["way_ids"], [101, 103])
+        self.assertEqual(params["path_index"], 2)
+        self.assertEqual(params["maxspeed_mph"], 45)
+        self.assertIn("way_attributes", json.loads(params["properties"]))
+        row["section_id"] = "future-section"
+        self.assertEqual(loader.road_params(road_frame([row]).iloc[0], RUN_ID, "CO", .0005)["stable_id"], "future-section")
+
+    def test_loader_rejects_multipart_pipeline_row_without_truncation(self):
+        row = road_row("Branched")
+        row["geometry"] = MultiLineString([[(0, 0), (1, 0)], [(1, 0), (1, 1)]])
+        with self.assertRaisesRegex(ValueError, "MultiLineString"):
+            loader.road_params(road_frame([row]).iloc[0], RUN_ID, "CO", .0005)
+
+    def test_loader_rejects_parent_id_for_a_multi_path_row(self):
+        row = road_row("Branched")
+        row.pop("path_id")
+        row["path_count"] = 2
+        with self.assertRaisesRegex(ValueError, "distinct pipeline path id"):
+            loader.road_params(road_frame([row]).iloc[0], RUN_ID, "CO", .0005)
+
+    def test_loader_rejects_missing_pipeline_identity(self):
+        row = road_row("Legacy")
+        row.pop("path_id")
+        row.pop("stretch_id")
+        with self.assertRaisesRegex(ValueError, "Missing pipeline identity"):
+            loader.road_params(road_frame([row]).iloc[0], RUN_ID, "CO", .0005)
 
     def test_batch_loader_uses_one_staging_and_upsert_cycle_per_batch(self):
         rows = road_frame([road_row("CO 92", 0.0), road_row("US 50", 0.1), road_row("CO 141", 0.2)])
