@@ -181,6 +181,68 @@ class StreamingBuilderTest(unittest.TestCase):
         self.assertEqual(len(roads), 2)
         self.assertEqual(roads.stretch_id.nunique(), 2)
 
+    def node_fixture(self, coordinates, ways):
+        return [feature(LineString([coordinates[node] for node in nodes]),
+                        name="Test Canyon Road", highway="secondary", way_id=way_id, nodes=nodes)
+                for way_id, nodes in enumerate(ways, 101)]
+
+    def coincident_node_fixture(self, moved=False):
+        coordinates = {
+            1: (-105.40, 39.70), 2: (-105.38, 39.70),
+            3: (-105.39, 39.71), 4: (-105.39, 39.7101 if moved else 39.71),
+            5: (-105.41, 39.69), 6: (-105.37, 39.69),
+        }
+        return self.node_fixture(coordinates, [[1, 2], [1, 3], [2, 4], [1, 5], [2, 6]])
+
+    def test_distinct_coincident_node_ids_do_not_join_paths(self):
+        roads = self.build_features(self.coincident_node_fixture())
+        self.assertEqual(roads.stretch_id.nunique(), 1)
+        self.assertEqual({tuple(ids) for ids in roads.way_ids}, {(101,), (102,), (103,), (104,), (105,)})
+        self.assertEqual(len(roads), 5)
+
+    def test_moving_a_coincident_vertex_preserves_path_membership_and_ids(self):
+        before = self.build_features(self.coincident_node_fixture())
+        after = self.build_features(self.coincident_node_fixture(moved=True))
+        def identities(frame):
+            return {tuple(row.way_ids): (row.stretch_id, row.path_id) for _, row in frame.iterrows()}
+        self.assertEqual(identities(before), identities(after))
+
+    def test_overlapping_geometry_keeps_separate_way_provenance(self):
+        coordinates = {
+            1: (-105.40, 39.70), 2: (-105.39, 39.70), 3: (-105.38, 39.71),
+            4: (-105.39, 39.70), 5: (-105.38, 39.69), 6: (-105.41, 39.70),
+        }
+        features = self.node_fixture(coordinates, [[1, 2, 3], [1, 4, 5], [1, 6]])
+        roads = self.build_features(features)
+        self.assertEqual(roads.stretch_id.nunique(), 1)
+        self.assertEqual({tuple(ids) for ids in roads.way_ids}, {(101,), (102,), (103,)})
+        self.assertTrue(roads.is_valid.all())
+        source = gpd.GeoSeries([LineString(item["geometry"]["coordinates"]) for item in features], crs=4326)
+        self.assertAlmostEqual(roads.length_m.sum(), source.to_crs(3857).length.sum(), delta=1)
+
+    def test_topology_cycle_preserves_every_way_once(self):
+        coordinates = {1: (-105.4, 39.7), 2: (-105.39, 39.71), 3: (-105.38, 39.7)}
+        features = self.node_fixture(coordinates, [[1, 2], [2, 3], [3, 1]])
+        roads = self.build_features(features)
+        self.assertEqual(len(roads), 1)
+        self.assertEqual(list(roads.iloc[0].way_ids), [101, 102, 103])
+        self.assertEqual(roads.iloc[0].path_id, roads.iloc[0].stretch_id)
+        self.assertTrue(roads.iloc[0].geometry.is_closed)
+        self.assertTrue(roads.iloc[0].geometry.is_valid)
+        reversed_features = json.loads(json.dumps(list(reversed(features))))
+        for item in reversed_features:
+            item["properties"]["@way_nodes"].reverse()
+            item["geometry"]["coordinates"].reverse()
+        reverse = self.build_features(reversed_features)
+        self.assertEqual(roads.iloc[0].path_id, reverse.iloc[0].path_id)
+        self.assertAlmostEqual(roads.iloc[0].length_m, reverse.iloc[0].length_m, delta=1)
+
+    def test_interior_shared_node_connects_parent_without_splitting_through_way(self):
+        coordinates = {1: (-105.4, 39.7), 2: (-105.39, 39.7), 3: (-105.38, 39.7), 4: (-105.39, 39.71)}
+        roads = self.build_features(self.node_fixture(coordinates, [[1, 2, 3], [2, 4]]))
+        self.assertEqual(roads.stretch_id.nunique(), 1)
+        self.assertEqual({tuple(ids) for ids in roads.way_ids}, {(101,), (102,)})
+
     def test_raw_attributes_and_length_weighted_speed(self):
         roads = self.build_features([
             feature(LineString([(-105, 39), (-105.01, 39)]), name="Tags", highway="secondary", way_id=21, nodes=[1, 2],

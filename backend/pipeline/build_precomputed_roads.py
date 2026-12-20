@@ -30,7 +30,7 @@ import pyarrow.parquet as pq
 from pyproj import CRS, Transformer
 from shapely import wkb
 from shapely.geometry import LineString, MultiLineString, shape
-from shapely.ops import linemerge, transform
+from shapely.ops import transform
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -333,14 +333,19 @@ def stage_geojsonseq(
             if not geometry:
                 continue
             lines = flatten_lines([shape(geometry)])
+            if sum(len(part.coords) for part in lines) != len(node_ids):
+                raise ValueError(f"Way {way_id} has mismatched OSM node ids and coordinates")
+            node_offset = 0
             for line_geom in lines:
+                part_nodes = node_ids[node_offset:node_offset + len(line_geom.coords)]
+                node_offset += len(line_geom.coords)
                 if len(line_geom.coords) < 2:
                     continue
                 projected = transform(to_meters, line_geom)
                 if projected.is_empty or projected.length <= 0:
                     continue
                 batch.append((road_name, normalized_name(road_name), way_id, highway,
-                              json.dumps(node_ids), json.dumps(props, sort_keys=True), wkb.dumps(projected)))
+                              json.dumps(part_nodes), json.dumps(props, sort_keys=True), wkb.dumps(projected)))
                 kept_count += 1
                 if len(batch) >= 10000:
                     insert_batch(conn, batch)
@@ -452,23 +457,66 @@ def path_attributes(contributors: list[tuple[dict, float]]) -> dict:
                                       {key: value / total for key, value in sorted(classes.items())}}, sort_keys=True)}
 
 
+def topology_paths(segments: list[dict]) -> list[tuple[LineString, list[dict]]]:
+    """Merge whole ways only through shared endpoint IDs of degree two.
+
+    Geometry is payload, never an adjacency or provenance key. An interior
+    junction connects the parent stretch but leaves the through-way intact,
+    matching endpoint linemerge semantics without joining coincident nodes.
+    Parallel/overlapping ways remain distinct graph edges.
+    """
+    edges = sorted(segments, key=lambda segment: (segment["way_id"], tuple(segment["nodes"])))
+    incident = defaultdict(list)
+    for index, segment in enumerate(edges):
+        incident[segment["nodes"][0]].append(index)
+        incident[segment["nodes"][-1]].append(index)
+    visited = set()
+    paths = []
+
+    def walk(start_node: int, edge_index: int) -> None:
+        coordinates = []
+        contributors = []
+        node = start_node
+        while edge_index not in visited:
+            segment = edges[edge_index]
+            visited.add(edge_index)
+            points = list(segment["geom"].coords)
+            if segment["nodes"][0] == node:
+                node = segment["nodes"][-1]
+            else:
+                points.reverse()
+                node = segment["nodes"][0]
+            if coordinates and coordinates[-1] != points[0]:
+                raise ValueError("Inconsistent coordinates for a shared OSM node")
+            coordinates.extend(points if not coordinates else points[1:])
+            contributors.append(segment)
+            if len(incident[node]) != 2:
+                break
+            remaining = [index for index in incident[node] if index not in visited]
+            if not remaining:
+                break
+            edge_index = remaining[0]
+        paths.append((LineString(coordinates), contributors))
+
+    # Open paths start at junctions/dead ends. Remaining edges form cycles.
+    for node in sorted(incident):
+        if len(incident[node]) != 2:
+            for edge_index in incident[node]:
+                if edge_index not in visited:
+                    walk(node, edge_index)
+    for index, segment in enumerate(edges):
+        if index not in visited:
+            walk(segment["nodes"][0], index)
+    return paths
+
+
 def component_rows(name_key: str, segments: list[dict], region: str | None, peak_window_mi: float) -> list[dict]:
-    # linemerge joins endpoints; unlike unary_union it does not create junctions
-    # at geometric crossings with no shared OSM node.
-    lines = [segment["geom"] for segment in segments]
-    merged = lines[0] if len(lines) == 1 else linemerge(lines)
-    paths = flatten_lines([merged])
+    paths = topology_paths(segments)
     parent_id = identity(name_key, [segment["way_id"] for segment in segments])
     records = []
-    for path in paths:
-        contributors = []
-        for segment in segments:
-            shared_length = path.intersection(segment["geom"]).length
-            if shared_length > 1e-6:
-                contributors.append((segment, shared_length))
-        way_ids = sorted({segment["way_id"] for segment, _ in contributors})
-        if not way_ids:
-            raise ValueError("Merged path has no contributing OSM ways")
+    for path, source_segments in paths:
+        contributors = [(segment, float(segment["geom"].length)) for segment in source_segments]
+        way_ids = sorted({segment["way_id"] for segment in source_segments})
         attributes = path_attributes(contributors)
         name = min(segment["road_name"] for segment, _ in contributors)
         row = output_row(name, attributes["highway_dominant"], region, path, peak_window_mi)
@@ -483,7 +531,7 @@ def component_rows(name_key: str, segments: list[dict], region: str | None, peak
     records.sort(key=lambda row: (-row["length_m"], min(row["way_ids"]), row["path_id"]))
     for index, row in enumerate(records, 1):
         row.update(path_index=index, path_count=len(records))
-    if abs(sum(row["length_m"] for row in records) - merged.length) > 1:
+    if abs(sum(row["length_m"] for row in records) - sum(segment["geom"].length for segment in segments)) > 1:
         raise ValueError(f"Path length conservation failed for {name_key}")
     return records
 

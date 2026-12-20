@@ -17,6 +17,13 @@ whitespace, with ref as fallback; spelling abbreviations are not inferred.
 Shared **OSM node IDs** define connected stretches, ignoring highway class.
 Geometric crossings alone do not connect roads.
 
+Paths merge whole ways only through shared endpoint node IDs of degree two.
+Interior shared nodes connect the parent stretch without splitting the
+through-way. Coincident coordinates, geometric overlaps, or moving a vertex
+do not affect path membership. Contributor IDs and raw-tag lengths are carried
+from those traversed ways, rather than inferred from spatial intersections.
+Cycles are retained as closed LineStrings.
+
 A stretch can own multiple LineString path rows (Director amendment,
 2026-12-20). `stretch_id` hashes the normalized name and sorted component way
 IDs. `path_id` hashes the same name and sorted contributing path way IDs.
