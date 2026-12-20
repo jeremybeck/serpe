@@ -16,8 +16,10 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Playwright starts Vite on port 3000 (or reuses a local dev server). The Flask
-helper runs on 5050. The tests exercise the current mobile flow at 390×844,
+Playwright starts this checkout's Vite on `127.0.0.1:3100` and always disables
+server reuse, including locally. A regular dev server can keep running on 3000;
+if 3100 is occupied, the smoke command fails instead of testing that listener.
+The Flask helper runs on 5050. The tests exercise the current mobile flow at 390×844,
 360×740 and 430×932; they assert PostGIS responses, road geometry and the list.
 The fixture has three Golden-area OSM geometries from the approved prototype
 `72479f3`, with synthetic serving metrics for reproducible toolchain testing.

@@ -7,7 +7,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: 'http://127.0.0.1:3100',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -17,8 +17,9 @@ export default defineConfig({
     { name: '430x932', use: { viewport: { width: 430, height: 932 } } },
   ],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    command: 'npm run dev -- --host 127.0.0.1 --port 3100',
+    url: 'http://127.0.0.1:3100',
+    // Always serve this checkout; never accept another checkout's listener.
+    reuseExistingServer: false,
   },
 });
