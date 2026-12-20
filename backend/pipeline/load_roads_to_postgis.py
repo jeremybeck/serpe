@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import logging
 import os
@@ -18,14 +17,13 @@ import pyarrow.parquet as pq
 from pyproj import CRS
 from shapely import wkb as shapely_wkb
 from shapely.geometry import LineString, MultiLineString
-from shapely import wkt
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 LOGGER = logging.getLogger("load_roads_to_postgis")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
-PIPELINE_VERSION = "postgis-schema-data-pipeline-v1"
+PIPELINE_VERSION = "postgis-connected-paths-v2"
 
 
 class LoadPostGISError(RuntimeError):
@@ -51,7 +49,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source-pbf-path", default=None)
     parser.add_argument(
         "--highways",
-        default="motorway,trunk,primary,secondary,tertiary,residential",
+        default="motorway,trunk,primary,secondary,tertiary,residential,unclassified",
         help="Comma-separated highway classes used by the source data.",
     )
     parser.add_argument(
@@ -109,7 +107,7 @@ def normalize_linestring(geom: object) -> LineString | None:
     if isinstance(geom, LineString):
         return geom
     if isinstance(geom, MultiLineString):
-        return max(geom.geoms, key=lambda part: part.length, default=None)
+        raise ValueError("Multipart geometry is not a path; rebuild as separate LineString rows")
     return None
 
 
@@ -125,11 +123,6 @@ def clean_value(value: Any) -> Any:
         return value.item()
     return value
 
-
-def stable_id(region: str | None, road_name: str, highway: str | None, geom: LineString) -> str:
-    geom_key = wkt.dumps(geom, rounding_precision=6, trim=True)
-    raw = "|".join([region or "", road_name or "", highway or "", geom_key])
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def geometry_wkt(geom: object) -> str | None:
@@ -260,6 +253,16 @@ def finish_pipeline_run(engine: Engine, run_id: str, status: str, road_count: in
 
 
 def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolerance: float) -> dict[str, Any] | None:
+    pipeline_id = next((clean_value(row.get(key)) for key in ("section_id", "path_id", "stretch_id", "stable_id")
+                        if clean_value(row.get(key))), None)
+    if not pipeline_id:
+        raise ValueError("Missing pipeline identity; rebuild roads with the identity-aware pipeline")
+    if (clean_value(row.get("path_count")) or 1) > 1 and not any(
+        clean_value(row.get(key)) for key in ("section_id", "path_id", "stable_id")
+    ):
+        raise ValueError("A multi-path stretch requires a distinct pipeline path id for each row")
+    if isinstance(row.geometry, MultiLineString):
+        raise ValueError(f"Pipeline row {pipeline_id} is MultiLineString; emit one LineString per path")
     geom = normalize_linestring(row.geometry)
     if geom is None:
         return None
@@ -276,7 +279,7 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
     simplified = geom.simplify(simplify_tolerance, preserve_topology=True)
     simplified = normalize_linestring(simplified) or geom
     bbox = geom.envelope
-    center = geom.interpolate(0.5, normalized=True)
+    center = geom.centroid
     metrics = {
         "fd_overall": clean_value(row.get("fd_overall")),
         "fd_peak": fd_peak,
@@ -284,11 +287,22 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
         "curvature_peak": clean_value(row.get("curvature_peak")),
         "score": score,
     }
-    properties = {
-        "source_columns": sorted(str(col) for col in row.index if col != "geometry"),
-    }
+    raw_properties = clean_value(row.get("properties"))
+    properties = json.loads(raw_properties) if isinstance(raw_properties, str) else dict(raw_properties or {})
+    properties["source_columns"] = sorted(str(col) for col in row.index if col != "geometry")
+    way_ids = row.get("way_ids")
+    way_ids = [] if way_ids is None else sorted({int(value) for value in way_ids})
     return {
-        "stable_id": stable_id(row_region, str(road_name), str(highway) if highway else None, geom),
+        "stable_id": str(pipeline_id),
+        "stretch_id": clean_value(row.get("stretch_id")) or str(pipeline_id),
+        "path_index": clean_value(row.get("path_index")) or 1,
+        "path_count": clean_value(row.get("path_count")) or 1,
+        "ref": clean_value(row.get("ref")),
+        "highway_dominant": clean_value(row.get("highway_dominant")) or highway,
+        "way_ids": way_ids,
+        "lanes_min": clean_value(row.get("lanes_min")),
+        "lanes_max": clean_value(row.get("lanes_max")),
+        "maxspeed_mph": clean_value(row.get("maxspeed_mph")),
         "pipeline_run_id": run_id,
         "road_name": str(road_name),
         "highway": str(highway) if highway else None,
@@ -314,6 +328,16 @@ CREATE_STAGING_SQL = text(
     """
     create temporary table if not exists road_load_staging (
       stable_id text not null,
+      stretch_id text,
+      path_index integer,
+      path_count integer,
+      ref text,
+      highway_dominant text,
+      way_ids bigint[],
+      lanes_min integer,
+      lanes_max integer,
+      maxspeed_mph double precision,
+
       pipeline_run_id uuid not null,
       road_name text not null,
       highway text,
@@ -341,6 +365,15 @@ INSERT_STAGING_SQL = text(
     """
     insert into road_load_staging (
       stable_id,
+      stretch_id,
+      path_index,
+      path_count,
+      ref,
+      highway_dominant,
+      way_ids,
+      lanes_min,
+      lanes_max,
+      maxspeed_mph,
       pipeline_run_id,
       road_name,
       highway,
@@ -362,6 +395,15 @@ INSERT_STAGING_SQL = text(
     )
     values (
       :stable_id,
+      :stretch_id,
+      :path_index,
+      :path_count,
+      :ref,
+      :highway_dominant,
+      :way_ids,
+      :lanes_min,
+      :lanes_max,
+      :maxspeed_mph,
       :pipeline_run_id,
       :road_name,
       :highway,
@@ -389,6 +431,15 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
     """
     insert into roads (
       stable_id,
+      stretch_id,
+      path_index,
+      path_count,
+      ref,
+      highway_dominant,
+      way_ids,
+      lanes_min,
+      lanes_max,
+      maxspeed_mph,
       pipeline_run_id,
       road_name,
       highway,
@@ -409,6 +460,15 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
     )
     select
       stable_id,
+      stretch_id,
+      path_index,
+      path_count,
+      ref,
+      highway_dominant,
+      way_ids,
+      lanes_min,
+      lanes_max,
+      maxspeed_mph,
       pipeline_run_id,
       road_name,
       highway,
@@ -428,6 +488,15 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       cast(properties as jsonb)
     from road_load_staging
     on conflict (stable_id) do update set
+      stretch_id = excluded.stretch_id,
+      path_index = excluded.path_index,
+      path_count = excluded.path_count,
+      ref = excluded.ref,
+      highway_dominant = excluded.highway_dominant,
+      way_ids = excluded.way_ids,
+      lanes_min = excluded.lanes_min,
+      lanes_max = excluded.lanes_max,
+      maxspeed_mph = excluded.maxspeed_mph,
       pipeline_run_id = excluded.pipeline_run_id,
       road_name = excluded.road_name,
       highway = excluded.highway,
@@ -473,6 +542,15 @@ CREATE_ROAD_SEARCH_SQL = text(
       road_id uuid primary key references roads(id) on delete cascade,
       road_name text not null,
       highway text,
+      stretch_id text,
+      path_index integer,
+      path_count integer,
+      ref text,
+      highway_dominant text,
+      way_ids bigint[],
+      lanes_min integer,
+      lanes_max integer,
+      maxspeed_mph double precision,
       region text,
       length_mi double precision,
       avg_speed_kph double precision,
@@ -494,6 +572,15 @@ REFRESH_ROAD_SEARCH_SQL = text(
     insert into road_search (
       road_id,
       road_name,
+      stretch_id,
+      path_index,
+      path_count,
+      ref,
+      highway_dominant,
+      way_ids,
+      lanes_min,
+      lanes_max,
+      maxspeed_mph,
       highway,
       region,
       length_mi,
@@ -510,6 +597,15 @@ REFRESH_ROAD_SEARCH_SQL = text(
     select
       id,
       road_name,
+      stretch_id,
+      path_index,
+      path_count,
+      ref,
+      highway_dominant,
+      way_ids,
+      lanes_min,
+      lanes_max,
+      maxspeed_mph,
       highway,
       region,
       length_mi,
@@ -527,6 +623,15 @@ REFRESH_ROAD_SEARCH_SQL = text(
       and center is not null
     on conflict (road_id) do update set
       road_name = excluded.road_name,
+      stretch_id = excluded.stretch_id,
+      path_index = excluded.path_index,
+      path_count = excluded.path_count,
+      ref = excluded.ref,
+      highway_dominant = excluded.highway_dominant,
+      way_ids = excluded.way_ids,
+      lanes_min = excluded.lanes_min,
+      lanes_max = excluded.lanes_max,
+      maxspeed_mph = excluded.maxspeed_mph,
       highway = excluded.highway,
       region = excluded.region,
       length_mi = excluded.length_mi,

@@ -9,6 +9,10 @@ one named-road group at a time and writes Parquet row groups incrementally.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import re
+import unicodedata
+from collections import defaultdict
 import json
 import logging
 import os
@@ -26,7 +30,7 @@ import pyarrow.parquet as pq
 from pyproj import CRS, Transformer
 from shapely import wkb
 from shapely.geometry import LineString, MultiLineString, shape
-from shapely.ops import linemerge, transform, unary_union
+from shapely.ops import linemerge, transform
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -49,6 +53,7 @@ DEFAULT_HIGHWAYS = (
     "secondary",
     "tertiary",
     "residential",
+    "unclassified",
 )
 
 HIGHWAY_SPEEDS_KPH = {
@@ -63,10 +68,24 @@ HIGHWAY_SPEEDS_KPH = {
     "tertiary": 50.0,
     "tertiary_link": 40.0,
     "residential": 30.0,
+    "unclassified": 50.0,
 }
 
 OUTPUT_COLUMNS = [
     "road_name",
+    "stretch_id",
+    "path_id",
+    "path_index",
+    "path_count",
+    "way_ids",
+    "ref",
+    "highway_dominant",
+    "lanes_min",
+    "lanes_max",
+    "maxspeed_mph",
+    "center_lon",
+    "center_lat",
+    "properties",
     "highway",
     "region",
     "length_m",
@@ -169,19 +188,6 @@ def flatten_lines(geometries: Iterable[object]) -> list[LineString]:
     return lines
 
 
-def merged_lines(lines: list[LineString]) -> list[LineString]:
-    if not lines:
-        return []
-    if len(lines) == 1:
-        return lines
-
-    unioned = unary_union(lines)
-    if isinstance(unioned, LineString):
-        return [unioned]
-
-    merged = linemerge(unioned)
-    return flatten_lines([merged])
-
 
 def road_metrics(geom: LineString, peak_window_mi: float) -> dict[str, float] | None:
     coords = list(geom.coords)
@@ -212,6 +218,19 @@ def road_metrics(geom: LineString, peak_window_mi: float) -> dict[str, float] | 
 def parquet_schema() -> pa.Schema:
     fields = [
         pa.field("road_name", pa.string()),
+        pa.field("stretch_id", pa.string()),
+        pa.field("path_id", pa.string()),
+        pa.field("path_index", pa.int32()),
+        pa.field("path_count", pa.int32()),
+        pa.field("way_ids", pa.list_(pa.int64())),
+        pa.field("ref", pa.string()),
+        pa.field("highway_dominant", pa.string()),
+        pa.field("lanes_min", pa.int32()),
+        pa.field("lanes_max", pa.int32()),
+        pa.field("maxspeed_mph", pa.float64()),
+        pa.field("center_lon", pa.float64()),
+        pa.field("center_lat", pa.float64()),
+        pa.field("properties", pa.string()),
         pa.field("highway", pa.string()),
         pa.field("region", pa.string()),
         pa.field("length_m", pa.float64()),
@@ -251,7 +270,11 @@ def setup_staging(conn: sqlite3.Connection) -> None:
         """
         create table if not exists road_segments (
           road_name text not null,
+          name_key text not null,
+          way_id integer not null,
           highway text not null,
+          node_ids text not null,
+          tags text not null,
           geom_wkb blob not null
         )
         """
@@ -259,11 +282,11 @@ def setup_staging(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def insert_batch(conn: sqlite3.Connection, batch: list[tuple[str, str, bytes]]) -> None:
+def insert_batch(conn: sqlite3.Connection, batch: list[tuple]) -> None:
     if not batch:
         return
     conn.executemany(
-        "insert into road_segments (road_name, highway, geom_wkb) values (?, ?, ?)",
+        "insert into road_segments (road_name, name_key, way_id, highway, node_ids, tags, geom_wkb) values (?, ?, ?, ?, ?, ?, ?)",
         batch,
     )
     conn.commit()
@@ -277,7 +300,7 @@ def stage_geojsonseq(
     progress_interval: int,
 ) -> tuple[int, int]:
     to_meters = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True).transform
-    batch: list[tuple[str, str, bytes]] = []
+    batch: list[tuple] = []
     read_count = 0
     kept_count = 0
     started_at = time.monotonic()
@@ -296,12 +319,16 @@ def stage_geojsonseq(
             props = feature.get("properties") or {}
             values = highway_values(props.get("highway"))
             highway = next((value for value in values if value in highway_filter), values[0] if values else None)
-            if highway is None or highway not in highway_filter:
+            if highway is None or highway not in highway_filter or highway == "track" or props.get("access") == "private":
                 continue
             road_name = first_nonempty(props.get("name"), props.get("ref"))
             if not road_name:
                 continue
 
+            way_id = osm_way_id(feature)
+            node_ids = props.get("@way_nodes")
+            if not isinstance(node_ids, list) or len(node_ids) < 2:
+                raise ValueError(f"Way {way_id} has no OSM node ids; re-export with --attributes=way_nodes")
             geometry = feature.get("geometry")
             if not geometry:
                 continue
@@ -312,7 +339,8 @@ def stage_geojsonseq(
                 projected = transform(to_meters, line_geom)
                 if projected.is_empty or projected.length <= 0:
                     continue
-                batch.append((road_name, highway, wkb.dumps(projected)))
+                batch.append((road_name, normalized_name(road_name), way_id, highway,
+                              json.dumps(node_ids), json.dumps(props, sort_keys=True), wkb.dumps(projected)))
                 kept_count += 1
                 if len(batch) >= 10000:
                     insert_batch(conn, batch)
@@ -326,22 +354,138 @@ def stage_geojsonseq(
                 )
 
     insert_batch(conn, batch)
-    conn.execute("create index if not exists road_segments_group_idx on road_segments (road_name, highway)")
+    conn.execute("create index if not exists road_segments_group_idx on road_segments (name_key)")
     conn.commit()
     return read_count, kept_count
 
 
-def road_groups(conn: sqlite3.Connection) -> Iterator[tuple[str, str]]:
-    cursor = conn.execute("select distinct road_name, highway from road_segments order by road_name, highway")
-    yield from cursor
+def normalized_name(name: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
 
 
-def group_lines(conn: sqlite3.Connection, road_name: str, highway: str) -> list[LineString]:
-    cursor = conn.execute(
-        "select geom_wkb from road_segments where road_name = ? and highway = ?",
-        (road_name, highway),
-    )
-    return flatten_lines([wkb.loads(bytes(row[0])) for row in cursor])
+def osm_way_id(feature: dict) -> int:
+    value = feature.get("id")
+    if not isinstance(value, str) or not re.fullmatch(r"w-?\d+", value):
+        raise ValueError("Missing OSM way id; re-export with --add-unique-id=type_id")
+    return int(value[1:])
+
+
+def identity(name_key: str, way_ids: Iterable[int]) -> str:
+    value = json.dumps([name_key, sorted(set(way_ids))], separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def road_groups(conn: sqlite3.Connection) -> Iterator[str]:
+    for row in conn.execute("select distinct name_key from road_segments order by name_key"):
+        yield row[0]
+
+
+def group_segments(conn: sqlite3.Connection, name_key: str) -> list[dict]:
+    return [dict(road_name=row[0], way_id=row[1], highway=row[2],
+                 nodes=json.loads(row[3]), tags=json.loads(row[4]), geom=wkb.loads(bytes(row[5])))
+            for row in conn.execute(
+                "select road_name, way_id, highway, node_ids, tags, geom_wkb from road_segments "
+                "where name_key = ? order by way_id, geom_wkb", (name_key,))]
+
+
+def connected_components(segments: list[dict]) -> list[list[dict]]:
+    """Use shared OSM nodes, never spatial crossings, to define a stretch."""
+    parent = list(range(len(segments)))
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    owner = {}
+    for i, segment in enumerate(segments):
+        for node in segment["nodes"]:
+            if node in owner:
+                parent[root(i)] = root(owner[node])
+            owner[node] = i
+    groups = defaultdict(list)
+    for i, segment in enumerate(segments):
+        groups[root(i)].append(segment)
+    return list(groups.values())
+
+
+def parse_lanes(value: object) -> list[int]:
+    return [int(part) for part in re.split(r"[;|]", str(value or "")) if part.strip().isdigit() and int(part) > 0]
+
+
+def speed_mph(value: object) -> float | None:
+    if value is None:
+        return None
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(mph|km/h|kph)?\s*", str(value), re.I)
+    if not match:
+        return None
+    speed = float(match[1])
+    return speed if (match[2] or "").lower() == "mph" else speed / 1.609344
+
+
+def path_attributes(contributors: list[tuple[dict, float]]) -> dict:
+    total = sum(length for _, length in contributors)
+    classes = defaultdict(float)
+    refs = defaultdict(float)
+    lanes = []
+    speeds = []
+    raw = []
+    for segment, length in contributors:
+        tags = segment["tags"]
+        classes[segment["highway"]] += length
+        for ref in str(tags.get("ref") or "").split(";"):
+            if ref.strip():
+                refs[ref.strip()] += length
+        lanes.extend(parse_lanes(tags.get("lanes")))
+        speed = speed_mph(tags.get("maxspeed"))
+        if speed is not None:
+            speeds.append((speed, length))
+        raw.append({"way_id": segment["way_id"], "length_m": length, "length_share": length / total,
+                    "tags": {key: value for key, value in tags.items()
+                             if key in ("ref", "highway", "lanes", "maxspeed", "surface", "tracktype", "smoothness", "seasonal")
+                             or ":conditional" in key}})
+    dominant = min(classes, key=lambda key: (-classes[key], key))
+    return {"highway_dominant": dominant,
+            "ref": ";".join(sorted(refs, key=lambda key: (-refs[key], key))) or None,
+            "lanes_min": min(lanes) if lanes else None, "lanes_max": max(lanes) if lanes else None,
+            "maxspeed_mph": sum(speed * length for speed, length in speeds) / sum(length for _, length in speeds) if speeds else None,
+            "properties": json.dumps({"way_attributes": raw, "highway_length_shares":
+                                      {key: value / total for key, value in sorted(classes.items())}}, sort_keys=True)}
+
+
+def component_rows(name_key: str, segments: list[dict], region: str | None, peak_window_mi: float) -> list[dict]:
+    # linemerge joins endpoints; unlike unary_union it does not create junctions
+    # at geometric crossings with no shared OSM node.
+    lines = [segment["geom"] for segment in segments]
+    merged = lines[0] if len(lines) == 1 else linemerge(lines)
+    paths = flatten_lines([merged])
+    parent_id = identity(name_key, [segment["way_id"] for segment in segments])
+    records = []
+    for path in paths:
+        contributors = []
+        for segment in segments:
+            shared_length = path.intersection(segment["geom"]).length
+            if shared_length > 1e-6:
+                contributors.append((segment, shared_length))
+        way_ids = sorted({segment["way_id"] for segment, _ in contributors})
+        if not way_ids:
+            raise ValueError("Merged path has no contributing OSM ways")
+        attributes = path_attributes(contributors)
+        name = min(segment["road_name"] for segment, _ in contributors)
+        row = output_row(name, attributes["highway_dominant"], region, path, peak_window_mi)
+        if row is None:
+            raise ValueError(f"Could not compute metrics for {name}; refusing to drop a path")
+        geom = wkb.loads(row["geometry"])
+        row.update(attributes, stretch_id=parent_id, path_id=identity(name_key, way_ids), way_ids=way_ids,
+                   center_lon=geom.centroid.x, center_lat=geom.centroid.y)
+        records.append(row)
+    if len({row["path_id"] for row in records}) != len(records):
+        raise ValueError(f"Path identity collision in {name_key}: distinct paths have identical contributing way ids")
+    records.sort(key=lambda row: (-row["length_m"], min(row["way_ids"]), row["path_id"]))
+    for index, row in enumerate(records, 1):
+        row.update(path_index=index, path_count=len(records))
+    if abs(sum(row["length_m"] for row in records) - merged.length) > 1:
+        raise ValueError(f"Path length conservation failed for {name_key}")
+    return records
 
 
 def output_row(
@@ -390,19 +534,16 @@ def write_roads(
     started_at = time.monotonic()
 
     try:
-        for road_name, highway in road_groups(conn):
-            components = merged_lines(group_lines(conn, road_name, highway))
-            for component in components:
-                row = output_row(road_name, highway, region, component, peak_window_mi)
-                if row is None:
-                    continue
-                rows.append(row)
-                if len(rows) >= row_group_size:
-                    writer.write_table(rows_to_table(rows))
-                    written += len(rows)
-                    rows.clear()
-                    if progress_interval > 0 and written % progress_interval == 0:
-                        LOGGER.info("Wrote %s output roads in %.1fs", written, time.monotonic() - started_at)
+        for name_key in road_groups(conn):
+            for component in connected_components(group_segments(conn, name_key)):
+                for row in component_rows(name_key, component, region, peak_window_mi):
+                    rows.append(row)
+                    if len(rows) >= row_group_size:
+                        writer.write_table(rows_to_table(rows))
+                        written += len(rows)
+                        rows.clear()
+                        if progress_interval > 0 and written % progress_interval == 0:
+                            LOGGER.info("Wrote %s output roads in %.1fs", written, time.monotonic() - started_at)
         if rows:
             writer.write_table(rows_to_table(rows))
             written += len(rows)
