@@ -144,13 +144,13 @@ cd frontend && npm ci && npm run build
 Recommended publish directory:
 
 ```text
-frontend/build
+frontend/dist
 ```
 
 Required frontend environment variable:
 
 ```text
-REACT_APP_API_URL=https://serpe-api.onrender.com/api
+VITE_API_URL=https://serpe-api.onrender.com/api
 ```
 
 ### Blueprint Example
@@ -185,9 +185,9 @@ services:
     name: serpe
     runtime: static
     buildCommand: cd frontend && npm ci && npm run build
-    staticPublishPath: frontend/build
+    staticPublishPath: frontend/dist
     envVars:
-      - key: REACT_APP_API_URL
+      - key: VITE_API_URL
         value: https://serpe-api.onrender.com/api
 
 databases:

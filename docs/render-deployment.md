@@ -34,10 +34,11 @@ PYTHON_VERSION=3.11.9
 4. Confirm the frontend environment contains:
 
 ```text
-REACT_APP_API_URL=https://serpe-api.onrender.com/api
+VITE_API_URL=https://serpe-api.onrender.com/api
+NODE_VERSION=24.3.0
 ```
 
-If Render assigns different public hostnames, update `SERPE_CORS_ORIGINS` and `REACT_APP_API_URL` before the final deploy.
+If Render assigns different public hostnames, update `SERPE_CORS_ORIGINS` and `VITE_API_URL` before the final deploy.
 
 Create a free OpenRouteService API key from the ORS dashboard and set it on the `serpe-api` service as `OPENROUTESERVICE_API_KEY`. The backend uses ORS geocoding for `POST /api/load-roads`; this avoids relying on public Nominatim, whose 429 responses indicate upstream geocoder throttling rather than PostGIS migration or database throttling.
 
@@ -193,7 +194,7 @@ curl -fsS https://serpe-api.onrender.com/api/road-details \
 
 The response should include `geometry`, `metrics`, and `source: "postgis"`.
 
-Finally, open `https://serpe.onrender.com` and verify the map can load and display roads through `REACT_APP_API_URL`.
+Finally, open `https://serpe.onrender.com` and verify the map can load and display roads through `VITE_API_URL`.
 
 ## Rollback And Failed Loads
 

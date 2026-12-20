@@ -225,3 +225,7 @@ service-account-*.json
 !package-lock.json
 !tailwind.config.js
 !postcss.config.js
+
+# Browser test output
+frontend/test-results/
+frontend/playwright-report/

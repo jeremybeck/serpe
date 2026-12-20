@@ -122,7 +122,7 @@ const RoadMap = ({
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="flex items-center justify-center h-full bg-gradient-to-br from-blue-50 to-indigo-100"
+          className="flex items-center justify-center h-full bg-linear-to-br/srgb from-blue-50 to-indigo-100"
         >
           <div className="text-center max-w-md mx-auto px-6">
             <motion.div
@@ -218,7 +218,7 @@ const RoadMap = ({
         </MapContainer>
       )}
 
-      <div className="absolute bottom-2 left-2 z-20 bg-white/90 backdrop-blur-sm px-2 py-1 rounded text-xs text-gray-600">
+      <div className="absolute bottom-2 left-2 z-20 bg-[rgb(255_255_255/0.9)] backdrop-blur-sm px-2 py-1 rounded text-xs text-gray-600">
         © OpenStreetMap contributors
       </div>
 

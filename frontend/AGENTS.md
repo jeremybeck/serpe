@@ -6,10 +6,10 @@ You are the frontend-focused agent for Serpe. Own the React application, map int
 
 Primary files:
 
-- `src/App.js`: app-level state, panel visibility, selected road/trip flow.
+- `src/App.jsx`: app-level state, panel visibility, selected road/trip flow.
 - `src/components/`: discovery, trip planning, map rendering, road details, and shared UI components.
 - `src/services/api.js`: frontend API client and error mapping.
-- `src/index.css`, `tailwind.config.js`: global styles and Tailwind configuration.
+- `src/index.css` (`@theme` tokens): global styles and Tailwind configuration.
 - `package.json`, `package-lock.json`: frontend dependencies and scripts.
 
 Coordinate with the backend agent before changing endpoint paths, payloads, or expected response fields.
@@ -28,7 +28,7 @@ Coordinate with the backend agent before changing endpoint paths, payloads, or e
 
 The API client lives in `src/services/api.js` and defaults to:
 
-- `REACT_APP_API_URL`, or
+- `VITE_API_URL`, or
 - `http://localhost:5050/api`
 
 When adding or changing API calls:
@@ -39,15 +39,16 @@ When adding or changing API calls:
 
 ## Common Commands
 
-From `frontend/`:
+From `frontend/` (Node 24+, pinned in `.nvmrc`):
 
 - Install dependencies: `npm install`
-- Run dev server: `npm start`
-- Run tests: `npm test`
-- Build production bundle: `npm run build`
+- Run dev server: `npm run dev`
+- Run tests: `npm test` (Vitest, one run)
+- Build production bundle: `npm run build` (writes `dist/`)
+- Run Playwright smoke: `npm run test:e2e` (local PostGIS setup: `e2e/README.md`)
 
 ## Testing Notes
 
 - Use `npm run build` for a quick compile check when UI changes are broad.
-- Use `npm test -- --watchAll=false` when a non-watch test run is needed.
+- Use `npm test` when a non-watch test run is needed.
 - Manually verify map/panel behavior for changes touching `RoadMap`, road selection, trip planning, or responsive layout.

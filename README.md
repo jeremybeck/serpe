@@ -22,7 +22,7 @@ serpe/
 │   ├── src/               # React source code
 │   ├── public/            # Static assets
 │   ├── package.json       # Node.js dependencies
-│   └── tailwind.config.js # Tailwind CSS configuration
+│   └── src/index.css      # Tailwind v4 theme tokens
 ├── archived/              # Old/experimental code
 └── start.sh              # Main start script
 ```
@@ -32,7 +32,7 @@ serpe/
 ### Prerequisites
 
 - Python 3.8+
-- Node.js 16+
+- Node.js 24+ (24.3.0 is pinned for the frontend/Render build)
 - npm or yarn
 - Docker Desktop for the default local PostGIS database
 
@@ -82,7 +82,7 @@ By default, `./start.sh` runs the backend against the local Docker PostGIS datab
 3. In a new terminal, start the React app:
    ```bash
    cd frontend
-   npm start
+   npm run dev
    ```
 
 The application will be available at:
