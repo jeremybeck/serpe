@@ -198,6 +198,8 @@ node_modules
 backend/cache/
 *.pkl
 *.json
+!backend/fixtures/surface_colorado.json
+!backend/pipeline/reports/colorado-surface.json
 
 # Generated data artifacts (large files, regenerate via notebook)
 backend/data/

@@ -44,6 +44,8 @@ from core.fractal import (  # noqa: E402
     total_absolute_curvature,
 )
 
+from core.surface import SURFACE_COLUMNS, classify_path
+
 LOGGER = logging.getLogger("build_precomputed_roads")
 
 DEFAULT_HIGHWAYS = (
@@ -72,6 +74,7 @@ HIGHWAY_SPEEDS_KPH = {
 }
 
 OUTPUT_COLUMNS = [
+    *SURFACE_COLUMNS,
     "road_name",
     "stretch_id",
     "path_id",
@@ -217,6 +220,11 @@ def road_metrics(geom: LineString, peak_window_mi: float) -> dict[str, float] | 
 
 def parquet_schema() -> pa.Schema:
     fields = [
+        pa.field("surface_class", pa.string()),
+        pa.field("paved_share", pa.float64()),
+        pa.field("unpaved_share", pa.float64()),
+        pa.field("unknown_share", pa.float64()),
+        pa.field("surface_assumed", pa.bool_()),
         pa.field("road_name", pa.string()),
         pa.field("stretch_id", pa.string()),
         pa.field("path_id", pa.string()),
@@ -447,10 +455,10 @@ def path_attributes(contributors: list[tuple[dict, float]]) -> dict:
             speeds.append((speed, length))
         raw.append({"way_id": segment["way_id"], "length_m": length, "length_share": length / total,
                     "tags": {key: value for key, value in tags.items()
-                             if key in ("ref", "highway", "lanes", "maxspeed", "surface", "tracktype", "smoothness", "seasonal")
+                             if key in ("ref", "highway", "lanes", "maxspeed", "surface", "tracktype", "smoothness", "seasonal", "lit")
                              or ":conditional" in key}})
     dominant = min(classes, key=lambda key: (-classes[key], key))
-    return {"highway_dominant": dominant,
+    return {**classify_path(raw), "highway_dominant": dominant,
             "ref": ";".join(sorted(refs, key=lambda key: (-refs[key], key))) or None,
             "lanes_min": min(lanes) if lanes else None, "lanes_max": max(lanes) if lanes else None,
             "maxspeed_mph": sum(speed * length for speed, length in speeds) / sum(length for _, length in speeds) if speeds else None,

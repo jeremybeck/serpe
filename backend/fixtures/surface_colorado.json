@@ -1,0 +1,2872 @@
+{
+  "source": "Colorado Geofabrik extract from accepted P1 build, OSM contributors (ODbL 1.0)",
+  "source_parquet_sha256": "3aad2d4d07f054ce1bca79ced0d4cd20c8229714d6fd493d4f8c0d8297655866",
+  "note": "Known mainlines selected by name/ref and location; disconnected namesakes are not the same road. All source tags/lengths retained. Rollins tracks are excluded upstream, not scored. Other CO72 ref aliases such as gravel Caribou Street are not asserted paved.",
+  "rows": [
+    {
+      "road_name": "Boreas Pass Road",
+      "ref": "CR 10;CR 33;FR 33",
+      "path_id": "2f8b3ac8a2a51e3c2d0a5e0fbcdb283788e18f3e32d85a555fcabf42cd19a884",
+      "center_lon": -105.98035207773168,
+      "center_lat": 39.41863005919315,
+      "ways": [
+        {
+          "length_m": 14194.069727511216,
+          "length_share": 0.3954918442055614,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 33;FR 33",
+            "smoothness": "good",
+            "surface": "gravel"
+          },
+          "way_id": 99809616
+        },
+        {
+          "length_m": 799.4544724454069,
+          "length_share": 0.022275339612640936,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 33;FR 33",
+            "smoothness": "good",
+            "surface": "gravel"
+          },
+          "way_id": 287112795
+        },
+        {
+          "length_m": 13245.468703826036,
+          "length_share": 0.36906080818314524,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 10",
+            "surface": "compacted",
+            "tracktype": "grade2"
+          },
+          "way_id": 17146413
+        },
+        {
+          "length_m": 276.6273345760009,
+          "length_share": 0.007707715743926692,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 10",
+            "surface": "compacted",
+            "tracktype": "grade2"
+          },
+          "way_id": 878954827
+        },
+        {
+          "length_m": 1192.4711060536904,
+          "length_share": 0.03322603072612297,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 17146415
+        },
+        {
+          "length_m": 3753.8352939069605,
+          "length_share": 0.10459376850556733,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 17146404
+        },
+        {
+          "length_m": 218.55118997733643,
+          "length_share": 0.006089529982364847,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074938
+        },
+        {
+          "length_m": 275.580870443104,
+          "length_share": 0.007678557930997804,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074937
+        },
+        {
+          "length_m": 127.0567708162218,
+          "length_share": 0.0035402049992410258,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074936
+        },
+        {
+          "length_m": 266.1467281983663,
+          "length_share": 0.007415692777698101,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 99809630
+        },
+        {
+          "length_m": 277.84764610505266,
+          "length_share": 0.0077417174972219125,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074935
+        },
+        {
+          "length_m": 85.54280960150788,
+          "length_share": 0.0023834942463508355,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074934
+        },
+        {
+          "length_m": 293.04615917506203,
+          "length_share": 0.008165196321733386,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 99809601
+        },
+        {
+          "length_m": 76.90558358843053,
+          "length_share": 0.0021428337092174055,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 10",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074933
+        },
+        {
+          "length_m": 235.0099366824815,
+          "length_share": 0.006548122916786861,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 1269074932
+        },
+        {
+          "length_m": 71.74677864713442,
+          "length_share": 0.0019990930260097217,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 135156998
+        },
+        {
+          "length_m": 174.88999072446973,
+          "length_share": 0.004872990360942934,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 1214642503
+        },
+        {
+          "length_m": 173.35266458458563,
+          "length_share": 0.004830155574170699,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 135157001
+        },
+        {
+          "length_m": 152.061052959849,
+          "length_share": 0.004236903680300221,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "3",
+            "maxspeed": "35 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 99809614
+        }
+      ],
+      "case": "Boreas Pass Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "Boreas Pass Road",
+      "ref": "CR 33;FR 33",
+      "path_id": "1ac009502dff78a142c55895f8fb8ce7b2435cca23f661cac79eb4d9e766c830",
+      "center_lon": -105.91152223934434,
+      "center_lat": 39.33621175412505,
+      "ways": [
+        {
+          "length_m": 3738.297084645523,
+          "length_share": 0.6213035668160465,
+          "tags": {
+            "highway": "tertiary",
+            "maxspeed": "35 mph",
+            "ref": "CR 33;FR 33",
+            "smoothness": "good",
+            "surface": "gravel"
+          },
+          "way_id": 17121098
+        },
+        {
+          "length_m": 927.7056582483137,
+          "length_share": 0.15418433082606658,
+          "tags": {
+            "highway": "tertiary",
+            "maxspeed": "35 mph",
+            "ref": "CR 33;FR 33",
+            "smoothness": "good",
+            "surface": "gravel"
+          },
+          "way_id": 17121100
+        },
+        {
+          "length_m": 1350.8580708995366,
+          "length_share": 0.22451210235788693,
+          "tags": {
+            "highway": "tertiary",
+            "maxspeed": "35 mph",
+            "ref": "CR 33;FR 33",
+            "smoothness": "good",
+            "surface": "gravel"
+          },
+          "way_id": 202320971
+        }
+      ],
+      "case": "Boreas Pass Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "Boreas Pass Road",
+      "ref": "CR 50;FR 33",
+      "path_id": "02d90a73921094945c7258cdca4b0b28affe76ad1376f5d777661dad42071316",
+      "center_lon": -105.93480134348823,
+      "center_lat": 39.34715291430366,
+      "ways": [
+        {
+          "length_m": 1084.500468033535,
+          "length_share": 1.0,
+          "tags": {
+            "highway": "unclassified",
+            "ref": "CR 50;FR 33",
+            "smoothness": "good",
+            "surface": "gravel"
+          },
+          "way_id": 17118800
+        }
+      ],
+      "case": "Boreas Pass Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "CO 72",
+      "ref": "CO 72",
+      "path_id": "4929b95ab2f357b80ad2a2cdd46698580e5b6b6b183257999a4525736d45b885",
+      "center_lon": -105.20234704590732,
+      "center_lat": 39.85973615567998,
+      "ways": [
+        {
+          "length_m": 84.85878648873089,
+          "length_share": 0.00956960363629405,
+          "tags": {
+            "highway": "primary",
+            "lanes": "4",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954822
+        },
+        {
+          "length_m": 45.87568225129304,
+          "length_share": 0.00517344300873009,
+          "tags": {
+            "highway": "primary",
+            "lanes": "5",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954820
+        },
+        {
+          "length_m": 33.94833898742458,
+          "length_share": 0.0038283855056464164,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954819
+        },
+        {
+          "length_m": 247.15076838676762,
+          "length_share": 0.02787142015259629,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954818
+        },
+        {
+          "length_m": 181.50228104334803,
+          "length_share": 0.02046817967281144,
+          "tags": {
+            "highway": "primary",
+            "lanes": "4",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954817
+        },
+        {
+          "length_m": 125.509486407291,
+          "length_share": 0.014153820567209166,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954812
+        },
+        {
+          "length_m": 1193.0177230354022,
+          "length_share": 0.13453770920986424,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954809
+        },
+        {
+          "length_m": 109.08764786829221,
+          "length_share": 0.012301914685685561,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954807
+        },
+        {
+          "length_m": 314.810658639541,
+          "length_share": 0.03550148839402913,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954806
+        },
+        {
+          "length_m": 1035.6212752281585,
+          "length_share": 0.11678796658921069,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954805
+        },
+        {
+          "length_m": 98.95333099678639,
+          "length_share": 0.01115905842297201,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954804
+        },
+        {
+          "length_m": 412.9824318845902,
+          "length_share": 0.04657240982833479,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954800
+        },
+        {
+          "length_m": 38.512967703628185,
+          "length_share": 0.00434314289693571,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954797
+        },
+        {
+          "length_m": 68.92790251952025,
+          "length_share": 0.007773063154521049,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954794
+        },
+        {
+          "length_m": 377.40272983138567,
+          "length_share": 0.04256005400479469,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 106302711
+        },
+        {
+          "length_m": 101.12978710333397,
+          "length_share": 0.011404499385932491,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1093217062
+        },
+        {
+          "length_m": 224.2539472561531,
+          "length_share": 0.025289324510912786,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1508641441
+        },
+        {
+          "length_m": 129.71777109131648,
+          "length_share": 0.014628392713255101,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 637954791
+        },
+        {
+          "length_m": 208.7195727214143,
+          "length_share": 0.023537498763853207,
+          "tags": {
+            "highway": "primary",
+            "lanes": "5",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628664670
+        },
+        {
+          "length_m": 201.5460801097931,
+          "length_share": 0.022728537384347564,
+          "tags": {
+            "highway": "primary",
+            "lanes": "4",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628664674
+        },
+        {
+          "length_m": 306.54806215233293,
+          "length_share": 0.03456970776575304,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628664679
+        },
+        {
+          "length_m": 122.22175297193208,
+          "length_share": 0.013783059834702646,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628664685
+        },
+        {
+          "length_m": 179.56869353375964,
+          "length_share": 0.02025012722558128,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628664682
+        },
+        {
+          "length_m": 128.7963051242658,
+          "length_share": 0.014524478146079664,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660720
+        },
+        {
+          "length_m": 144.81949427185737,
+          "length_share": 0.016331427967972087,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660722
+        },
+        {
+          "length_m": 82.37910450117346,
+          "length_share": 0.009289967611000031,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660721
+        },
+        {
+          "length_m": 153.89600937483942,
+          "length_share": 0.017354994949405525,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660724
+        },
+        {
+          "length_m": 165.5183225940661,
+          "length_share": 0.018665653932958513,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660726
+        },
+        {
+          "length_m": 67.74622058286958,
+          "length_share": 0.0076398037923992865,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660725
+        },
+        {
+          "length_m": 165.91954000523603,
+          "length_share": 0.018710899590547385,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660728
+        },
+        {
+          "length_m": 210.23971569264336,
+          "length_share": 0.023708926689081578,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660727
+        },
+        {
+          "length_m": 150.54468306892605,
+          "length_share": 0.016977062790220862,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660729
+        },
+        {
+          "length_m": 162.29006553052122,
+          "length_share": 0.018301600405769627,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660734
+        },
+        {
+          "length_m": 136.960846472171,
+          "length_share": 0.01544520100583871,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660735
+        },
+        {
+          "length_m": 188.8065132318691,
+          "length_share": 0.02129188467501401,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660736
+        },
+        {
+          "length_m": 174.87489813603545,
+          "length_share": 0.019720803588458014,
+          "tags": {
+            "highway": "primary",
+            "lanes": "4",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660737
+        },
+        {
+          "length_m": 88.13142005581237,
+          "length_share": 0.009938661542724986,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660740
+        },
+        {
+          "length_m": 327.87447758173977,
+          "length_share": 0.036974707307780096,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628633433
+        },
+        {
+          "length_m": 24.502457111538682,
+          "length_share": 0.0027631646924842364,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 40540946
+        },
+        {
+          "length_m": 331.059119161858,
+          "length_share": 0.037333842276666786,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628633435
+        },
+        {
+          "length_m": 48.750373500620334,
+          "length_share": 0.00549762459287799,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1567881308
+        },
+        {
+          "length_m": 52.60955576950191,
+          "length_share": 0.005932828137514054,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1567881307
+        },
+        {
+          "length_m": 61.219279134739594,
+          "length_share": 0.00690375458405717,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 40540947
+        },
+        {
+          "length_m": 66.50946416683854,
+          "length_share": 0.007500333630430468,
+          "tags": {
+            "highway": "primary",
+            "lanes": "4",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 848350188
+        },
+        {
+          "length_m": 92.2185484016585,
+          "length_share": 0.010399570776745245,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 848350189
+        }
+      ],
+      "case": "CO-72 mainline",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "CO 72",
+      "ref": "CO 72",
+      "path_id": "58e1f55f12f3acca09a3f06ec1fceede1896a4c000b4ca933e37ba15f49a69c9",
+      "center_lon": -105.4281824,
+      "center_lat": 39.9310589,
+      "ways": [
+        {
+          "length_m": 44.44974479012915,
+          "length_share": 1.0,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 40719573
+        }
+      ],
+      "case": "CO-72 mainline",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Coal Creek Canyon Drive",
+      "ref": "CO 72",
+      "path_id": "c8a619ab8c8bf2c9608039f16d8018ac01e51ced4ac28fe6e08b752bb4ebbb67",
+      "center_lon": -105.3419675720327,
+      "center_lat": 39.90052043534149,
+      "ways": [
+        {
+          "length_m": 75.09797986398188,
+          "length_share": 0.002556218286462708,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628633439
+        },
+        {
+          "length_m": 55.35334477837615,
+          "length_share": 0.0018841416559491689,
+          "tags": {
+            "highway": "primary",
+            "lanes": "5",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 848350193
+        },
+        {
+          "length_m": 77.75366151834943,
+          "length_share": 0.0026466135543542447,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628633431
+        },
+        {
+          "length_m": 197.3430495296696,
+          "length_share": 0.0067172500888535895,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 848350191
+        },
+        {
+          "length_m": 2999.357833538672,
+          "length_share": 0.10209346983265444,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660752
+        },
+        {
+          "length_m": 147.68660186745572,
+          "length_share": 0.005027021939110665,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660751
+        },
+        {
+          "length_m": 91.42380047562978,
+          "length_share": 0.003111923796312509,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660750
+        },
+        {
+          "length_m": 160.66542815011465,
+          "length_share": 0.005468800974187847,
+          "tags": {
+            "highway": "primary",
+            "lanes": "4",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660749
+        },
+        {
+          "length_m": 174.41075591287668,
+          "length_share": 0.00593667052599516,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628660748
+        },
+        {
+          "length_m": 1003.6448210505783,
+          "length_share": 0.03416250675890085,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "55 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 40540952
+        },
+        {
+          "length_m": 34.49421200475419,
+          "length_share": 0.00117412925971347,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628633428
+        },
+        {
+          "length_m": 186.996931873577,
+          "length_share": 0.006365084355576882,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 628633426
+        },
+        {
+          "length_m": 141.20722024934054,
+          "length_share": 0.0048064738790004604,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1422209256
+        },
+        {
+          "length_m": 1286.8775792144681,
+          "length_share": 0.043803308775880914,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1221470483
+        },
+        {
+          "length_m": 2808.4266280565275,
+          "length_share": 0.09559446893018264,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 17019044
+        },
+        {
+          "length_m": 3375.2118627247155,
+          "length_share": 0.11488695567856133,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1221470482
+        },
+        {
+          "length_m": 1237.210833474566,
+          "length_share": 0.0421127300956104,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1221470481
+        },
+        {
+          "length_m": 7884.676390295574,
+          "length_share": 0.2683821057266674,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1221470480
+        },
+        {
+          "length_m": 166.4704097661408,
+          "length_share": 0.00566639350845231,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1221470479
+        },
+        {
+          "length_m": 569.1685814724685,
+          "length_share": 0.01937361216207315,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "25 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1221470478
+        },
+        {
+          "length_m": 6705.069384358233,
+          "length_share": 0.2282301202154998,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 17023214
+        }
+      ],
+      "case": "CO-72 mainline",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Coal Creek Canyon Drive",
+      "ref": "CO 72",
+      "path_id": "7ce4787fbb3d09528d934ac277d59f3d480e941124ee4f08ace35eeb9a2fe9e9",
+      "center_lon": -105.46544298855926,
+      "center_lat": 39.936269725542594,
+      "ways": [
+        {
+          "length_m": 5775.44180002979,
+          "length_share": 0.5907426966534295,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 17055061
+        },
+        {
+          "length_m": 4001.1357738408583,
+          "length_share": 0.4092573033465705,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 17023213
+        }
+      ],
+      "case": "CO-72 mainline",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Cottonwood Pass Road",
+      "ref": "CR 10A",
+      "path_id": "d12f30016a3e97f089c0578b611b3905ed5026970ce67fdc1f02dca0fafe4d8f",
+      "center_lon": -107.03590182354407,
+      "center_lat": 39.55673749264474,
+      "ways": [
+        {
+          "length_m": 2981.7302873370554,
+          "length_share": 0.09459389542846226,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR 10A"
+          },
+          "way_id": 17041659
+        },
+        {
+          "length_m": 3306.7805867396264,
+          "length_share": 0.10490595288089455,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 10A"
+          },
+          "way_id": 382564154
+        },
+        {
+          "length_m": 15282.155242280009,
+          "length_share": 0.48481869773701325,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 10A"
+          },
+          "way_id": 17041722
+        },
+        {
+          "length_m": 9950.71561585058,
+          "length_share": 0.3156814539536299,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 10A",
+            "surface": "gravel"
+          },
+          "way_id": 382564155
+        }
+      ],
+      "case": "Cottonwood Pass Road",
+      "expected_paved_only": null
+    },
+    {
+      "road_name": "Cottonwood Pass Road",
+      "ref": "CR 209",
+      "path_id": "0b5c4773b4734b5e72dd695f20886ea622b1c9c7c79ddade43c4b01e557f86cb",
+      "center_lon": -106.50145965914649,
+      "center_lat": 38.84522153023755,
+      "ways": [
+        {
+          "length_m": 87.4163527703334,
+          "length_share": 0.005902277986637956,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 209",
+            "surface": "asphalt"
+          },
+          "way_id": 17065196
+        },
+        {
+          "length_m": 13725.480251707102,
+          "length_share": 0.9267327837221073,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 209",
+            "surface": "paved"
+          },
+          "way_id": 187222467
+        },
+        {
+          "length_m": 997.7160044565157,
+          "length_share": 0.0673649382912548,
+          "tags": {
+            "highway": "tertiary",
+            "ref": "CR 209",
+            "surface": "paved"
+          },
+          "way_id": 187222456
+        }
+      ],
+      "case": "Cottonwood Pass Road",
+      "expected_paved_only": null
+    },
+    {
+      "road_name": "Cottonwood Pass Road",
+      "ref": "CR 209",
+      "path_id": "e779cd160d639ed11f822f71f36ffe22cab7d3c7851e6f9bbe27777f75f75213",
+      "center_lon": -106.41059906662477,
+      "center_lat": 38.83444384413054,
+      "ways": [
+        {
+          "length_m": 2022.8842947991338,
+          "length_share": 1.0,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR 209",
+            "seasonal": "yes",
+            "surface": "asphalt"
+          },
+          "way_id": 965997178
+        }
+      ],
+      "case": "Cottonwood Pass Road",
+      "expected_paved_only": null
+    },
+    {
+      "road_name": "Golden Gate Canyon Road",
+      "ref": "CR 70;CO 46",
+      "path_id": "150830509a0ac1c75d2b57fbb8db52e1bd9c89ac64dbbba7be8d710e0b27dba5",
+      "center_lon": -105.36187894177797,
+      "center_lat": 39.8036692247408,
+      "ways": [
+        {
+          "length_m": 10547.351347259764,
+          "length_share": 0.2831576139145505,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CO 46",
+            "surface": "asphalt"
+          },
+          "way_id": 17055581
+        },
+        {
+          "length_m": 2934.936991059283,
+          "length_share": 0.07879227002273007,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CO 46"
+          },
+          "way_id": 830032100
+        },
+        {
+          "length_m": 318.15848920386486,
+          "length_share": 0.008541385954022483,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 70"
+          },
+          "way_id": 669817195
+        },
+        {
+          "length_m": 23365.681178989067,
+          "length_share": 0.6272826525163181,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 70",
+            "surface": "asphalt"
+          },
+          "way_id": 1444611629
+        },
+        {
+          "length_m": 82.91926947854637,
+          "length_share": 0.002226077592378942,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 70",
+            "surface": "asphalt"
+          },
+          "way_id": 17088352
+        }
+      ],
+      "case": "CO-46",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Guanella Pass Road",
+      "ref": "CR 381;CR 62",
+      "path_id": "33b119ac806bce765057e96ff23e117e3f9c54a30c3dbd996da4f6cef71ed429",
+      "center_lon": -105.70778281745474,
+      "center_lat": 39.58152537932719,
+      "ways": [
+        {
+          "length_m": 3554.606879572089,
+          "length_share": 0.07220882869211878,
+          "tags": {
+            "highway": "secondary",
+            "lanes": "2",
+            "maxspeed": "25 mph",
+            "ref": "CR 381",
+            "smoothness": "good",
+            "surface": "asphalt"
+          },
+          "way_id": 608992041
+        },
+        {
+          "length_m": 7083.961614648544,
+          "length_share": 0.14390468145250432,
+          "tags": {
+            "highway": "secondary",
+            "lanes": "2",
+            "maxspeed": "25 mph",
+            "ref": "CR 381",
+            "smoothness": "good",
+            "surface": "asphalt"
+          },
+          "way_id": 314203153
+        },
+        {
+          "length_m": 10635.14898993385,
+          "length_share": 0.21604404581069767,
+          "tags": {
+            "highway": "secondary",
+            "lanes": "2",
+            "ref": "CR 381",
+            "smoothness": "good",
+            "surface": "asphalt"
+          },
+          "way_id": 17027438
+        },
+        {
+          "length_m": 1259.8183198087052,
+          "length_share": 0.025592142343800018,
+          "tags": {
+            "highway": "secondary",
+            "lanes": "2",
+            "ref": "CR 381",
+            "smoothness": "good",
+            "surface": "asphalt"
+          },
+          "way_id": 1422769666
+        },
+        {
+          "length_m": 4934.752396459379,
+          "length_share": 0.10024531615064393,
+          "tags": {
+            "highway": "secondary",
+            "lanes": "2",
+            "ref": "CR 381",
+            "smoothness": "good",
+            "surface": "asphalt"
+          },
+          "way_id": 1422769665
+        },
+        {
+          "length_m": 21758.474564669283,
+          "length_share": 0.44200498555023526,
+          "tags": {
+            "highway": "secondary",
+            "lanes": "2",
+            "ref": "CR 62",
+            "surface": "asphalt"
+          },
+          "way_id": 17124519
+        }
+      ],
+      "case": "Guanella Pass Road",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Kebler Pass Road",
+      "ref": "CR 12",
+      "path_id": "f3b89a48c8484eff0f8ee4fa25215eb445e1543f1605c5f7d73a12032444e0f5",
+      "center_lon": -107.1942993960274,
+      "center_lat": 38.89786295108868,
+      "ways": [
+        {
+          "length_m": 610.3679590611242,
+          "length_share": 0.009538342523558535,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 202045507
+        },
+        {
+          "length_m": 34.54472914685151,
+          "length_share": 0.0005398374113429315,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 202045508
+        },
+        {
+          "length_m": 2465.817567922381,
+          "length_share": 0.03853382572641953,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 710582699
+        },
+        {
+          "length_m": 8639.390191900646,
+          "length_share": 0.13500948341354221,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "gravel"
+          },
+          "way_id": 215831419
+        },
+        {
+          "length_m": 518.7589277164827,
+          "length_share": 0.008106749815840574,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 710582698
+        },
+        {
+          "length_m": 68.50082720300398,
+          "length_share": 0.0010704761665641695,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 215831438
+        },
+        {
+          "length_m": 560.0065621215238,
+          "length_share": 0.008751334872118731,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 373836056
+        },
+        {
+          "length_m": 5844.546848270135,
+          "length_share": 0.09133390589430061,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "surface": "gravel"
+          },
+          "way_id": 1274277741
+        },
+        {
+          "length_m": 27048.29958481075,
+          "length_share": 0.4226892029467007,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "seasonal": "no_snow",
+            "surface": "gravel"
+          },
+          "way_id": 216208207
+        },
+        {
+          "length_m": 462.42202689490534,
+          "length_share": 0.0072263617666734345,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "seasonal": "no_snow",
+            "surface": "paved"
+          },
+          "way_id": 216208206
+        },
+        {
+          "length_m": 58.74370958372403,
+          "length_share": 0.0009179997324497435,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "seasonal": "no_snow",
+            "surface": "paved"
+          },
+          "way_id": 332712285
+        },
+        {
+          "length_m": 3954.378719920818,
+          "length_share": 0.061795869423575824,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "seasonal": "no_snow",
+            "surface": "paved"
+          },
+          "way_id": 710582697
+        },
+        {
+          "length_m": 3397.4190809332995,
+          "length_share": 0.053092149430422564,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "seasonal": "no_snow",
+            "surface": "paved"
+          },
+          "way_id": 971243725
+        },
+        {
+          "length_m": 6027.335279365098,
+          "length_share": 0.09419037737063679,
+          "tags": {
+            "highway": "secondary",
+            "ref": "CR 12",
+            "seasonal": "no_snow",
+            "surface": "gravel"
+          },
+          "way_id": 373836053
+        },
+        {
+          "length_m": 3810.727613106584,
+          "length_share": 0.05955100476392019,
+          "tags": {
+            "highway": "secondary",
+            "maxspeed": "30 mph",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 710582695
+        },
+        {
+          "length_m": 489.72806760826194,
+          "length_share": 0.007653078741933513,
+          "tags": {
+            "highway": "secondary",
+            "maxspeed": "30 mph",
+            "ref": "CR 12",
+            "surface": "paved"
+          },
+          "way_id": 971243726
+        }
+      ],
+      "case": "Kebler Pass Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "Last Dollar Road",
+      "ref": "CR T60;FR 638",
+      "path_id": "f75b2d628b617f7cc75e137df58fa87ac9990e0793db4f871e89b1df94e8c913",
+      "center_lon": -107.90951643491977,
+      "center_lat": 37.964408020771714,
+      "ways": [
+        {
+          "length_m": 11750.239258575355,
+          "length_share": 0.7486975216064351,
+          "tags": {
+            "highway": "unclassified",
+            "ref": "CR T60;FR 638",
+            "smoothness": "very_bad",
+            "surface": "unpaved",
+            "tracktype": "grade3"
+          },
+          "way_id": 445612369
+        },
+        {
+          "length_m": 378.85766847099796,
+          "length_share": 0.02413991674414802,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR T60",
+            "surface": "asphalt"
+          },
+          "way_id": 1482765581
+        },
+        {
+          "length_m": 53.252318122225816,
+          "length_share": 0.003393112065255248,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "3",
+            "ref": "CR T60",
+            "surface": "asphalt"
+          },
+          "way_id": 1482765583
+        },
+        {
+          "length_m": 82.7192801631284,
+          "length_share": 0.005270677361059236,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "3",
+            "ref": "CR T60",
+            "surface": "asphalt"
+          },
+          "way_id": 1482765582
+        },
+        {
+          "length_m": 1636.4895325338612,
+          "length_share": 0.10427325181900404,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR T60",
+            "surface": "asphalt"
+          },
+          "way_id": 17145340
+        },
+        {
+          "length_m": 433.16144568233045,
+          "length_share": 0.027600025301709602,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR T60",
+            "surface": "asphalt"
+          },
+          "way_id": 17145343
+        },
+        {
+          "length_m": 1359.5213874377914,
+          "length_share": 0.08662549510238883,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR T60",
+            "surface": "asphalt"
+          },
+          "way_id": 17145732
+        }
+      ],
+      "case": "Last Dollar Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "Last Dollar Road",
+      "ref": "CR 58P",
+      "path_id": "77e279ad6b91ae5ed9c65b3a685d0675025cb5238148981e521c017af9e105bd",
+      "center_lon": -107.93515920403289,
+      "center_lat": 38.075934457449414,
+      "ways": [
+        {
+          "length_m": 10279.7664489869,
+          "length_share": 1.0,
+          "tags": {
+            "highway": "unclassified",
+            "ref": "CR 58P",
+            "smoothness": "very_bad",
+            "surface": "unpaved"
+          },
+          "way_id": 734688417
+        }
+      ],
+      "case": "Last Dollar Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "Lookout Mountain Road",
+      "ref": "CR 68",
+      "path_id": "91917c43ec47e82ef3f2155bf7d7368717b1c376af40c852d3c08edd65034f99",
+      "center_lon": -105.24146477042773,
+      "center_lat": 39.7367807922416,
+      "ways": [
+        {
+          "length_m": 1073.1108927705466,
+          "length_share": 0.08305328887680173,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 17071427
+        },
+        {
+          "length_m": 2016.1683217389614,
+          "length_share": 0.15604110551643302,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 17070827
+        },
+        {
+          "length_m": 280.2214270086456,
+          "length_share": 0.02168770374395498,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422191
+        },
+        {
+          "length_m": 1866.7944864349886,
+          "length_share": 0.14448033544344735,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422179
+        },
+        {
+          "length_m": 105.80080282642339,
+          "length_share": 0.008188440448921386,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422186
+        },
+        {
+          "length_m": 222.2521185420152,
+          "length_share": 0.017201176065871918,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422185
+        },
+        {
+          "length_m": 91.01113005732716,
+          "length_share": 0.0070437954982827565,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422182
+        },
+        {
+          "length_m": 40.478272848916845,
+          "length_share": 0.003132811073677103,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422181
+        },
+        {
+          "length_m": 107.67050077564292,
+          "length_share": 0.008333145497518908,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432422180
+        },
+        {
+          "length_m": 3125.9767829430302,
+          "length_share": 0.24193459830200004,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 17070828
+        },
+        {
+          "length_m": 131.55409775807556,
+          "length_share": 0.010181613622260258,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442169
+        },
+        {
+          "length_m": 96.30098258884935,
+          "length_share": 0.0074532030006909285,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442170
+        },
+        {
+          "length_m": 148.1144510695668,
+          "length_share": 0.011463300181167707,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442171
+        },
+        {
+          "length_m": 141.60555556150865,
+          "length_share": 0.010959544993757397,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442172
+        },
+        {
+          "length_m": 166.00231923118744,
+          "length_share": 0.012847729592727957,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442173
+        },
+        {
+          "length_m": 1932.8580539150146,
+          "length_share": 0.14959331732734654,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442168
+        },
+        {
+          "length_m": 323.8461525329514,
+          "length_share": 0.025064034145174816,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442174
+        },
+        {
+          "length_m": 579.0934823510771,
+          "length_share": 0.044818870631537736,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 533494586
+        },
+        {
+          "length_m": 197.27024678698461,
+          "length_share": 0.015267707096791747,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1432442175
+        },
+        {
+          "length_m": 214.4237583546476,
+          "length_share": 0.016595301067814174,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "maxspeed": "20 mph",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 17071430
+        },
+        {
+          "length_m": 60.197494562690224,
+          "length_share": 0.0046589778738214994,
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "2",
+            "ref": "CR 68",
+            "surface": "asphalt"
+          },
+          "way_id": 1106864348
+        }
+      ],
+      "case": "Lookout Mountain Road (Golden)",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Old Fall River Road",
+      "ref": null,
+      "path_id": "8ef7b9ae95818725b550aa1fd5d5ac87f8d7bb2a9a735c8ac363ed86fee75ed3",
+      "center_lon": -105.7101580041783,
+      "center_lat": 40.427501982147064,
+      "ways": [
+        {
+          "length_m": 18722.45873155665,
+          "length_share": 0.9844170860350332,
+          "tags": {
+            "access:conditional": "no @ (Oct-Jun)",
+            "highway": "unclassified",
+            "lanes": "1",
+            "maxspeed": "15 mph",
+            "surface": "dirt"
+          },
+          "way_id": 173464922
+        },
+        {
+          "length_m": 134.5160512692925,
+          "length_share": 0.00707278360786357,
+          "tags": {
+            "access:conditional": "no @ (Oct-Jun)",
+            "highway": "unclassified",
+            "lanes": "1",
+            "maxspeed": "15 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 328885634
+        },
+        {
+          "length_m": 161.8527011277028,
+          "length_share": 0.008510130357103211,
+          "tags": {
+            "access:conditional": "no @ (Oct-Jun)",
+            "highway": "unclassified",
+            "lanes": "1",
+            "maxspeed": "15 mph",
+            "surface": "asphalt"
+          },
+          "way_id": 715201507
+        }
+      ],
+      "case": "Old Fall River Road",
+      "expected_paved_only": false
+    },
+    {
+      "road_name": "Peak-to-Peak Highway",
+      "ref": "CO 72",
+      "path_id": "441429c2232cf31a531b8a46b1227b995050ca41a4ac89bdb8f999ea27913975",
+      "center_lon": -105.49818022895104,
+      "center_lat": 40.069602953317755,
+      "ways": [
+        {
+          "length_m": 645.8678234635904,
+          "length_share": 0.014364808320207189,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 17013423
+        },
+        {
+          "length_m": 5939.322859810987,
+          "length_share": 0.13209705040805336,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 327889144
+        },
+        {
+          "length_m": 1739.7438735119288,
+          "length_share": 0.03869381065499458,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842044880
+        },
+        {
+          "length_m": 51.38728245280244,
+          "length_share": 0.001142909486607156,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 327889158
+        },
+        {
+          "length_m": 56.31788287511661,
+          "length_share": 0.0012525714443592105,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857183
+        },
+        {
+          "length_m": 2040.2497526601737,
+          "length_share": 0.04537739078739799,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842044879
+        },
+        {
+          "length_m": 242.41167514085132,
+          "length_share": 0.005391501359062464,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857182
+        },
+        {
+          "length_m": 323.84198000333123,
+          "length_share": 0.00720260059378305,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857181
+        },
+        {
+          "length_m": 319.3485376759093,
+          "length_share": 0.007102661511224062,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857180
+        },
+        {
+          "length_m": 537.8436894363384,
+          "length_share": 0.01196223317575068,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857179
+        },
+        {
+          "length_m": 1343.4747466020917,
+          "length_share": 0.02988035092766299,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857178
+        },
+        {
+          "length_m": 513.8461341315134,
+          "length_share": 0.011428501242398198,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857177
+        },
+        {
+          "length_m": 648.1512261844014,
+          "length_share": 0.01441559369952271,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857176
+        },
+        {
+          "length_m": 35.40242269562644,
+          "length_share": 0.0007873886848340495,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857175
+        },
+        {
+          "length_m": 649.7836774564787,
+          "length_share": 0.014451901205119931,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857174
+        },
+        {
+          "length_m": 730.0685627185233,
+          "length_share": 0.016237525052448982,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857184
+        },
+        {
+          "length_m": 123.49656349564019,
+          "length_share": 0.0027466989349395473,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857185
+        },
+        {
+          "length_m": 97.75151056017376,
+          "length_share": 0.0021741007388747288,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857186
+        },
+        {
+          "length_m": 689.359273809423,
+          "length_share": 0.015332105846248,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857187
+        },
+        {
+          "length_m": 387.7126546806053,
+          "length_share": 0.008623154406328062,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857188
+        },
+        {
+          "length_m": 629.0965053188988,
+          "length_share": 0.013991795821870075,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857173
+        },
+        {
+          "length_m": 81.44987897590299,
+          "length_share": 0.001811534584458018,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857189
+        },
+        {
+          "length_m": 256.9871987906494,
+          "length_share": 0.005715676981054569,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842044878
+        },
+        {
+          "length_m": 205.87633156133654,
+          "length_share": 0.004578915271992548,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857190
+        },
+        {
+          "length_m": 322.4808225651592,
+          "length_share": 0.007172326960413129,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857191
+        },
+        {
+          "length_m": 176.54119220068554,
+          "length_share": 0.003926469618789835,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857193
+        },
+        {
+          "length_m": 448.1151117716069,
+          "length_share": 0.009966571258291259,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1026857192
+        },
+        {
+          "length_m": 8295.092723524624,
+          "length_share": 0.1844919543023092,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049893
+        },
+        {
+          "length_m": 205.20911300118945,
+          "length_share": 0.0045640755998862656,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049892
+        },
+        {
+          "length_m": 5911.337203628058,
+          "length_share": 0.13147461873987218,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "50 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049891
+        },
+        {
+          "length_m": 1437.2688676573905,
+          "length_share": 0.031966434986311916,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 1214020884
+        },
+        {
+          "length_m": 8288.608370307866,
+          "length_share": 0.18434773517936273,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 327889160
+        },
+        {
+          "length_m": 425.105691652696,
+          "length_share": 0.009454816534554187,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049889
+        },
+        {
+          "length_m": 337.84646816883964,
+          "length_share": 0.0075140757607008194,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049888
+        },
+        {
+          "length_m": 825.415251555803,
+          "length_share": 0.018358139920316253,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049890
+        }
+      ],
+      "case": "CO-72 mainline",
+      "expected_paved_only": true
+    },
+    {
+      "road_name": "Peak-to-Peak Highway",
+      "ref": "CO 119;CO 72",
+      "path_id": "ec4cfe84ac10cbefc3db6dfc752210f6591cd4ce2db5283848a37787cec71b15",
+      "center_lon": -105.49540652793877,
+      "center_lat": 39.88320868693664,
+      "ways": [
+        {
+          "length_m": 85.14402469048264,
+          "length_share": 0.0023268641330716493,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "25 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 130815001
+        },
+        {
+          "length_m": 205.1190537052291,
+          "length_share": 0.005605609680906305,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 442139968
+        },
+        {
+          "length_m": 384.61292778814914,
+          "length_share": 0.010510919938765318,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 442139971
+        },
+        {
+          "length_m": 238.58302557613695,
+          "length_share": 0.006520132058484704,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 442139965
+        },
+        {
+          "length_m": 797.1948533177277,
+          "length_share": 0.021786192489696606,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 442139966
+        },
+        {
+          "length_m": 745.4933653790048,
+          "length_share": 0.020373264943126232,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 17013454
+        },
+        {
+          "length_m": 209.06636564611952,
+          "length_share": 0.005713484057419424,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 442139974
+        },
+        {
+          "length_m": 86.23459287962388,
+          "length_share": 0.002356667798251988,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 842049886
+        },
+        {
+          "length_m": 2865.679392135968,
+          "length_share": 0.07831490957449538,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 119;CO 72",
+            "surface": "asphalt"
+          },
+          "way_id": 442139969
+        },
+        {
+          "length_m": 516.7092780252008,
+          "length_share": 0.014120923818586891,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 842049885
+        },
+        {
+          "length_m": 3104.780667335299,
+          "length_share": 0.08484920465222391,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 442139973
+        },
+        {
+          "length_m": 316.68013956875916,
+          "length_share": 0.008654414224572554,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 442139972
+        },
+        {
+          "length_m": 65.30903107009627,
+          "length_share": 0.0017848021926975641,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 38845767
+        },
+        {
+          "length_m": 109.33017736916625,
+          "length_share": 0.0029878370127259324,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 842049884
+        },
+        {
+          "length_m": 1392.0383870674636,
+          "length_share": 0.038042413504658465,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 842049883
+        },
+        {
+          "length_m": 2140.612678923148,
+          "length_share": 0.05849987575160346,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "35 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 842049882
+        },
+        {
+          "length_m": 6532.1832374582955,
+          "length_share": 0.17851520339973487,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "40 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 17053753
+        },
+        {
+          "length_m": 7191.248519736496,
+          "length_share": 0.19652651273425012,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 842049881
+        },
+        {
+          "length_m": 89.8494054769329,
+          "length_share": 0.002455455444373139,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328250140
+        },
+        {
+          "length_m": 130.60249754976027,
+          "length_share": 0.0035691790274518737,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328250143
+        },
+        {
+          "length_m": 3804.2758372841154,
+          "length_share": 0.10396540485684842,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328250141
+        },
+        {
+          "length_m": 126.43687224167256,
+          "length_share": 0.003455338459585362,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328250127
+        },
+        {
+          "length_m": 94.00649514151657,
+          "length_share": 0.002569062745339308,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328250126
+        },
+        {
+          "length_m": 228.90454971224275,
+          "length_share": 0.006255633188101703,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328250136
+        },
+        {
+          "length_m": 84.04418356974297,
+          "length_share": 0.002296807051964318,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328252755
+        },
+        {
+          "length_m": 92.65475331764651,
+          "length_share": 0.0025321215791380388,
+          "tags": {
+            "highway": "primary",
+            "lanes": "3",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328252750
+        },
+        {
+          "length_m": 2480.7399449934087,
+          "length_share": 0.06779506632986929,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 328252747
+        },
+        {
+          "length_m": 2474.213185589222,
+          "length_share": 0.06761669935205732,
+          "tags": {
+            "highway": "primary",
+            "lanes": "2",
+            "maxspeed": "45 mph",
+            "ref": "CO 119",
+            "surface": "asphalt"
+          },
+          "way_id": 1482443323
+        }
+      ],
+      "case": "CO-72 mainline",
+      "expected_paved_only": true
+    }
+  ],
+  "rollins_excluded_track_ways": [
+    {
+      "way_id": 17021779,
+      "highway": "track",
+      "surface": "dirt"
+    },
+    {
+      "way_id": 99180380,
+      "highway": "track",
+      "surface": "dirt"
+    },
+    {
+      "way_id": 99180417,
+      "highway": "track",
+      "surface": "dirt"
+    },
+    {
+      "way_id": 99180421,
+      "highway": "track",
+      "surface": "unpaved"
+    },
+    {
+      "way_id": 254295110,
+      "highway": "track",
+      "surface": null
+    },
+    {
+      "way_id": 254295911,
+      "highway": "track",
+      "surface": "unpaved"
+    },
+    {
+      "way_id": 254295912,
+      "highway": "track",
+      "surface": null
+    },
+    {
+      "way_id": 258995164,
+      "highway": "track",
+      "surface": "unpaved"
+    },
+    {
+      "way_id": 258995165,
+      "highway": "track",
+      "surface": "wood"
+    },
+    {
+      "way_id": 258995167,
+      "highway": "track",
+      "surface": "wood"
+    },
+    {
+      "way_id": 258995168,
+      "highway": "track",
+      "surface": null
+    },
+    {
+      "way_id": 339271856,
+      "highway": "track",
+      "surface": null
+    },
+    {
+      "way_id": 1418845880,
+      "highway": "track",
+      "surface": "dirt"
+    },
+    {
+      "way_id": 1418845881,
+      "highway": "track",
+      "surface": "dirt"
+    },
+    {
+      "way_id": 1418845882,
+      "highway": "track",
+      "surface": "dirt"
+    }
+  ]
+}

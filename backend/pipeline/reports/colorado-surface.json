@@ -1,0 +1,478 @@
+{
+  "configured_policy": {
+    "inheritance": false,
+    "lanes_speed": false,
+    "rule5": false
+  },
+  "former_tertiary_prior_diagnostic": {
+    "called_paved_m": 29866214.586877726,
+    "caveat": "masking tagged dirt does not estimate dirt in the untagged population",
+    "dirt_called_paved_m": 13814511.169869995,
+    "dirt_leakage": 0.4625464378716296,
+    "enabled_in_shipping_policy": false,
+    "gated": false
+  },
+  "gate": "each highway and combined, <=5% dirt among length upgraded by each addition",
+  "inheritance": {
+    "addition": "inheritance",
+    "lanes_speed": false,
+    "metrics": {
+      "combined": {
+        "dirt_leakage": 0.20662329198944587,
+        "dirt_upgraded_m": 2708611.768133309,
+        "held_out_length_m": 82755548.79268616,
+        "held_out_way_parts": 44115.0,
+        "passes": false,
+        "paved_lost_unknown_m": 8500334.50496127,
+        "paved_lost_unknown_share": 0.4488706681983908,
+        "truly_paved_length_m": 18937157.42015095,
+        "upgraded_length_m": 13108937.2454276
+      },
+      "tertiary": {
+        "dirt_leakage": 0.09478984041671523,
+        "dirt_upgraded_m": 977248.6979986264,
+        "held_out_length_m": 31629717.82450073,
+        "held_out_way_parts": 27668.0,
+        "passes": false,
+        "paved_lost_unknown_m": 6719316.67620371,
+        "paved_lost_unknown_share": 0.41810489880452345,
+        "truly_paved_length_m": 16070887.223316634,
+        "upgraded_length_m": 10309635.43880277
+      },
+      "unclassified": {
+        "dirt_leakage": 0.6184981790949471,
+        "dirt_upgraded_m": 1731363.0701346819,
+        "held_out_length_m": 51125830.96818545,
+        "held_out_way_parts": 16447.0,
+        "passes": false,
+        "paved_lost_unknown_m": 1781017.8287575461,
+        "paved_lost_unknown_share": 0.6213712268733855,
+        "truly_paved_length_m": 2866270.196834295,
+        "upgraded_length_m": 2799301.806624877
+      }
+    },
+    "neighbour_rule5": false,
+    "passes": false
+  },
+  "input_file": "colorado-surface.parquet",
+  "input_sha256": "3550996ab6a42b11eb1c4e7e4960ae7ae281d63fd2e584e2aae96253246f9e72",
+  "length_units": "P1 EPSG:3857 projected metres",
+  "lengths": {
+    "paved_only_hidden_length_m": 141397815.46595743,
+    "paved_only_hidden_projected_km": 141397.81546595742,
+    "paved_only_hidden_share": 0.6907927356300906,
+    "tertiary_hidden_m": 23875477.075664293,
+    "tertiary_hidden_projected_km": 23875.477075664294,
+    "tertiary_length_m": 35645364.29472604,
+    "tertiary_untagged_m": 4015646.470225447,
+    "tertiary_untagged_share": 0.11265550372898245,
+    "total_length_m": 204689204.4065644,
+    "unclassified_length_m": 55345429.44492963,
+    "unclassified_untagged_m": 4219598.476744251,
+    "unclassified_untagged_share": 0.07624113714652588,
+    "untagged_tertiary_hidden_m": 3967401.97590699,
+    "untagged_tertiary_hidden_projected_km": 3967.40197590699,
+    "untagged_tertiary_won_back_m": 0.0,
+    "untagged_tertiary_won_back_projected_km": 0.0
+  },
+  "method": "leave one source way out in each path; mask surface only, preserve neighbour tags",
+  "named_colorado": {
+    "CO72_ref_aliases_hidden_by_explicit_evidence": [
+      {
+        "path_id": "c2a5ecef7f5587d6b682b9011e410b7f89d188760e61e9018240b2c40d239e17",
+        "road_name": "Caribou Street",
+        "summary": {
+          "paved_share": 0.3082883189871607,
+          "surface_assumed": false,
+          "surface_class": "mixed",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.6917116810128393
+        }
+      }
+    ],
+    "checks": [
+      {
+        "case": "Boreas Pass Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "2f8b3ac8a2a51e3c2d0a5e0fbcdb283788e18f3e32d85a555fcabf42cd19a884",
+        "summary": {
+          "paved_share": 0.20546429225472596,
+          "surface_assumed": false,
+          "surface_class": "mixed",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.7945357077452742
+        }
+      },
+      {
+        "case": "Boreas Pass Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "1ac009502dff78a142c55895f8fb8ce7b2435cca23f661cac79eb4d9e766c830",
+        "summary": {
+          "paved_share": 0.0,
+          "surface_assumed": false,
+          "surface_class": "unpaved",
+          "unknown_share": 0.0,
+          "unpaved_share": 1.0
+        }
+      },
+      {
+        "case": "Boreas Pass Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "02d90a73921094945c7258cdca4b0b28affe76ad1376f5d777661dad42071316",
+        "summary": {
+          "paved_share": 0.0,
+          "surface_assumed": false,
+          "surface_class": "unpaved",
+          "unknown_share": 0.0,
+          "unpaved_share": 1.0
+        }
+      },
+      {
+        "case": "CO-72 mainline",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "4929b95ab2f357b80ad2a2cdd46698580e5b6b6b183257999a4525736d45b885",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "CO-72 mainline",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "58e1f55f12f3acca09a3f06ec1fceede1896a4c000b4ca933e37ba15f49a69c9",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "CO-72 mainline",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "c8a619ab8c8bf2c9608039f16d8018ac01e51ced4ac28fe6e08b752bb4ebbb67",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "CO-72 mainline",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "7ce4787fbb3d09528d934ac277d59f3d480e941124ee4f08ace35eeb9a2fe9e9",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "Cottonwood Pass Road",
+        "expected_paved_only": null,
+        "passed": true,
+        "path_id": "d12f30016a3e97f089c0578b611b3905ed5026970ce67fdc1f02dca0fafe4d8f",
+        "summary": {
+          "paved_share": 0.0,
+          "surface_assumed": false,
+          "surface_class": "mixed",
+          "unknown_share": 0.6843185460463701,
+          "unpaved_share": 0.3156814539536299
+        }
+      },
+      {
+        "case": "Cottonwood Pass Road",
+        "expected_paved_only": null,
+        "passed": true,
+        "path_id": "0b5c4773b4734b5e72dd695f20886ea622b1c9c7c79ddade43c4b01e557f86cb",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "Cottonwood Pass Road",
+        "expected_paved_only": null,
+        "passed": true,
+        "path_id": "e779cd160d639ed11f822f71f36ffe22cab7d3c7851e6f9bbe27777f75f75213",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "CO-46",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "150830509a0ac1c75d2b57fbb8db52e1bd9c89ac64dbbba7be8d710e0b27dba5",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": true,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "Guanella Pass Road",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "33b119ac806bce765057e96ff23e117e3f9c54a30c3dbd996da4f6cef71ed429",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "Kebler Pass Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "f3b89a48c8484eff0f8ee4fa25215eb445e1543f1605c5f7d73a12032444e0f5",
+        "summary": {
+          "paved_share": 0.25677703037481975,
+          "surface_assumed": false,
+          "surface_class": "mixed",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.7432229696251803
+        }
+      },
+      {
+        "case": "Last Dollar Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "f75b2d628b617f7cc75e137df58fa87ac9990e0793db4f871e89b1df94e8c913",
+        "summary": {
+          "paved_share": 0.25130247839356495,
+          "surface_assumed": false,
+          "surface_class": "mixed",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.7486975216064351
+        }
+      },
+      {
+        "case": "Last Dollar Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "77e279ad6b91ae5ed9c65b3a685d0675025cb5238148981e521c017af9e105bd",
+        "summary": {
+          "paved_share": 0.0,
+          "surface_assumed": false,
+          "surface_class": "unpaved",
+          "unknown_share": 0.0,
+          "unpaved_share": 1.0
+        }
+      },
+      {
+        "case": "Lookout Mountain Road (Golden)",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "91917c43ec47e82ef3f2155bf7d7368717b1c376af40c852d3c08edd65034f99",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "Old Fall River Road",
+        "expected_paved_only": false,
+        "passed": true,
+        "path_id": "8ef7b9ae95818725b550aa1fd5d5ac87f8d7bb2a9a735c8ac363ed86fee75ed3",
+        "summary": {
+          "paved_share": 0.015582913964966782,
+          "surface_assumed": false,
+          "surface_class": "mixed",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.9844170860350332
+        }
+      },
+      {
+        "case": "CO-72 mainline",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "441429c2232cf31a531b8a46b1227b995050ca41a4ac89bdb8f999ea27913975",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "CO-72 mainline",
+        "expected_paved_only": true,
+        "passed": true,
+        "path_id": "ec4cfe84ac10cbefc3db6dfc752210f6591cd4ce2db5283848a37787cec71b15",
+        "summary": {
+          "paved_share": 1.0,
+          "surface_assumed": false,
+          "surface_class": "paved",
+          "unknown_share": 0.0,
+          "unpaved_share": 0.0
+        }
+      },
+      {
+        "case": "Rollins Pass Road",
+        "note": "15 source ways are highway=track and excluded upstream; not asserted paved",
+        "passed": true
+      },
+      {
+        "case": "Cottonwood split/mixed",
+        "passed": true
+      }
+    ],
+    "passed": true,
+    "scope": "Known mainlines selected by name/ref and location; disconnected namesakes are not the same road. All source tags/lengths retained. Rollins tracks are excluded upstream, not scored. Other CO72 ref aliases such as gravel Caribou Street are not asserted paved."
+  },
+  "rule5_broad": {
+    "addition": "rule5",
+    "lanes_speed": true,
+    "metrics": {
+      "combined": {
+        "dirt_leakage": 0.4602910642961305,
+        "dirt_upgraded_m": 9795704.171629338,
+        "held_out_length_m": 82755548.79268616,
+        "held_out_way_parts": 44115.0,
+        "passes": false,
+        "paved_lost_unknown_m": 7414820.949024402,
+        "paved_lost_unknown_share": 0.39154878340580945,
+        "truly_paved_length_m": 18937157.42015095,
+        "upgraded_length_m": 21281543.20486053
+      },
+      "tertiary": {
+        "dirt_leakage": 0.26340121615043555,
+        "dirt_upgraded_m": 3676058.0211304817,
+        "held_out_length_m": 31629717.82450073,
+        "held_out_way_parts": 27668.0,
+        "passes": false,
+        "paved_lost_unknown_m": 5771645.081291315,
+        "paved_lost_unknown_share": 0.35913667995364046,
+        "truly_paved_length_m": 16070887.223316634,
+        "upgraded_length_m": 13956116.356846984
+      },
+      "unclassified": {
+        "dirt_leakage": 0.8353978925007473,
+        "dirt_upgraded_m": 6119646.150498856,
+        "held_out_length_m": 51125830.96818545,
+        "held_out_way_parts": 16447.0,
+        "passes": false,
+        "paved_lost_unknown_m": 1643175.8677330865,
+        "paved_lost_unknown_share": 0.5732801707068379,
+        "truly_paved_length_m": 2866270.196834295,
+        "upgraded_length_m": 7325426.848013484
+      }
+    },
+    "neighbour_rule5": false,
+    "passes": false
+  },
+  "rule5_tightened": {
+    "addition": "rule5",
+    "lanes_speed": false,
+    "metrics": {
+      "combined": {
+        "dirt_leakage": 0.8204749030082414,
+        "dirt_upgraded_m": 2279217.468043258,
+        "held_out_length_m": 82755548.79268616,
+        "held_out_way_parts": 44115.0,
+        "passes": false,
+        "paved_lost_unknown_m": 18401952.787781373,
+        "paved_lost_unknown_share": 0.9717378579849546,
+        "truly_paved_length_m": 18937157.42015095,
+        "upgraded_length_m": 2777924.6625175127
+      },
+      "tertiary": {
+        "dirt_leakage": 0.656571266218065,
+        "dirt_upgraded_m": 747481.5697525853,
+        "held_out_length_m": 31629717.82450073,
+        "held_out_way_parts": 27668.0,
+        "passes": false,
+        "paved_lost_unknown_m": 15660722.784388738,
+        "paved_lost_unknown_share": 0.9744777974465029,
+        "truly_paved_length_m": 16070887.223316634,
+        "upgraded_length_m": 1138462.2023716865
+      },
+      "unclassified": {
+        "dirt_leakage": 0.9342915348939647,
+        "dirt_upgraded_m": 1531735.898290673,
+        "held_out_length_m": 51125830.96818545,
+        "held_out_way_parts": 16447.0,
+        "passes": false,
+        "paved_lost_unknown_m": 2741230.003392592,
+        "paved_lost_unknown_share": 0.9563752944227638,
+        "truly_paved_length_m": 2866270.196834295,
+        "upgraded_length_m": 1639462.4601458195
+      }
+    },
+    "neighbour_rule5": false,
+    "passes": false
+  },
+  "selected_policy": {
+    "inheritance": false,
+    "lanes_speed": false,
+    "rule5": false
+  },
+  "selection_bias": "tagged roads are not a random sample of untagged roads",
+  "shipping_off_holdout": {
+    "addition": "baseline",
+    "lanes_speed": false,
+    "metrics": {
+      "combined": {
+        "dirt_leakage": null,
+        "held_out_length_m": 82755548.79268616,
+        "held_out_way_parts": 44115.0,
+        "passes": true,
+        "paved_lost_unknown_m": 18900659.982255585,
+        "paved_lost_unknown_share": 0.9980727076886139,
+        "truly_paved_length_m": 18937157.42015095
+      },
+      "tertiary": {
+        "dirt_leakage": null,
+        "held_out_length_m": 31629717.82450073,
+        "held_out_way_parts": 27668.0,
+        "passes": true,
+        "paved_lost_unknown_m": 16051703.41700784,
+        "paved_lost_unknown_share": 0.9988063007323602,
+        "truly_paved_length_m": 16070887.223316634
+      },
+      "unclassified": {
+        "dirt_leakage": null,
+        "held_out_length_m": 51125830.96818545,
+        "held_out_way_parts": 16447.0,
+        "passes": true,
+        "paved_lost_unknown_m": 2848956.5652477425,
+        "paved_lost_unknown_share": 0.9939595256561384,
+        "truly_paved_length_m": 2866270.196834295
+      }
+    },
+    "neighbour_rule5": false,
+    "passes": true
+  },
+  "tertiary_prior_paved": false
+}

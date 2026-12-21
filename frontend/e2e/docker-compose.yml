@@ -19,6 +19,7 @@ services:
       - ../../backend/migrations/003_create_road_indexes.sql:/docker-entrypoint-initdb.d/003_create_road_indexes.sql:ro
       - ../../backend/migrations/004_create_road_search.sql:/docker-entrypoint-initdb.d/004_create_road_search.sql:ro
       - ../../backend/migrations/005_road_identity_attributes.sql:/docker-entrypoint-initdb.d/005_road_identity_attributes.sql:ro
+      - ../../backend/migrations/006_road_surface.sql:/docker-entrypoint-initdb.d/006_road_surface.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U serpe -d serpe"]
       interval: 2s
