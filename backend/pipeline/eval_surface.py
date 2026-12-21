@@ -83,6 +83,7 @@ def addition_eval(rows, addition, *, rule5=False, lanes_speed=False):
 
 def length_report(rows, policy):
     result = defaultdict(float)
+    by_class = defaultdict(lambda: defaultdict(float))
     result['untagged_tertiary_won_back_m'] = 0.0
     result['tertiary_hidden_m'] = 0.0
     for row in rows:
@@ -95,6 +96,11 @@ def length_report(rows, policy):
             if not surface.paved_only(summary):
                 result['paved_only_hidden_length_m'] += length
             highway = way['tags'].get('highway')
+            by_class[highway]['length_m'] += length
+            if not surface.paved_only(summary):
+                by_class[highway]['hidden_m'] += length
+            if not surface.tag(way['tags'].get('surface')):
+                by_class[highway]['surface_untagged_m'] += length
             if highway in ELIGIBLE:
                 result[highway + '_length_m'] += length
                 if highway == 'tertiary' and not surface.paved_only(summary):
@@ -106,13 +112,22 @@ def length_report(rows, policy):
                             result['untagged_tertiary_hidden_m'] += length
                         if base.surface == 'unknown' and chosen.surface == 'paved':
                             result['untagged_tertiary_won_back_m'] += length
-    result['paved_only_hidden_share'] = result['paved_only_hidden_length_m'] / result['total_length_m']
+    result['paved_only_hidden_share'] = (result['paved_only_hidden_length_m'] / result['total_length_m']
+                                          if result['total_length_m'] else None)
     for highway in ELIGIBLE:
-        result[highway + '_untagged_share'] = result[highway + '_untagged_m'] / result[highway + '_length_m']
+        denominator = result[highway + '_length_m']
+        result[highway + '_untagged_share'] = result[highway + '_untagged_m'] / denominator if denominator else None
     result['paved_only_hidden_projected_km'] = result['paved_only_hidden_length_m'] / 1000
     result['untagged_tertiary_hidden_projected_km'] = result['untagged_tertiary_hidden_m'] / 1000
     result['untagged_tertiary_won_back_projected_km'] = result['untagged_tertiary_won_back_m'] / 1000
     result['tertiary_hidden_projected_km'] = result['tertiary_hidden_m'] / 1000
+    for values in by_class.values():
+        values['hidden_m'] = values.get('hidden_m', 0.0)
+        values['hidden_projected_km'] = values['hidden_m'] / 1000
+        values['kept_projected_km'] = values['length_m'] / 1000
+        values['hidden_share'] = values['hidden_m'] / values['length_m'] if values['length_m'] else 0
+    result['by_highway_class'] = dict(by_class)
+    result['residential_hidden_projected_km'] = by_class['residential']['hidden_projected_km']
     return dict(result)
 
 
@@ -190,6 +205,25 @@ def named_check(rows):
             'scope': fixture['note']}
 
 
+def markdown_report(report):
+    lines = ['# Colorado surface evaluation', '',
+             'Lengths are P1 EPSG:3857 projected km on pipeline-kept named/ref roads.', '',
+             '| Highway class | Kept km | Hidden km | Hidden share | Surface-untagged km |',
+             '| --- | ---: | ---: | ---: | ---: |']
+    for highway, values in sorted(report['lengths']['by_highway_class'].items()):
+        lines.append(f'| {highway} | {values["kept_projected_km"]:.2f} | '
+                     f'{values["hidden_projected_km"]:.2f} | {100 * values["hidden_share"]:.2f}% | '
+                     f'{values.get("surface_untagged_m", 0) / 1000:.2f} |')
+    lines += ['', 'Residential remains conservative: untagged residential is unknown.',
+              'Tertiary prior is disabled. Rule 5 and inheritance ship off after failing',
+              'their separate 5% leave-one-way-out gates. Explicit dirt/roughness wins',
+              'over the motorway/trunk/primary/secondary class prior, including links.', '',
+              'See the sibling JSON report for denominators, per-highway addition',
+              'results, paved loss to unknown, named-road gates and source hash.',
+              'These hold-out measurements are not live-app leakage estimates.', '']
+    return '\n'.join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True)
@@ -205,6 +239,7 @@ def main():
                   input_file=args.input.name, length_units='P1 EPSG:3857 projected metres')
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+    args.output.with_suffix('.md').write_text(markdown_report(report))
     print(json.dumps({'selected_policy': report['selected_policy'], 'lengths': report['lengths'],
                       'leakage': {key: report[key]['metrics'] for key in
                                   ('rule5_broad', 'rule5_tightened', 'inheritance')}}, indent=2))

@@ -16,6 +16,10 @@ PAVED_ONLY_UNKNOWN_LIMIT = 0.20
 DIRT_LEAKAGE_LIMIT = 0.05
 MIN_PAVED_LANES = 2
 MIN_PAVED_SPEED_MPH = 35.0
+PAVED_PRIOR_HIGHWAYS = frozenset({
+    'motorway', 'trunk', 'primary', 'secondary',
+    'motorway_link', 'trunk_link', 'primary_link', 'secondary_link',
+})
 PAVED_SURFACES = frozenset({
     'asphalt', 'paved', 'concrete', 'chipseal', 'paving_stones', 'sett', 'metal', 'wood',
 })
@@ -57,7 +61,7 @@ def classify_way(tags, *, rule5=RULE5_ENABLED, lanes_speed=RULE5_LANES_SPEED_ENA
     if tag(tags.get('smoothness')) in ROUGH_SMOOTHNESS:
         return WaySurface('unpaved', reason='smoothness')
     highway = tag(tags.get('highway'))
-    if highway in {'primary', 'secondary'} or (tertiary_prior and highway == 'tertiary'):
+    if highway in PAVED_PRIOR_HIGHWAYS or (tertiary_prior and highway == 'tertiary'):
         return WaySurface('paved', True, 'class_prior')
     if rule5 and highway in {'tertiary', 'unclassified'}:
         if tag(tags.get('lit')) == 'yes' or tag(tags.get('smoothness')) in {'excellent', 'good'}:

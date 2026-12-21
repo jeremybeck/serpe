@@ -57,6 +57,31 @@ def test_optional_corroboration_and_units():
             assert surface.classify_way({'highway': highway, **tags}, rule5=True, lanes_speed=True).surface == 'unknown'
 
 
+@pytest.mark.parametrize('highway', ['motorway', 'trunk', 'primary', 'secondary',
+                                      'motorway_link', 'trunk_link', 'primary_link', 'secondary_link'])
+def test_major_road_prior_and_explicit_dirt_precedence(highway):
+    result = surface.classify_way({'highway': highway})
+    assert result.surface == 'paved' and result.assumed and result.reason == 'class_prior'
+    for tags in ({'surface': 'gravel'}, {'tracktype': 'grade2'}, {'smoothness': 'bad'}):
+        assert surface.classify_way({'highway': highway, **tags}).surface == 'unpaved'
+
+
+def test_residential_without_surface_remains_unknown():
+    assert surface.classify_way({'highway': 'residential'}).surface == 'unknown'
+
+
+def test_by_class_hidden_report_keeps_residential_separate():
+    from pipeline.eval_surface import length_report, markdown_report
+    report = length_report([{'ways': [way(highway=h)]}
+                            for h in ('motorway', 'residential', 'tertiary')], {})
+    classes = report['by_highway_class']
+    assert classes['motorway']['hidden_m'] == 0
+    assert classes['residential']['hidden_share'] == 1
+    assert classes['tertiary']['hidden_share'] == 1
+    assert report['residential_hidden_projected_km'] == .1
+    assert '| residential |' in markdown_report({'lengths': report})
+
+
 def test_length_shares_and_strict_boundaries():
     path = [way(91, surface='asphalt'), way(9, surface='gravel')]
     result = surface.classify_path(path)

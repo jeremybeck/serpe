@@ -7,9 +7,11 @@ per P1 path, reusable for P3 sections. Columns are `surface_class`, `paved_share
 
 First match wins: recognized paved `surface` (including `concrete:*`) is paved;
 any other nonempty surface is unpaved. Tracktype grade2–5 and poor smoothness
-are unpaved. Grade1 is not paved evidence. Untagged primary/secondary is assumed
-paved. Untagged tertiary and unclassified are unknown. Other classes without
-surface evidence remain unknown. `TERTIARY_PRIOR_PAVED = False` records the
+are unpaved. Grade1 is not paved evidence. Untagged motorway, trunk, primary and
+secondary, including their `_link` classes, are assumed paved. Untagged tertiary,
+unclassified and residential remain unknown. The report breaks down hidden km
+and share by highway class, including residential separately.
+`TERTIARY_PRIOR_PAVED = False` records the
 Director's tertiary tripwire ruling; do not enable it without a policy decision.
 
 The optional corroboration and inheritance rules ship disabled. Colorado's
@@ -44,7 +46,7 @@ identity-free rows into the new dataset or alter Render during this work.
 Reproduce from a fresh Colorado P1b build:
 
 ```sh
-python backend/pipeline/eval_surface.py --input backend/data/p1b/colorado-surface.parquet --output backend/pipeline/reports/colorado-surface.json
+python backend/pipeline/eval_surface.py --input backend/data/p1b/colorado-surface-major-prior.parquet --output backend/pipeline/reports/colorado-surface.json
 python -m pytest backend/test_surface.py
 ```
 

@@ -18,26 +18,26 @@
     "lanes_speed": false,
     "metrics": {
       "combined": {
-        "dirt_leakage": 0.20662329198944587,
+        "dirt_leakage": 0.20661471799601924,
         "dirt_upgraded_m": 2708611.768133309,
         "held_out_length_m": 82755548.79268616,
         "held_out_way_parts": 44115.0,
         "passes": false,
-        "paved_lost_unknown_m": 8500334.50496127,
-        "paved_lost_unknown_share": 0.4488706681983908,
+        "paved_lost_unknown_m": 8499790.516890805,
+        "paved_lost_unknown_share": 0.44884194223607254,
         "truly_paved_length_m": 18937157.42015095,
-        "upgraded_length_m": 13108937.2454276
+        "upgraded_length_m": 13109481.233498065
       },
       "tertiary": {
-        "dirt_leakage": 0.09478984041671523,
+        "dirt_leakage": 0.09478483909324134,
         "dirt_upgraded_m": 977248.6979986264,
         "held_out_length_m": 31629717.82450073,
         "held_out_way_parts": 27668.0,
         "passes": false,
-        "paved_lost_unknown_m": 6719316.67620371,
-        "paved_lost_unknown_share": 0.41810489880452345,
+        "paved_lost_unknown_m": 6718772.688133245,
+        "paved_lost_unknown_share": 0.4180710495177414,
         "truly_paved_length_m": 16070887.223316634,
-        "upgraded_length_m": 10309635.43880277
+        "upgraded_length_m": 10310179.426873231
       },
       "unclassified": {
         "dirt_leakage": 0.6184981790949471,
@@ -54,15 +54,74 @@
     "neighbour_rule5": false,
     "passes": false
   },
-  "input_file": "colorado-surface.parquet",
-  "input_sha256": "3550996ab6a42b11eb1c4e7e4960ae7ae281d63fd2e584e2aae96253246f9e72",
+  "input_file": "colorado-surface-major-prior.parquet",
+  "input_sha256": "1a8d5d6bb7c0d3e2108067759a46c448b766def3eebfdf3b6615f6d49a533f7f",
   "length_units": "P1 EPSG:3857 projected metres",
   "lengths": {
-    "paved_only_hidden_length_m": 141397815.46595743,
-    "paved_only_hidden_projected_km": 141397.81546595742,
-    "paved_only_hidden_share": 0.6907927356300906,
-    "tertiary_hidden_m": 23875477.075664293,
-    "tertiary_hidden_projected_km": 23875.477075664294,
+    "by_highway_class": {
+      "motorway": {
+        "hidden_m": 0.0,
+        "hidden_projected_km": 0.0,
+        "hidden_share": 0.0,
+        "kept_projected_km": 4862.097367980088,
+        "length_m": 4862097.367980088,
+        "surface_untagged_m": 656560.2375996975
+      },
+      "primary": {
+        "hidden_m": 66440.57380724743,
+        "hidden_projected_km": 66.44057380724743,
+        "hidden_share": 0.006451885415483603,
+        "kept_projected_km": 10297.853964951013,
+        "length_m": 10297853.964951012,
+        "surface_untagged_m": 925189.1413853699
+      },
+      "residential": {
+        "hidden_m": 61040900.876605436,
+        "hidden_projected_km": 61040.90087660544,
+        "hidden_share": 0.7643870525656802,
+        "kept_projected_km": 79856.01099825076,
+        "length_m": 79856010.99825075,
+        "surface_untagged_m": 37458467.70076365
+      },
+      "secondary": {
+        "hidden_m": 1031940.4931627115,
+        "hidden_projected_km": 1031.9404931627114,
+        "hidden_share": 0.08786146522195597,
+        "kept_projected_km": 11745.086319193739,
+        "length_m": 11745086.31919374,
+        "surface_untagged_m": 859226.0184631934
+      },
+      "tertiary": {
+        "hidden_m": 23873581.273883242,
+        "hidden_projected_km": 23873.581273883243,
+        "hidden_share": 0.6697527643844419,
+        "kept_projected_km": 35645.36429472604,
+        "length_m": 35645364.29472604,
+        "surface_untagged_m": 4015646.470225447
+      },
+      "trunk": {
+        "hidden_m": 6485.541110094059,
+        "hidden_projected_km": 6.485541110094059,
+        "hidden_share": 0.0009348713667584634,
+        "kept_projected_km": 6937.362016532576,
+        "length_m": 6937362.016532576,
+        "surface_untagged_m": 480152.68861921097
+      },
+      "unclassified": {
+        "hidden_m": 53293909.52958182,
+        "hidden_projected_km": 53293.909529581826,
+        "hidden_share": 0.9629324420115101,
+        "kept_projected_km": 55345.42944492963,
+        "length_m": 55345429.44492963,
+        "surface_untagged_m": 4219598.476744251
+      }
+    },
+    "paved_only_hidden_length_m": 139313258.28815103,
+    "paved_only_hidden_projected_km": 139313.25828815103,
+    "paved_only_hidden_share": 0.6806087242951989,
+    "residential_hidden_projected_km": 61040.90087660544,
+    "tertiary_hidden_m": 23873581.273883242,
+    "tertiary_hidden_projected_km": 23873.581273883243,
     "tertiary_length_m": 35645364.29472604,
     "tertiary_untagged_m": 4015646.470225447,
     "tertiary_untagged_share": 0.11265550372898245,
