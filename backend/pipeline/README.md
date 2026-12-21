@@ -1,5 +1,8 @@
 # Connected-stretch pipeline (P1 / INT-70)
 
+P1b adds conservative surface columns via migration 006; see [surface policy
+and evaluation](SURFACE.md). Apply forward migrations before loading new paths.
+
 Regenerate the input with `osmium_ingest.sh`: exports now include original way
 IDs (`--add-unique-id=type_id`) and OSM node IDs (`--attributes=way_nodes`).
 The defaults keep motorway, trunk, primary, secondary, tertiary, residential,

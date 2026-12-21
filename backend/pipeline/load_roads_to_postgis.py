@@ -7,6 +7,7 @@ import argparse
 import json
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -22,8 +23,11 @@ from sqlalchemy.engine import Engine
 
 LOGGER = logging.getLogger("load_roads_to_postgis")
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+from core.surface import classify_path
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
-PIPELINE_VERSION = "postgis-connected-paths-v2"
+PIPELINE_VERSION = "postgis-connected-paths-surface-v3"
 
 
 class LoadPostGISError(RuntimeError):
@@ -292,7 +296,15 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
     properties["source_columns"] = sorted(str(col) for col in row.index if col != "geometry")
     way_ids = row.get("way_ids")
     way_ids = [] if way_ids is None else sorted({int(value) for value in way_ids})
+    ways = properties.get("way_attributes") or []
+    # Older fixtures can carry arbitrary raw properties rather than P1 records.
+    # Missing source evidence stays unknown instead of becoming presumed paved.
+    if not isinstance(ways, list) or any(not isinstance(w, dict) or not isinstance(w.get("tags"), dict)
+                                          or not isinstance(w.get("length_m"), (int, float)) for w in ways):
+        ways = []
+    surface_values = classify_path(ways)
     return {
+        **surface_values,
         "stable_id": str(pipeline_id),
         "stretch_id": clean_value(row.get("stretch_id")) or str(pipeline_id),
         "path_index": clean_value(row.get("path_index")) or 1,
@@ -337,6 +349,11 @@ CREATE_STAGING_SQL = text(
       lanes_min integer,
       lanes_max integer,
       maxspeed_mph double precision,
+      surface_class text,
+      paved_share double precision,
+      unpaved_share double precision,
+      unknown_share double precision,
+      surface_assumed boolean,
 
       pipeline_run_id uuid not null,
       road_name text not null,
@@ -374,6 +391,11 @@ INSERT_STAGING_SQL = text(
       lanes_min,
       lanes_max,
       maxspeed_mph,
+      surface_class,
+      paved_share,
+      unpaved_share,
+      unknown_share,
+      surface_assumed,
       pipeline_run_id,
       road_name,
       highway,
@@ -404,6 +426,11 @@ INSERT_STAGING_SQL = text(
       :lanes_min,
       :lanes_max,
       :maxspeed_mph,
+      :surface_class,
+      :paved_share,
+      :unpaved_share,
+      :unknown_share,
+      :surface_assumed,
       :pipeline_run_id,
       :road_name,
       :highway,
@@ -440,6 +467,11 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       lanes_min,
       lanes_max,
       maxspeed_mph,
+      surface_class,
+      paved_share,
+      unpaved_share,
+      unknown_share,
+      surface_assumed,
       pipeline_run_id,
       road_name,
       highway,
@@ -469,6 +501,11 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       lanes_min,
       lanes_max,
       maxspeed_mph,
+      surface_class,
+      paved_share,
+      unpaved_share,
+      unknown_share,
+      surface_assumed,
       pipeline_run_id,
       road_name,
       highway,
@@ -497,6 +534,11 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       lanes_min = excluded.lanes_min,
       lanes_max = excluded.lanes_max,
       maxspeed_mph = excluded.maxspeed_mph,
+      surface_class = excluded.surface_class,
+      paved_share = excluded.paved_share,
+      unpaved_share = excluded.unpaved_share,
+      unknown_share = excluded.unknown_share,
+      surface_assumed = excluded.surface_assumed,
       pipeline_run_id = excluded.pipeline_run_id,
       road_name = excluded.road_name,
       highway = excluded.highway,
@@ -551,6 +593,11 @@ CREATE_ROAD_SEARCH_SQL = text(
       lanes_min integer,
       lanes_max integer,
       maxspeed_mph double precision,
+      surface_class text,
+      paved_share double precision,
+      unpaved_share double precision,
+      unknown_share double precision,
+      surface_assumed boolean,
       region text,
       length_mi double precision,
       avg_speed_kph double precision,
@@ -581,6 +628,11 @@ REFRESH_ROAD_SEARCH_SQL = text(
       lanes_min,
       lanes_max,
       maxspeed_mph,
+      surface_class,
+      paved_share,
+      unpaved_share,
+      unknown_share,
+      surface_assumed,
       highway,
       region,
       length_mi,
@@ -606,6 +658,11 @@ REFRESH_ROAD_SEARCH_SQL = text(
       lanes_min,
       lanes_max,
       maxspeed_mph,
+      surface_class,
+      paved_share,
+      unpaved_share,
+      unknown_share,
+      surface_assumed,
       highway,
       region,
       length_mi,
@@ -632,6 +689,11 @@ REFRESH_ROAD_SEARCH_SQL = text(
       lanes_min = excluded.lanes_min,
       lanes_max = excluded.lanes_max,
       maxspeed_mph = excluded.maxspeed_mph,
+      surface_class = excluded.surface_class,
+      paved_share = excluded.paved_share,
+      unpaved_share = excluded.unpaved_share,
+      unknown_share = excluded.unknown_share,
+      surface_assumed = excluded.surface_assumed,
       highway = excluded.highway,
       region = excluded.region,
       length_mi = excluded.length_mi,
