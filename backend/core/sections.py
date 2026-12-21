@@ -65,12 +65,17 @@ def county_lengths(start, end, intervals):
     return lengths
 
 
-def section_metadata(path_id, stretch_id, ranges, intervals, counties, name, ref):
-    refs = [re.sub(r'\b(US|[A-Z]{2})\s+(\d+)', r'\1-\2', r.strip()) for r in (ref or '').split(';') if r.strip()]
+def display_ref(ref):
+    refs = [re.sub(r'\b(US|I|[A-Z]{2})\s+(\d+)', r'\1-\2', r.strip()) for r in (ref or '').split(';') if r.strip()]
     # P1 retains all refs. The compact subtitle uses the first national/state
     # route ahead of a county alias (e.g. CR70;CO46 -> CO-46).
     routes = [r for r in refs if r.split('-')[0] in {*cfg.STATE_CODES.values(),'US','I'}]
-    ref = (routes or refs or [''])[0]
+    routes.sort(key=lambda r:0 if r.startswith('I-') else 1 if r.startswith('US-') else 2)
+    return (routes or refs or [''])[0]
+
+
+def section_metadata(path_id, stretch_id, ranges, intervals, counties, name, ref):
+    ref = display_ref(ref)
     result, occurrences = [], Counter()
     for start, end in ranges:
         lengths = county_lengths(start, end, intervals)

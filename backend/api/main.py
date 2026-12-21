@@ -41,6 +41,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+from api.browse import api as browse_api
+app.register_blueprint(browse_api)
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
@@ -78,6 +80,8 @@ os.makedirs(road_data['cache_dir'], exist_ok=True)
 def validate_runtime_config():
     """Fail clearly in production-like PostGIS mode when DATABASE_URL is missing."""
     if request.endpoint == "get_status":
+        return None
+    if request.blueprint == 'browse':
         return None
     if is_postgis_enabled() and not parquet_fallback_enabled() and not road_repository.is_configured():
         return jsonify({'error': 'DATABASE_URL is required when SERPE_DATA_SOURCE=postgis'}), 500
@@ -666,17 +670,6 @@ def get_road_details():
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500
-
-@app.route('/api/coverage', methods=['GET'])
-def get_coverage():
-    if not is_postgis_enabled():
-        return jsonify({'available':False,'type':'FeatureCollection','features':[]})
-    try:
-        return jsonify(road_repository.get_coverage())
-    except road_repository.PostGISQueryError as exc:
-        logger.error('Coverage query failed: %s', exc)
-        return jsonify({'error':'Coverage is temporarily unavailable'}), 503
-
 
 @app.route('/api/status', methods=['GET'])
 def get_status():

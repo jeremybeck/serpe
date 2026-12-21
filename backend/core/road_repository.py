@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
+import weakref
+import threading
 from functools import lru_cache
 from typing import Any
 
@@ -15,8 +18,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from .road_interest import min_interesting_complexity, min_interesting_curvature_peak
 from . import score_config
 from .section_config import SECTION_FIELDS
+from .sections import display_ref
 
 logger = logging.getLogger(__name__)
+_capabilities = weakref.WeakKeyDictionary()
+_capability_lock = threading.RLock()
+CAPABILITY_TTL_SECONDS = 60
 
 
 class PostGISConfigError(RuntimeError):
@@ -83,6 +90,8 @@ def get_engine() -> Engine:
 def reset_engine_cache() -> None:
     """Clear the cached engine; intended for tests and environment changes."""
     get_engine.cache_clear()
+    with _capability_lock:
+        _capabilities.clear()
 
 
 def _as_dict(value: Any) -> dict[str, Any] | None:
@@ -160,6 +169,8 @@ def road_summary_from_row(row: Any) -> dict[str, Any]:
             result['hairpin_count'] = int(row.hairpin_count)
     if section_row(row):
         result.update({key: getattr(row, key) for key in SECTION_FIELDS})
+        ref=display_ref(getattr(row,'ref',None))
+        if ref:result['subtitle']=ref+' · '+row.subtitle.rsplit(' · ',1)[-1]
     return result
 
 
@@ -299,11 +310,11 @@ DETAIL_SQL = text(
     from roads r
     left join road_details d on d.road_id = r.id
     where (
-      cast(:road_id as uuid) is not null
-      and r.id = cast(:road_id as uuid)
+      cast(:road_id as text) is not null
+      and (r.id::text = :road_id or r.stable_id = :road_id)
     )
        or (
-         cast(:road_id as uuid) is null
+         cast(:road_id as text) is null
          and cast(:road_name as text) is not null
          and r.road_name = cast(:road_name as text)
        )
@@ -323,8 +334,17 @@ SCORE_CAPABILITIES_SQL = text("""
 
 
 def available_columns(conn):
-    return {(getattr(r,'table_name',None),getattr(r,'column_name',None))
-            for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+    engine = getattr(conn,'engine',None)
+    now = time.monotonic()
+    with _capability_lock:
+        cached = _capabilities.get(engine) if engine is not None else None
+        if cached and now-cached[0] < CAPABILITY_TTL_SECONDS:
+            return cached[1]
+        columns = {(getattr(r,'table_name',None),getattr(r,'column_name',None))
+                   for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+        if engine is not None:
+            _capabilities[engine] = (now,columns)
+        return columns
 
 
 def supports_turn_scores(conn, columns=None):
@@ -354,7 +374,7 @@ def _scored_discovery_sql():
           or coalesce(road_search.fd_overall, 1) >= :min_interesting_complexity
         )'''
     ready = _valid_score_sql('road_search')
-    source = source.replace(legacy_filter, f'(({ready} and road_search.label_step >= :min_step) or (not {ready} and {legacy_filter}))')
+    source = source.replace(legacy_filter, f'(({ready} and road_search.label_step >= :min_step) or (not :strict_min_step and not {ready} and {legacy_filter}))')
     for alias in ('road_search', 'candidates'):
         valid = _valid_score_sql(alias)
         source = source.replace(f'order by {alias}.curvature_peak desc nulls last,',
@@ -376,6 +396,10 @@ def _with_sections(statement, detail=False):
     source = str(statement)
     if detail:
         source = source.replace('      r.score,\n','      r.score,\n'+''.join(f'      r.{key},\n' for key in SECTION_FIELDS))
+        source = source.replace('r.id::text = :road_id or r.stable_id = :road_id',
+            'r.id::text = :road_id or r.stable_id = :road_id or r.path_id = :road_id or r.parent_stretch_id = :road_id')
+        source = source.replace('    order by ', '    order by case when :road_id is not null then r.path_index end asc nulls last,\n'
+            '             case when :road_id is not null then r.section_index end asc nulls last,\n')
     else:
         # score has a trailing comma only on the scored statement.
         marker = '        road_search.score'+(',' if statement is SCORED_DISCOVERY_SQL else '')+'\n'
@@ -397,7 +421,7 @@ def query_roads_by_bbox(
     min_len_mi: float,
     min_speed_kph: float,
     max_roads: int = 50,
-    min_step: int = 2,
+    min_step: int | None = None,
 ) -> list[dict[str, Any]]:
     min_lon, min_lat, max_lon, max_lat = bbox
     base_params = {
@@ -410,7 +434,8 @@ def query_roads_by_bbox(
         "max_roads": max_roads,
         "min_interesting_curvature_peak": min_interesting_curvature_peak(),
         "min_interesting_complexity": min_interesting_complexity(),
-        "min_step": min_step,
+        "min_step": 2 if min_step is None else min_step,
+        "strict_min_step": min_step is not None,
     }
     candidate_limit = discovery_candidate_limit(max_roads)
     try:
