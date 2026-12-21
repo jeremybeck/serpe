@@ -165,6 +165,13 @@ batches never modify serving tables. A killed process may leave status running;
 after confirming it is no longer running, resume the identical run. Never mark
 all running rows failed indiscriminately. Reuse the command above to resume a
 failed staged load; committed staging progress is not reloaded.
+Check server sessions too: a killed client can leave its backend holding the
+advisory lock until its statement ends. Inspect before retrying; do not terminate
+unrelated sessions:
+
+```sh
+psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "select a.pid,a.state,a.query_start,left(a.query,120) from pg_stat_activity a join pg_locks l on l.pid=a.pid where a.datname=current_database() and l.locktype='advisory' and l.objid=739821401 and l.granted;"
+```
 If the client loses its response after commit, inspect the active run first.
 A completed run cannot be resumed; do not start a second replacement blindly.
 
@@ -180,6 +187,11 @@ Confirm exactly one active run matches `P4_RUN_ID`; road/detail/search counts eq
 the artifact row count, obsolete IDs are absent, and coverage belongs to that run.
 The latest attempt may fail independently of the active run: judge active data
 from `after.json` and `/api/status.postgis.dataset`, not the latest attempt alone.
+Status keeps its connection probe live, but caches the exact dataset census for
+60seconds (`observed_at` is its Unix timestamp). Publication changes the small
+coverage-row version token and invalidates that cache immediately. Manual/legacy
+edits without a coverage update may take up to60seconds to appear. A cold/expired
+census still incurs a full scan; repeated calls reuse it within the window.
 
 With `API_URL` set to the approved API origin, run:
 

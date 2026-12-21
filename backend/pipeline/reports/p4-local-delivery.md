@@ -6,6 +6,38 @@ The candidate adds a resumable full-dataset replacement and an
 No Render connection, production load, merge, deployment or paid-plan change was made.
 Independent QA and review remain required on the candidate SHA.
 
+## D1 remediation after independent QA
+
+Independent QA passed replacement, real SIGKILL/resume, runbook and data
+integrity, but blocked the original candidate because status scanned all roads
+on every request. Builder reproduction read66,093 buffers from disk and spilled
+a10MB sort, taking1735.5ms. This was a real public-endpoint regression.
+
+The exact dataset census is now cached per Engine/process for60seconds, using
+the same bounded-freshness approach as capability detection. Every request still
+probes the connection. A lightweight coverage name/run/xmin token invalidates
+the cache immediately when an atomic replacement publishes; manual/legacy edits
+without a coverage update appear within60seconds. `observed_at` (Unix timestamp)
+and `cache_ttl_seconds` expose that bound. Engine reset clears the cache.
+Cold/expired requests still scan roads, and a process restart has a cold census;
+this change limits repeated scans, not the cost of a cold inventory.
+
+The new regression failed before the fix and now passes. It verifies no roads
+query across repeated cached calls, a live connection probe even with cached
+data, immediate publication invalidation, TTL refresh of mixed/untracked rows
+and cache reset. All nine original PostGIS tests also pass (ten total).
+
+On the actual145,039-row Colorado database, a30-call read-only guard recorded
+zero roads queries and cached p952.89ms (asserted below100ms); the first census
+was437.39ms. A fresh one-worker HTTP profile recorded status p952.61ms,
+concurrency4 p95571.31ms and sampled API RSS376.7MiB. Front Range p95901.70ms
+in that run is also retained: small integration tests overlapped part of the
+profile on the shared container, so it is not evidence of a browse speedup.
+All original raw measurements below remain unchanged. The new advisory-lock
+inspection command in the runbook was executed against local PostGIS.
+Final backend suite:176 passed,1 existing opt-in skip; PostGIS10 passed.
+Fresh independent delta QA and review remain pending.
+
 ## Fresh regional artifact
 
 Pinned Geofabrik 261220 Colorado (replication timestamp2026-12-20T21:21:20Z),

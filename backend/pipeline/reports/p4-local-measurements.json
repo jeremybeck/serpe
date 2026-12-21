@@ -1348,5 +1348,156 @@
       "baseline_database_bytes": 38572901440,
       "replacement_peak_database_bytes": 77843754489
     }
+  },
+  "d1_remediation": {
+    "capacity": {
+      "database_before": {
+        "database": "serpe_p4",
+        "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+        "schema_capabilities": {
+          "001": true,
+          "002": true,
+          "003": true,
+          "004": true,
+          "005": true,
+          "006": true,
+          "007": true,
+          "008": true,
+          "009": true
+        },
+        "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+        "ready_for_006": true,
+        "ready_for_replace": true,
+        "extensions": {
+          "plpgsql": "1.0",
+          "postgis": "3.5.2",
+          "postgis_topology": "3.5.2",
+          "fuzzystrmatch": "1.2",
+          "postgis_tiger_geocoder": "3.5.2",
+          "pgcrypto": "1.3",
+          "pg_trgm": "1.6"
+        },
+        "row_counts": {
+          "roads": 145039,
+          "road_details": 145039,
+          "road_search": 145039,
+          "road_segments": 0,
+          "coverage_areas": 1
+        },
+        "active_runs": [
+          {
+            "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+            "roads": 145039
+          }
+        ],
+        "relation_bytes": {
+          "road_replace_staging": 26714112,
+          "coverage_areas": 40960,
+          "road_segments": 57344,
+          "pipeline_runs": 32768,
+          "road_replace_runs": 32768,
+          "roads": 910680064,
+          "spatial_ref_sys": 7315456,
+          "road_search": 466001920,
+          "road_details": 567992320
+        },
+        "database_bytes": 1992739987,
+        "road_extent": [
+          -109.3304634,
+          36.80833340000001,
+          -101.69689699999999,
+          41.48993089999999
+        ],
+        "coverage_extent": [
+          -109.0631,
+          36.98943,
+          -102.0355,
+          41.00388
+        ],
+        "settings": {
+          "shared_buffers": "128MB",
+          "work_mem": "4MB",
+          "maintenance_work_mem": "64MB",
+          "max_connections": "100"
+        }
+      },
+      "latency_30_warm_calls": {
+        "front_range_z8": {
+          "p95_ms": 901.6957910498604,
+          "min_ms": 196.05170807335526,
+          "max_ms": 1219.7392500238493
+        },
+        "selected_section": {
+          "p95_ms": 15.884291962720454,
+          "min_ms": 10.394667042419314,
+          "max_ms": 16.15233300253749
+        },
+        "literal_search": {
+          "p95_ms": 6.985291955061257,
+          "min_ms": 4.043583059683442,
+          "max_ms": 7.485916023142636
+        },
+        "coverage": {
+          "p95_ms": 4.330166964791715,
+          "min_ms": 2.6927500730380416,
+          "max_ms": 7.124333991669118
+        },
+        "status": {
+          "p95_ms": 2.607082948088646,
+          "min_ms": 2.022958011366427,
+          "max_ms": 5.2319999085739255
+        }
+      },
+      "concurrency4": {
+        "requests": 80,
+        "p95_ms": 571.3112920057029,
+        "max_ms": 613.3088750066236
+      },
+      "api_peak_rss_bytes_master_plus_one_worker": 394952704,
+      "api_memory_samples": 574,
+      "below_starter_512MiB": true,
+      "front_range_roads": 74,
+      "front_range_wire_bytes": 27892,
+      "content_encoding": "gzip",
+      "front_range_within_2MiB": true,
+      "database_cgroup": "1073741824\n1074286592\nlow 0\nhigh 0\nmax 58426\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "database_stats": {
+        "BlockIO": "10GB / 14.6GB",
+        "CPUPerc": "9.82%",
+        "Container": "serpe-postgis-p4-int74",
+        "ID": "faa1347b845f",
+        "MemPerc": "47.89%",
+        "MemUsage": "490.4MiB / 1GiB",
+        "Name": "serpe-postgis-p4-int74",
+        "NetIO": "716MB / 37.6MB",
+        "PIDs": "10"
+      },
+      "limits": "Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA."
+    },
+    "guard": {
+      "dataset": {
+        "road_count": 145039,
+        "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+        "mixed_runs": false,
+        "untracked_roads": 0,
+        "regions": [
+          "colorado"
+        ],
+        "observed_at": 1797881191.536236,
+        "cache_ttl_seconds": 60
+      },
+      "cold_census_ms": 437.3883339576423,
+      "cached_30_p95_ms": 2.8900420293211937,
+      "cached_road_queries": [],
+      "cached_queries": [
+        "select 1",
+        "select name,pipeline_run_id,xmin::text from coverage_areas order by name",
+        "select to_regclass('roads'),to_regclass('coverage_areas')"
+      ],
+      "regression_bound_ms": 100,
+      "limits": "Real local Colorado DB. Cold census remains a full scan; cache60s, coverage token invalidates publication."
+    },
+    "cold_query_reproduction_ms": 1735.517,
+    "limits": "Cold/expired census still scans roads. Cache60s; coverage version token invalidates publication immediately; manual edits refresh by TTL."
   }
 }

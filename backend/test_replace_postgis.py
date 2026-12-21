@@ -6,7 +6,7 @@ import subprocess
 
 import geopandas as gpd
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from pipeline import load_roads_to_postgis as loader
 from pipeline.replace_roads import replace_dataset
@@ -182,3 +182,44 @@ def test_status_empty_and_mixed_untracked_rows_are_honest(engine,data,monkeypatc
         conn.execute(text('update roads set pipeline_run_id=null where id=(select id from roads limit 1)'))
     dataset=road_repository.health_check()['dataset']
     assert dataset['pipeline_run_id'] is None and dataset['mixed_runs'] and dataset['untracked_roads']==1
+
+
+def test_status_summary_is_cached_but_health_and_publication_are_live(engine,data,monkeypatch):
+    active=seed(engine,data)
+    monkeypatch.setenv('DATABASE_URL',URL)
+    from core import road_repository
+    road_repository.reset_engine_cache()
+    clock=[1000.]
+    monkeypatch.setattr(road_repository.time,'monotonic',lambda:clock[0])
+    statements=[]
+    fail_health=[False]
+    db=road_repository.get_engine()
+    def record(_conn,_cursor,statement,_params,_context,_many):
+        statements.append(statement)
+        if fail_health[0] and statement.strip().lower()=='select 1':
+            raise RuntimeError('connection failed with a populated dataset cache')
+    event.listen(db,'before_cursor_execute',record)
+    try:
+        assert road_repository.health_check()['dataset']['pipeline_run_id']==active
+        statements.clear()
+        for _ in range(3):
+            assert road_repository.health_check()['dataset']['pipeline_run_id']==active
+        assert not any('from roads' in query.lower() for query in statements)
+        assert sum(query.strip().lower()=='select 1' for query in statements)>=3
+        # Publishing coverage changes the token, so the new run is visible even
+        # before TTL expiry. Arbitrary/manual data edits refresh within the TTL.
+        newer,_=replace_dataset(engine,data[1],data[2],'test')
+        assert road_repository.health_check()['dataset']['pipeline_run_id']==newer
+        with engine.begin() as conn:
+            conn.execute(text('update roads set pipeline_run_id=null where id=(select id from roads limit 1)'))
+        clock[0]+=61
+        status=road_repository.health_check()['dataset']
+        assert status['pipeline_run_id'] is None and status['mixed_runs'] and status['untracked_roads']==1
+        # A cached census must never turn a failed connection probe green.
+        fail_health[0]=True
+        assert road_repository.health_check()['available'] is False
+        fail_health[0]=False
+        road_repository.reset_engine_cache()
+        assert road_repository.health_check()['dataset']['untracked_roads']==1
+    finally:
+        event.remove(db,'before_cursor_execute',record)
