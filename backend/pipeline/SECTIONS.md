@@ -60,8 +60,10 @@ linked from the OpenRig P3 slice proof.
 Apply forward migrations001–008 to an isolated local PostGIS database. The loader
 accepts `--coverage backend/data/p3/coverage.geojson` with the section Parquet;
 it writes `coverage_areas` and ties it to the run. Each road stable_id is its
-section_id. Nullable fields preserve old rows. Loading remains upsert-only;
-P4 owns replacement, so do not mix sections into an old production dataset.
+section_id. Nullable fields preserve old rows. Default loading is upsert-only;
+P4's explicit `--replace` mode publishes a complete scored section dataset
+atomically. Follow the [owner runbook](../../docs/road-browse-production-load.md);
+do not mix sections into an old production dataset with the default upsert.
 
 Discovery/details probe both tables before selecting section columns. Missing
 008 and NULL/incomplete section fields retain today's response shape; P2's

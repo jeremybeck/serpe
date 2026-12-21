@@ -8,6 +8,10 @@ P3 adds county sections and coverage via migration008; see [section policy,
 sources and reproduction](SECTIONS.md). Current loader requires001–008.
 A1 adds the section browse API and optional trigram migration009; see
 [API contract, compatibility and local verification](BROWSE_API.md).
+P4 adds explicit atomic dataset replacement and the owner-operated
+[production load runbook](../../docs/road-browse-production-load.md). Default
+upserts remain available for local fixtures; new production section datasets
+must use `--replace`, never an incremental upsert over old identities.
 
 Regenerate the input with `osmium_ingest.sh`: exports now include original way
 IDs (`--add-unique-id=type_id`) and OSM node IDs (`--attributes=way_nodes`).
@@ -75,6 +79,10 @@ identity and typed attributes as roads; raw attributes remain in roads.propertie
 Migration 005 adds nullable columns for existing rows; it does not backfill or
 replace the old dataset. Mixing a newly identified artifact with an old geometry
 hash dataset leaves old rows behind under the existing upsert-only loader.
-P4 owns the run-scoped replacement and production load; do not load this P1
-artifact into a live database as an incremental refresh. Merge/deployment and
-production data changes remain owner-controlled.
+Use P4's run-scoped replacement for a complete, scored section artifact with
+matching coverage. It stages durably, validates, and publishes roads, details,
+search, coverage and run status in one transaction. `--stage-only` leaves the
+old data live; `--resume-run <uuid>` requires identical input/options and the
+same base dataset. See the runbook for backup, inspection, recovery and pruning.
+Do not load a P1 artifact into a live database as an incremental refresh.
+Merge/deployment and production data changes remain owner-controlled.

@@ -2,6 +2,12 @@
 
 This runbook deploys Serpe on Render as a PostGIS-backed Flask API, React static site, and managed Postgres database. Do not commit Render credentials or database URLs.
 
+For the P1–P3 scored section dataset and Road Browse switch-on, use
+[the production data-load runbook](road-browse-production-load.md). It supersedes
+the incremental upsert/failed-load guidance below for that rollout and requires
+backup, durable staging, atomic replacement and tested recovery. Production
+loads, merges and deployments are owner-operated.
+
 ## Topology
 
 `render.yaml` defines:

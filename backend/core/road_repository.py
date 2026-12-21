@@ -504,7 +504,16 @@ def health_check() -> dict[str, Any]:
     try:
         with get_engine().connect() as conn:
             conn.execute(text("select 1")).scalar_one()
-        return {"configured": True, "available": True}
+            dataset = None
+            if conn.execute(text("select to_regclass('roads')")).scalar_one():
+                row = conn.execute(text('''select count(*) as road_count,
+                  count(*) filter(where pipeline_run_id is null) as untracked_roads,
+                  coalesce(array_remove(array_agg(distinct pipeline_run_id::text),null),'{}'::text[]) as runs,
+                  coalesce(array_remove(array_agg(distinct region),null),'{}'::text[]) as regions from roads''')).one()
+                dataset = {'road_count':row.road_count, 'pipeline_run_id':row.runs[0] if len(row.runs)==1 and not row.untracked_roads else None,
+                           'mixed_runs':len(row.runs)>1 or bool(row.runs and row.untracked_roads),
+                           'untracked_roads':row.untracked_roads, 'regions':row.regions}
+        return {"configured": True, "available": True, "dataset":dataset}
     except Exception as exc:
         logger.warning("PostGIS health check failed: %s", exc)
         return {"configured": True, "available": False, "error": exc.__class__.__name__}

@@ -1,0 +1,1352 @@
+{
+  "build_steps": {
+    "merge": {
+      "command": [
+        "osmium",
+        "merge",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/colorado-261220.osm.pbf",
+        "-o",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/region.osm.pbf"
+      ],
+      "seconds": 8.073646416887641,
+      "output_sha256": "c8b2b6ad0ec37ebf6a9aeb013b8183a0f5a8fd70cf0d65ad2bcff55c3711b4dc",
+      "bytes": 391191994
+    },
+    "ingest": {
+      "command": [
+        "bash",
+        "backend/pipeline/osmium_ingest.sh",
+        "--input",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/region.osm.pbf",
+        "--output-dir",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/ingest"
+      ],
+      "seconds": 9.367170709068887,
+      "output_sha256": "7f4dbdb2dc041e8462a77551d218941c252df600a732b1793626ca5aaf9ac786",
+      "bytes": 214901178
+    },
+    "paths": {
+      "command": [
+        "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+        "backend/pipeline/build_precomputed_roads.py",
+        "--input",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/ingest/roads.geojsonseq",
+        "--output",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/paths.parquet",
+        "--region",
+        "colorado"
+      ],
+      "seconds": 566.1456010000547,
+      "output_sha256": "0d9cae543d24075e31bfec6b801560dd1797a2910c6bb9ca6779d02cfb05bd9b",
+      "bytes": 100160748
+    },
+    "topology": {
+      "command": [
+        "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+        "backend/pipeline/build_junction_index.py",
+        "--pbf",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/region.osm.pbf",
+        "--output",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/junctions.sqlite"
+      ],
+      "seconds": 54.56417041702662,
+      "output_sha256": "74e4aea4a511295aa484af5c9a3cbc41d0f7310bb44d5af0c7a056631c898225",
+      "bytes": 70287360
+    },
+    "score": {
+      "command": [
+        "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+        "backend/pipeline/score_roads.py",
+        "--input",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/paths.parquet",
+        "--output",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/scored.parquet",
+        "--junction-index",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/junctions.sqlite"
+      ],
+      "seconds": 90.63398420799058,
+      "output_sha256": "738630aa8494e41dca739f500a9f211affee35766256e7a10df9e23344a19421",
+      "bytes": 170604372
+    },
+    "sections": {
+      "command": [
+        "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+        "backend/pipeline/build_sections.py",
+        "--input",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/scored.parquet",
+        "--output",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/sections.parquet",
+        "--counties",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int73/backend/data/p3/tl_2024_us_county.zip",
+        "--poly",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/region.poly",
+        "--junction-index",
+        "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/junctions.sqlite"
+      ],
+      "seconds": 168.29786062496714,
+      "output_sha256": "e098262aaf7d801b0455e5bf67d2c9ec4ef64164f4cdea85dacde634a0df9216",
+      "bytes": 191925659
+    }
+  },
+  "sources_colorado": [
+    {
+      "state": "colorado",
+      "url": "https://download.geofabrik.de/north-america/us/colorado-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado/colorado-261220.osm.pbf",
+      "bytes": 391192126,
+      "sha256": "7497d471fd083228b32f658f22114beb989fb4fa571ca0a744ee9bf73ea6d42a",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "c4c84e42a59d2322b4f711a6da3426c0763f918543e53520cd8ae85f3d032f76"
+    }
+  ],
+  "sources_west": [
+    {
+      "state": "alaska",
+      "url": "https://download.geofabrik.de/north-america/us/alaska-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/alaska-261220.osm.pbf",
+      "bytes": 144525600,
+      "sha256": "d85bdff86ba185e0cc6e0d5aedecc5fb067df2f3f9caadfd9218575b89122678",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "1d5eaf56504caf1605fdd6b82fc0b5b654b29b99bab8dd1a8360897fc071bda3"
+    },
+    {
+      "state": "arizona",
+      "url": "https://download.geofabrik.de/north-america/us/arizona-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/arizona-261220.osm.pbf",
+      "bytes": 308196595,
+      "sha256": "25beea9bd58fa1910e677aa6d3a36b32db54ed87f113a2f5803fb8eff84d2118",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "6b51b0ad2601cf92480063a9f334066a951baa223c1daa0b137ce64f004177a1"
+    },
+    {
+      "state": "california",
+      "url": "https://download.geofabrik.de/north-america/us/california-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/california-261220.osm.pbf",
+      "bytes": 1341598722,
+      "sha256": "ef6f0a7efd556f8eea5e8cdf5c81eb13c79a7a72feb017d5a96e568149b46e9c",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "5c1531044f1559a584f1435035d7bc7a81c0a72a33677f422e9fb64b2c91fcbf"
+    },
+    {
+      "state": "colorado",
+      "url": "https://download.geofabrik.de/north-america/us/colorado-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/colorado-261220.osm.pbf",
+      "bytes": 391192126,
+      "sha256": "7497d471fd083228b32f658f22114beb989fb4fa571ca0a744ee9bf73ea6d42a",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "c4c84e42a59d2322b4f711a6da3426c0763f918543e53520cd8ae85f3d032f76"
+    },
+    {
+      "state": "hawaii",
+      "url": "https://download.geofabrik.de/north-america/us/hawaii-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/hawaii-261220.osm.pbf",
+      "bytes": 27891119,
+      "sha256": "6d291cbe37b44e4bfdaad3e03770594ff215e38105c5a46cd2fe03e87e5cd12f",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "b6b749b705870adff705cd486ada9171f49b171196424e57cf62a175a6e26956"
+    },
+    {
+      "state": "idaho",
+      "url": "https://download.geofabrik.de/north-america/us/idaho-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/idaho-261220.osm.pbf",
+      "bytes": 131376834,
+      "sha256": "1c374e7968cf4de8bebf541dc3c4dbd4181aa7ead1ebf2880f5dccb5510a190b",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "0f11b22300271079bbf5c181da408b88fb6a569827adf740e2ba24c92ceb2482"
+    },
+    {
+      "state": "montana",
+      "url": "https://download.geofabrik.de/north-america/us/montana-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/montana-261220.osm.pbf",
+      "bytes": 102133414,
+      "sha256": "073aa9e9fe9a8be8d825e16701fc0678935f9fd933cfac0c5387a32cb2f31f5f",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "4ef43cd229801d7bb629fe1c30b2957b7931fd705a4b68737f770c788c046cee"
+    },
+    {
+      "state": "nevada",
+      "url": "https://download.geofabrik.de/north-america/us/nevada-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/nevada-261220.osm.pbf",
+      "bytes": 124647580,
+      "sha256": "a6fec368afc531356e00f3b2dd2b7a7323e3d384dc129ae9f0e28cc5d9022b20",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "e9285bcee0de758c7211ca7431ac96b0d0b53b42a6bf33be4c23668120ba358b"
+    },
+    {
+      "state": "new-mexico",
+      "url": "https://download.geofabrik.de/north-america/us/new-mexico-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/new-mexico-261220.osm.pbf",
+      "bytes": 137248129,
+      "sha256": "f58dc59ce91c3fe2a048236ff1c41d108e21f5d7f42776dadf5b0632c012d181",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "28ee7a24d4c52eaa0b15101de9e426f017113df387ffe04e34f6f9e108445be7"
+    },
+    {
+      "state": "oregon",
+      "url": "https://download.geofabrik.de/north-america/us/oregon-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/oregon-261220.osm.pbf",
+      "bytes": 256455567,
+      "sha256": "ec53175b95687ac20a1df2d3c41a4ae080e5e8fc6dc0bd003f4bb36be5176452",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "096b7b714628e4fae8085c561003cfa01dcb34e84fec4daa118c17c99cd48bf5"
+    },
+    {
+      "state": "utah",
+      "url": "https://download.geofabrik.de/north-america/us/utah-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/utah-261220.osm.pbf",
+      "bytes": 173292045,
+      "sha256": "435e3503f1b0b9aa3b0b2da2fb6b22055aaa9391c3e06eaa7fd48f1e2ba25484",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "186ff0b720f65a9032df6a8afe472b4b556ae6964f486fe7cae09d2d7e0d7975"
+    },
+    {
+      "state": "washington",
+      "url": "https://download.geofabrik.de/north-america/us/washington-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/washington-261220.osm.pbf",
+      "bytes": 367530531,
+      "sha256": "1cb92462a4d24dd845374e77a11984c42147e0cda7c4e4d88bfa3c3a301f21a3",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "9b61b3551b35e747adae77d57a7f299998be331815afbac8ec4dcd44f9dfdd59"
+    },
+    {
+      "state": "wyoming",
+      "url": "https://download.geofabrik.de/north-america/us/wyoming-261220.osm.pbf",
+      "pbf": "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/us-west/wyoming-261220.osm.pbf",
+      "bytes": 96642224,
+      "sha256": "b4fd4e2a32e737541067caac505f09618fcbce190b319f5aef13685d92251b02",
+      "timestamp": "2026-12-20T21:21:20Z",
+      "poly_sha256": "e9663f51a96e4cf70ed2175abdc23f01d54b9db4e9c9e94c39c811224d6b6495"
+    }
+  ],
+  "replacement": {
+    "input_sha256": "e098262aaf7d801b0455e5bf67d2c9ec4ef64164f4cdea85dacde634a0df9216",
+    "input_rows": 145039,
+    "published_run": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+    "stage_seconds_including_failure_and_resume": 195.2024604169419,
+    "publish_seconds": 283.8008956250269,
+    "injected_failure_after_staged_rows": 73000,
+    "resumed_same_run": true,
+    "before": {
+      "database": "serpe_p4",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": true,
+        "007": true,
+        "008": true,
+        "009": true
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": true,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "postgis_topology": "3.5.2",
+        "fuzzystrmatch": "1.2",
+        "postgis_tiger_geocoder": "3.5.2",
+        "pgcrypto": "1.3",
+        "pg_trgm": "1.6"
+      },
+      "row_counts": {
+        "roads": 145044,
+        "road_details": 145044,
+        "road_search": 145044,
+        "road_segments": 0,
+        "coverage_areas": 1
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "0cf2a8e1-23f6-4abf-8e54-7034f54a0f17",
+          "roads": 145044
+        }
+      ],
+      "relation_bytes": {
+        "coverage_areas": 40960,
+        "road_segments": 57344,
+        "pipeline_runs": 32768,
+        "roads": 476536832,
+        "spatial_ref_sys": 7315456,
+        "road_search": 440647680,
+        "road_details": 284532736
+      },
+      "database_bytes": 1222667411,
+      "road_extent": [
+        -109.3304634,
+        36.80833340000001,
+        -101.69689699999999,
+        41.48993089999999
+      ],
+      "coverage_extent": [
+        -109.0631,
+        36.98943,
+        -102.0355,
+        41.00388
+      ],
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "after": {
+      "database": "serpe_p4",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": true,
+        "007": true,
+        "008": true,
+        "009": true
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": true,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "postgis_topology": "3.5.2",
+        "fuzzystrmatch": "1.2",
+        "postgis_tiger_geocoder": "3.5.2",
+        "pgcrypto": "1.3",
+        "pg_trgm": "1.6"
+      },
+      "row_counts": {
+        "roads": 145039,
+        "road_details": 145039,
+        "road_search": 145039,
+        "road_segments": 0,
+        "coverage_areas": 1
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+          "roads": 145039
+        }
+      ],
+      "relation_bytes": {
+        "road_replace_staging": 502079488,
+        "coverage_areas": 40960,
+        "road_segments": 57344,
+        "pipeline_runs": 32768,
+        "road_replace_runs": 32768,
+        "roads": 910573568,
+        "spatial_ref_sys": 7315456,
+        "road_search": 465797120,
+        "road_details": 567959552
+      },
+      "database_bytes": 2467458195,
+      "road_extent": [
+        -109.3304634,
+        36.80833340000001,
+        -101.69689699999999,
+        41.48993089999999
+      ],
+      "coverage_extent": [
+        -109.0631,
+        36.98943,
+        -102.0355,
+        41.00388
+      ],
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "peak_database_bytes_sampled": 2467458195,
+    "peak_volume_bytes_sampled": 3820397659,
+    "old_observations": 128,
+    "new_observations": 3,
+    "mixed_observations": 0,
+    "observer_errors": [],
+    "cgroup_memory": "1073741824\n1074286592\nlow 0\nhigh 0\nmax 48621\noom 0\noom_kill 0\noom_group_kill 0\n"
+  },
+  "before": {
+    "database_before": {
+      "database": "serpe_p4",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": true,
+        "007": true,
+        "008": true,
+        "009": true
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": true,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "postgis_topology": "3.5.2",
+        "fuzzystrmatch": "1.2",
+        "postgis_tiger_geocoder": "3.5.2",
+        "pgcrypto": "1.3",
+        "pg_trgm": "1.6"
+      },
+      "row_counts": {
+        "roads": 145044,
+        "road_details": 145044,
+        "road_search": 145044,
+        "road_segments": 0,
+        "coverage_areas": 1
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "0cf2a8e1-23f6-4abf-8e54-7034f54a0f17",
+          "roads": 145044
+        }
+      ],
+      "relation_bytes": {
+        "coverage_areas": 40960,
+        "road_segments": 57344,
+        "pipeline_runs": 32768,
+        "roads": 476536832,
+        "spatial_ref_sys": 7315456,
+        "road_search": 440647680,
+        "road_details": 284532736
+      },
+      "database_bytes": 1222667411,
+      "road_extent": [
+        -109.3304634,
+        36.80833340000001,
+        -101.69689699999999,
+        41.48993089999999
+      ],
+      "coverage_extent": [
+        -109.0631,
+        36.98943,
+        -102.0355,
+        41.00388
+      ],
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "latency_30_warm_calls": {
+      "front_range_z8": {
+        "p95_ms": 516.1354580195621,
+        "min_ms": 215.93462501186877,
+        "max_ms": 520.3669160837308
+      },
+      "selected_section": {
+        "p95_ms": 23.136458010412753,
+        "min_ms": 14.131875010207295,
+        "max_ms": 76.83591695968062
+      },
+      "literal_search": {
+        "p95_ms": 14.04012506827712,
+        "min_ms": 6.6382079385221004,
+        "max_ms": 77.0158750237897
+      },
+      "coverage": {
+        "p95_ms": 9.455999941565096,
+        "min_ms": 3.6757499910891056,
+        "max_ms": 9.569125017151237
+      },
+      "status": {
+        "p95_ms": 584.1068329755217,
+        "min_ms": 211.20799996424466,
+        "max_ms": 696.9540419522673
+      }
+    },
+    "concurrency4": {
+      "requests": 80,
+      "p95_ms": 1006.8559589562938,
+      "max_ms": 1073.031667037867
+    },
+    "api_peak_rss_bytes_master_plus_one_worker": 395935744,
+    "api_memory_samples": 950,
+    "below_starter_512MiB": true,
+    "front_range_roads": 74,
+    "front_range_wire_bytes": 27900,
+    "content_encoding": "gzip",
+    "database_cgroup": "1073741824\n584437760\nlow 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+    "database_stats": {
+      "BlockIO": "102MB / 192MB",
+      "CPUPerc": "14.89%",
+      "Container": "serpe-postgis-p4-int74",
+      "ID": "d81c63a2335a",
+      "MemPerc": "21.57%",
+      "MemUsage": "220.9MiB / 1GiB",
+      "Name": "serpe-postgis-p4-int74",
+      "NetIO": "4.28MB / 24.2MB",
+      "PIDs": "10"
+    },
+    "limits": "Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA."
+  },
+  "immediate_after": {
+    "database_before": {
+      "database": "serpe_p4",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": true,
+        "007": true,
+        "008": true,
+        "009": true
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": true,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "postgis_topology": "3.5.2",
+        "fuzzystrmatch": "1.2",
+        "postgis_tiger_geocoder": "3.5.2",
+        "pgcrypto": "1.3",
+        "pg_trgm": "1.6"
+      },
+      "row_counts": {
+        "roads": 145039,
+        "road_details": 145039,
+        "road_search": 145039,
+        "road_segments": 0,
+        "coverage_areas": 1
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+          "roads": 145039
+        }
+      ],
+      "relation_bytes": {
+        "road_replace_staging": 502079488,
+        "coverage_areas": 40960,
+        "road_segments": 57344,
+        "pipeline_runs": 32768,
+        "road_replace_runs": 32768,
+        "roads": 910581760,
+        "spatial_ref_sys": 7315456,
+        "road_search": 465969152,
+        "road_details": 567967744
+      },
+      "database_bytes": 2467941523,
+      "road_extent": [
+        -109.3304634,
+        36.80833340000001,
+        -101.69689699999999,
+        41.48993089999999
+      ],
+      "coverage_extent": [
+        -109.0631,
+        36.98943,
+        -102.0355,
+        41.00388
+      ],
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "latency_30_warm_calls": {
+      "front_range_z8": {
+        "p95_ms": 696.1956660961732,
+        "min_ms": 181.8728749640286,
+        "max_ms": 887.9303750582039
+      },
+      "selected_section": {
+        "p95_ms": 14.86795803066343,
+        "min_ms": 9.402583003975451,
+        "max_ms": 15.37074998486787
+      },
+      "literal_search": {
+        "p95_ms": 7.888750056736171,
+        "min_ms": 3.920332994312048,
+        "max_ms": 9.667917038314044
+      },
+      "coverage": {
+        "p95_ms": 8.243583957664669,
+        "min_ms": 3.105666022747755,
+        "max_ms": 12.952584074810147
+      },
+      "status": {
+        "p95_ms": 703.8050839910284,
+        "min_ms": 231.35708295740187,
+        "max_ms": 805.0538339884952
+      }
+    },
+    "concurrency4": {
+      "requests": 80,
+      "p95_ms": 1249.6523750014603,
+      "max_ms": 1316.2907920777798
+    },
+    "api_peak_rss_bytes_master_plus_one_worker": 410419200,
+    "api_memory_samples": 729,
+    "below_starter_512MiB": true,
+    "front_range_roads": 74,
+    "front_range_wire_bytes": 27892,
+    "content_encoding": "gzip",
+    "front_range_within_2MiB": true,
+    "database_cgroup": "1073741824\n1074286592\nlow 0\nhigh 0\nmax 52539\noom 0\noom_kill 0\noom_group_kill 0\n",
+    "database_stats": {
+      "BlockIO": "8.71GB / 13.1GB",
+      "CPUPerc": "17.70%",
+      "Container": "serpe-postgis-p4-int74",
+      "ID": "faa1347b845f",
+      "MemPerc": "47.21%",
+      "MemUsage": "483.4MiB / 1GiB",
+      "Name": "serpe-postgis-p4-int74",
+      "NetIO": "710MB / 16.2MB",
+      "PIDs": "8"
+    },
+    "limits": "Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA."
+  },
+  "maintained": {
+    "database_before": {
+      "database": "serpe_p4",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": true,
+        "007": true,
+        "008": true,
+        "009": true
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": true,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "postgis_topology": "3.5.2",
+        "fuzzystrmatch": "1.2",
+        "postgis_tiger_geocoder": "3.5.2",
+        "pgcrypto": "1.3",
+        "pg_trgm": "1.6"
+      },
+      "row_counts": {
+        "roads": 145039,
+        "road_details": 145039,
+        "road_search": 145039,
+        "road_segments": 0,
+        "coverage_areas": 1
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+          "roads": 145039
+        }
+      ],
+      "relation_bytes": {
+        "road_replace_staging": 26714112,
+        "coverage_areas": 40960,
+        "road_segments": 57344,
+        "pipeline_runs": 32768,
+        "road_replace_runs": 32768,
+        "roads": 910680064,
+        "spatial_ref_sys": 7315456,
+        "road_search": 466001920,
+        "road_details": 567992320
+      },
+      "database_bytes": 1992739987,
+      "road_extent": [
+        -109.3304634,
+        36.80833340000001,
+        -101.69689699999999,
+        41.48993089999999
+      ],
+      "coverage_extent": [
+        -109.0631,
+        36.98943,
+        -102.0355,
+        41.00388
+      ],
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "latency_30_warm_calls": {
+      "front_range_z8": {
+        "p95_ms": 496.0736249340698,
+        "min_ms": 145.6248330650851,
+        "max_ms": 614.6135840099305
+      },
+      "selected_section": {
+        "p95_ms": 15.714250039309263,
+        "min_ms": 9.507542010396719,
+        "max_ms": 17.199457972310483
+      },
+      "literal_search": {
+        "p95_ms": 14.95004107709974,
+        "min_ms": 4.219874972477555,
+        "max_ms": 16.66970900259912
+      },
+      "coverage": {
+        "p95_ms": 5.918500013649464,
+        "min_ms": 2.9370839474722743,
+        "max_ms": 6.335541023872793
+      },
+      "status": {
+        "p95_ms": 805.3438339848071,
+        "min_ms": 279.60258396342397,
+        "max_ms": 897.4539999617264
+      }
+    },
+    "concurrency4": {
+      "requests": 80,
+      "p95_ms": 1041.8706249911338,
+      "max_ms": 1284.6974158892408
+    },
+    "api_peak_rss_bytes_master_plus_one_worker": 414138368,
+    "api_memory_samples": 742,
+    "below_starter_512MiB": true,
+    "front_range_roads": 74,
+    "front_range_wire_bytes": 27892,
+    "content_encoding": "gzip",
+    "front_range_within_2MiB": true,
+    "database_cgroup": "1073741824\n1074286592\nlow 0\nhigh 0\nmax 58426\noom 0\noom_kill 0\noom_group_kill 0\n",
+    "database_stats": {
+      "BlockIO": "9.98GB / 14.5GB",
+      "CPUPerc": "13.76%",
+      "Container": "serpe-postgis-p4-int74",
+      "ID": "faa1347b845f",
+      "MemPerc": "46.71%",
+      "MemUsage": "478.3MiB / 1GiB",
+      "Name": "serpe-postgis-p4-int74",
+      "NetIO": "711MB / 27.1MB",
+      "PIDs": "8"
+    },
+    "limits": "Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA."
+  },
+  "direct_immediate": {
+    "source": "working-checkout",
+    "mode": "browse",
+    "iterations": 30,
+    "warmup": 3,
+    "regions": {
+      "golden_25km": {
+        "p95_ms": 777.3362499428913,
+        "min_ms": 108.47733297850937,
+        "max_ms": 795.6614160211757,
+        "rows": 17
+      },
+      "la_25km": {
+        "p95_ms": 296.5964169707149,
+        "min_ms": 3.175874939188361,
+        "max_ms": 303.68866701610386,
+        "rows": 0
+      },
+      "front_range_z8": {
+        "p95_ms": 2000.9185000089929,
+        "min_ms": 108.56504191178828,
+        "max_ms": 2694.8829580796883,
+        "rows": 74
+      }
+    }
+  },
+  "direct_maintained": {
+    "source": "working-checkout",
+    "mode": "browse",
+    "iterations": 30,
+    "warmup": 3,
+    "regions": {
+      "golden_25km": {
+        "p95_ms": 49.83733396511525,
+        "min_ms": 12.03504204750061,
+        "max_ms": 50.12091598473489,
+        "rows": 17
+      },
+      "la_25km": {
+        "p95_ms": 3.377542016096413,
+        "min_ms": 3.05649999063462,
+        "max_ms": 3.377665998414159,
+        "rows": 0
+      },
+      "front_range_z8": {
+        "p95_ms": 577.4592499947175,
+        "min_ms": 132.33095791656524,
+        "max_ms": 723.8857089541852,
+        "rows": 74
+      }
+    }
+  },
+  "runbook_walkthrough": {
+    "old_run": "d7172b48-8c04-47ee-9726-26ed9a226b03",
+    "published_run": "4fb3a2a0-3214-43f1-88e9-299e7c0fcd57",
+    "backup_sha256": "f33435975f6360d27270c9630509522a3724bdaf7be8c7c0e73e7cc300fbb26e",
+    "backup_content_sha256": "ce413c258fda8dda78cad32f953fd29f10dc43eb821d15039ba3de7c59d758c5",
+    "before": {
+      "database": "serpe_p4_walk_1797876493",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": false,
+        "007": false,
+        "008": false,
+        "009": false
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": false,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "pgcrypto": "1.3"
+      },
+      "row_counts": {
+        "roads": 1,
+        "road_details": 1,
+        "road_search": 1,
+        "road_segments": 0
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "d7172b48-8c04-47ee-9726-26ed9a226b03",
+          "roads": 1
+        }
+      ],
+      "relation_bytes": {
+        "roads": 196608,
+        "spatial_ref_sys": 7315456,
+        "road_segments": 57344,
+        "road_search": 155648,
+        "road_details": 32768,
+        "pipeline_runs": 32768
+      },
+      "database_bytes": 16368143,
+      "road_extent": [
+        -105.4,
+        39.7,
+        -105.3,
+        39.72
+      ],
+      "coverage_extent": null,
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "after": {
+      "database": "serpe_p4_walk_1797876493",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": true,
+        "007": true,
+        "008": true,
+        "009": true
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": true,
+      "extensions": {
+        "plpgsql": "1.0",
+        "postgis": "3.5.2",
+        "pgcrypto": "1.3",
+        "pg_trgm": "1.6"
+      },
+      "row_counts": {
+        "roads": 400,
+        "road_details": 400,
+        "road_search": 400,
+        "road_segments": 0,
+        "coverage_areas": 1
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "4fb3a2a0-3214-43f1-88e9-299e7c0fcd57",
+          "roads": 400
+        }
+      ],
+      "relation_bytes": {
+        "roads": 1277952,
+        "coverage_areas": 40960,
+        "spatial_ref_sys": 7315456,
+        "road_replace_staging": 892928,
+        "road_segments": 57344,
+        "road_search": 974848,
+        "road_details": 483328,
+        "road_replace_runs": 32768,
+        "pipeline_runs": 32768
+      },
+      "database_bytes": 20171923,
+      "road_extent": [
+        -105.4,
+        39.7,
+        -105.265,
+        39.825
+      ],
+      "coverage_extent": [
+        -109.0,
+        37.0,
+        -102.0,
+        41.0
+      ],
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "rollback": {
+      "database": "serpe_p4_walk_1797876493_recovery",
+      "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+      "schema_capabilities": {
+        "001": true,
+        "002": true,
+        "003": true,
+        "004": true,
+        "005": true,
+        "006": false,
+        "007": false,
+        "008": false,
+        "009": false
+      },
+      "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+      "ready_for_006": true,
+      "ready_for_replace": false,
+      "extensions": {
+        "plpgsql": "1.0",
+        "pgcrypto": "1.3",
+        "postgis": "3.5.2"
+      },
+      "row_counts": {
+        "roads": 1,
+        "road_details": 1,
+        "road_search": 1,
+        "road_segments": 0
+      },
+      "active_runs": [
+        {
+          "pipeline_run_id": "d7172b48-8c04-47ee-9726-26ed9a226b03",
+          "roads": 1
+        }
+      ],
+      "relation_bytes": {
+        "road_details": 32768,
+        "road_search": 155648,
+        "pipeline_runs": 32768,
+        "roads": 196608,
+        "road_segments": 57344,
+        "spatial_ref_sys": 7307264
+      },
+      "database_bytes": 16493715,
+      "road_extent": [
+        -105.4,
+        39.7,
+        -105.3,
+        39.72
+      ],
+      "coverage_extent": null,
+      "settings": {
+        "shared_buffers": "128MB",
+        "work_mem": "4MB",
+        "maintenance_work_mem": "64MB",
+        "max_connections": "100"
+      }
+    },
+    "http": {
+      "/api/status": 200,
+      "/api/coverage": 200,
+      "/api/roads?bbox=-106.4,38.5,-104,41.1&zoom=8": 200,
+      "/api/search?q=Test%20Road%20003": 200,
+      "/api/roads/fixture-003": 200,
+      "/api/discover-roads": 200,
+      "/api/road-details": 200,
+      "/api/load-roads (local cached geocode)": 200
+    },
+    "commands": [
+      {
+        "name": "initial-001_enable_postgis",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/001_enable_postgis.sql"
+        ]
+      },
+      {
+        "name": "initial-002_create_road_tables",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/002_create_road_tables.sql"
+        ]
+      },
+      {
+        "name": "initial-003_create_road_indexes",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/003_create_road_indexes.sql"
+        ]
+      },
+      {
+        "name": "initial-004_create_road_search",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/004_create_road_search.sql"
+        ]
+      },
+      {
+        "name": "initial-005_road_identity_attributes",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/005_road_identity_attributes.sql"
+        ]
+      },
+      {
+        "name": "precheck-before",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/production_load_precheck.py",
+          "--output",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/before-cli.json"
+        ]
+      },
+      {
+        "name": "backup",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/pg_dump",
+          "--format=custom",
+          "--no-owner",
+          "--no-privileges",
+          "--file",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/before.dump",
+          "--dbname",
+          "<fixed-local-url>"
+        ]
+      },
+      {
+        "name": "backup-list",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/pg_restore",
+          "--list",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/before.dump"
+        ]
+      },
+      {
+        "name": "backup-hash",
+        "command": [
+          "shasum",
+          "-a",
+          "256",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/before.dump"
+        ]
+      },
+      {
+        "name": "restore-rehearsal",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/pg_restore",
+          "--no-owner",
+          "--no-privileges",
+          "--exit-on-error",
+          "--single-transaction",
+          "--dbname",
+          "<fixed-local-url>",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/before.dump"
+        ]
+      },
+      {
+        "name": "migrate-006_road_surface",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/006_road_surface.sql"
+        ]
+      },
+      {
+        "name": "migrate-007_turn_scores",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/007_turn_scores.sql"
+        ]
+      },
+      {
+        "name": "migrate-008_sections_coverage",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/008_sections_coverage.sql"
+        ]
+      },
+      {
+        "name": "migrate-009_browse_search",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-f",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/009_browse_search.sql"
+        ]
+      },
+      {
+        "name": "precheck-migrated",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/production_load_precheck.py",
+          "--output",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/migrated.json"
+        ]
+      },
+      {
+        "name": "stage-only",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/load_roads_to_postgis.py",
+          "--replace",
+          "--input",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/fixture.parquet",
+          "--coverage",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/coverage.geojson",
+          "--region",
+          "local-walkthrough",
+          "--batch-size",
+          "100",
+          "--stage-only"
+        ]
+      },
+      {
+        "name": "inspect-stage",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-c",
+          "select p.id,p.status,p.road_count,x.staged_count,x.manifest from pipeline_runs p join road_replace_runs x on x.run_id=p.id order by p.started_at desc limit 5;"
+        ]
+      },
+      {
+        "name": "publish",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/load_roads_to_postgis.py",
+          "--replace",
+          "--input",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/fixture.parquet",
+          "--coverage",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/coverage.geojson",
+          "--region",
+          "local-walkthrough",
+          "--batch-size",
+          "100",
+          "--resume-run",
+          "4fb3a2a0-3214-43f1-88e9-299e7c0fcd57"
+        ]
+      },
+      {
+        "name": "precheck-after",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/production_load_precheck.py",
+          "--output",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/after.json"
+        ]
+      },
+      {
+        "name": "validate",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/validate_postgis_roads.py",
+          "--known-road",
+          "Test Road 003"
+        ]
+      },
+      {
+        "name": "profile",
+        "command": [
+          "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+          "backend/pipeline/profile_postgis_discovery.py",
+          "--mode",
+          "browse",
+          "--measure-only",
+          "--iterations",
+          "30",
+          "--output",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/profile.json"
+        ]
+      },
+      {
+        "name": "prune",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-v",
+          "run_id=4fb3a2a0-3214-43f1-88e9-299e7c0fcd57",
+          "-f",
+          "backend/pipeline/prune_replacement.sql"
+        ]
+      },
+      {
+        "name": "vacuum-roads",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-c",
+          "vacuum (analyze) roads;"
+        ]
+      },
+      {
+        "name": "vacuum-road_details",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-c",
+          "vacuum (analyze) road_details;"
+        ]
+      },
+      {
+        "name": "vacuum-road_search",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-c",
+          "vacuum (analyze) road_search;"
+        ]
+      },
+      {
+        "name": "vacuum-road_replace_staging",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+          "-v",
+          "ON_ERROR_STOP=1",
+          "<fixed-local-url>",
+          "-c",
+          "vacuum (analyze) road_replace_staging;"
+        ]
+      },
+      {
+        "name": "rollback-restore",
+        "command": [
+          "/opt/homebrew/Cellar/libpq/18.4/bin/pg_restore",
+          "--no-owner",
+          "--no-privileges",
+          "--exit-on-error",
+          "--single-transaction",
+          "--dbname",
+          "<fixed-local-url>",
+          "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-content-basic1gb/before.dump"
+        ]
+      }
+    ],
+    "limits": "Local transport fixture; no Render access or live ORS verification. Render dashboard/PITR steps remain owner actions."
+  },
+  "input_proxies": {
+    "colorado": {
+      "retained_way_rows": 259141,
+      "normalized_name_groups": 66353
+    },
+    "us-west": {
+      "retained_way_rows": 2684265,
+      "normalized_name_groups": 593064
+    },
+    "us_snapshot": {
+      "url": "https://download.geofabrik.de/north-america/us/us-261220.osm.pbf",
+      "pbf_bytes": 12341389968
+    }
+  },
+  "projections": {
+    "west_pbf_bytes": {
+      "ratio": 9.209619127149814,
+      "section_rows": 1335754,
+      "artifact_bytes": 1767562220,
+      "build_processing_hours": 2.2949409825137965,
+      "baseline_database_bytes": 11260301174,
+      "replacement_peak_database_bytes": 22724350188
+    },
+    "west_retained_ways": {
+      "ratio": 10.358318444398995,
+      "section_rows": 1502360,
+      "artifact_bytes": 1988027094,
+      "build_processing_hours": 2.581184865495808,
+      "baseline_database_bytes": 12664778395,
+      "replacement_peak_database_bytes": 25558717732
+    },
+    "west_names": {
+      "ratio": 8.938013352825042,
+      "section_rows": 1296361,
+      "artifact_bytes": 1715434103,
+      "build_processing_hours": 2.227259657805397,
+      "baseline_database_bytes": 10928217646,
+      "replacement_peak_database_bytes": 22054174294
+    },
+    "us_pbf_bytes": {
+      "ratio": 31.548155363433874,
+      "section_rows": 4575713,
+      "artifact_bytes": 6054900508,
+      "build_processing_hours": 7.861471106098119,
+      "baseline_database_bytes": 38572901440,
+      "replacement_peak_database_bytes": 77843754489
+    }
+  }
+}

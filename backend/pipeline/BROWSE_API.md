@@ -1,5 +1,11 @@
 # Section browse API (A1 / INT-75)
 
+P4 adds `/api/status.postgis.dataset`: active road count, pipeline_run_id when
+exactly one tracked run owns every live road, mixed_runs, untracked_roads and
+regions. It derives these from serving rows, not the newest staging/failed
+attempt. Atomic replacement publishes run status with roads/details/search and
+coverage; the production load remains owner-controlled.
+
 These GET endpoints are independent of the old Load Roads UI. They require
 PostGIS and complete P1–P3 section data. Missing columns/data return503 with
 `{"error":"not_available","reason":"..."}`; invalid input returns400.
