@@ -28,6 +28,7 @@ if str(BACKEND_DIR) not in sys.path:
 from core.surface import classify_path
 from core.score_config import FLOAT_COLUMNS, INT_COLUMNS, SCORE_COLUMNS
 from core.section_config import SECTION_FIELDS
+from pipeline.dataset_census import prepare as prepare_census, refresh as refresh_census
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
 PIPELINE_VERSION = "postgis-atomic-sections-v6"
 
@@ -1002,12 +1003,14 @@ def refresh_road_search(engine: Engine) -> None:
     """Refresh the narrow discovery table used by production PostGIS queries."""
     started_at = time.monotonic()
     with engine.begin() as conn:
+        prepare_census(conn)
         conn.execute(CREATE_ROAD_SEARCH_SQL)
         conn.execute(REFRESH_ROAD_SEARCH_SQL)
         conn.execute(DELETE_STALE_ROAD_SEARCH_SQL)
         for statement in CREATE_ROAD_SEARCH_INDEX_SQL:
             conn.execute(statement)
         conn.execute(text("analyze road_search"))
+        refresh_census(conn)
     LOGGER.info("Refreshed road_search in %.2fs", time.monotonic() - started_at)
 
 
@@ -1024,6 +1027,8 @@ def load_to_postgis(
 ) -> int:
     if batch_size <= 0:
         raise ValueError("batch_size must be greater than 0")
+    with engine.begin() as conn:
+        prepare_census(conn)
 
     loaded = 0
     skipped = 0
@@ -1082,6 +1087,9 @@ def load_to_postgis(
             conn.execute(text("analyze road_details"))
     if refresh_search:
         refresh_road_search(engine)
+    else:
+        with engine.begin() as conn:
+            refresh_census(conn)
     LOGGER.info("Finished loading: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
     return loaded
 
@@ -1091,6 +1099,7 @@ def load_coverage(engine, path, run_id):
     geometry = feature['geometry']
     properties = feature.get('properties') or {}
     with engine.begin() as conn:
+        prepare_census(conn)
         conn.execute(text("""
           insert into coverage_areas(name,geom,properties,pipeline_run_id)
           values (:name,ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geometry),4326)),cast(:properties as jsonb),cast(:run_id as uuid))
@@ -1098,6 +1107,7 @@ def load_coverage(engine, path, run_id):
             pipeline_run_id=excluded.pipeline_run_id,updated_at=now()
         """), dict(name=properties.get('name') or 'coverage',geometry=json.dumps(geometry),
                     properties=json.dumps(properties),run_id=run_id))
+        refresh_census(conn)
 
 
 def main() -> int:

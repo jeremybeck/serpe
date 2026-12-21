@@ -82,6 +82,7 @@ def main():
     for migration in sorted((ROOT/'backend/migrations').glob('00[6-9]_*.sql')):
         run('migrate-'+migration.stem,[tools['psql'],'-v','ON_ERROR_STOP=1',urls['main'],'-f',str(migration)],urls['main'])
     run('precheck-migrated',[sys.executable,'backend/pipeline/production_load_precheck.py','--output',str(out/'migrated.json')],urls['main'])
+    run('initialize-census',[sys.executable,'backend/pipeline/dataset_census.py'],urls['main'])
     rows=fixture_rows()[:400]
     source=out/'fixture.parquet';coverage=out/'coverage.geojson'
     gpd.GeoDataFrame(rows,crs=4326).to_parquet(source,index=False)
@@ -98,6 +99,7 @@ def main():
     run('publish',[*command,'--resume-run',run_id],urls['main'])
     after=inventory(engine)
     assert after['row_counts']['roads']==400 and after['active_runs']==[{'pipeline_run_id':run_id,'roads':400}]
+    assert after['dataset_census']['valid'] and after['dataset_census']['payload']['pipeline_run_id']==run_id
     run('precheck-after',[sys.executable,'backend/pipeline/production_load_precheck.py','--output',str(out/'after.json')],urls['main'])
     run('validate',[sys.executable,'backend/pipeline/validate_postgis_roads.py','--known-road','Test Road 003'],urls['main'])
     run('profile',[sys.executable,'backend/pipeline/profile_postgis_discovery.py','--mode','browse','--measure-only','--iterations','30','--output',str(out/'profile.json')],urls['main'])
@@ -131,7 +133,9 @@ def main():
     assert content(recovery)==before_content
     os.environ['DATABASE_URL']=urls['recovery'];road_repository.reset_engine_cache()
     assert client.get('/api/coverage').status_code==503
-    assert client.get('/api/status').get_json()['postgis']['dataset']['pipeline_run_id']==str(legacy)
+    old_status=client.get('/api/status').get_json()['postgis']
+    assert old_status['available'] and old_status['dataset'] is None and old_status['dataset_reason']=='census_not_available'
+    assert rollback['active_runs']==[{'pipeline_run_id':str(legacy),'roads':1}]
     old_roads=client.post('/api/discover-roads',json={'bbox':[-106.4,38.5,-104,41.1],'min_len':5,'min_speed':20,'max_roads':10})
     assert old_roads.status_code==200 and old_roads.get_json()['roads'][0]['id']==str(road)
     report={'old_run':str(legacy),'published_run':run_id,'backup_sha256':hashlib.sha256(backup.read_bytes()).hexdigest(),

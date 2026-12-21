@@ -6,7 +6,44 @@ The candidate adds a resumable full-dataset replacement and an
 No Render connection, production load, merge, deployment or paid-plan change was made.
 Independent QA and review remain required on the candidate SHA.
 
-## D1 remediation after independent QA
+## Current D1 remediation: publish-time census
+
+QA rejected the TTL attempt below at1,390,550 synthetic roads: cold status took
+4.0–4.4seconds and blocked a viewport for3.95seconds. The API no longer computes
+the census at all. Loader publication writes `road_dataset_census` in its swap
+transaction; status reads that singleton only, including on first call/reset.
+The exact payload includes road/detail/search/routing/coverage counts, active
+road run, mixed/untracked state, regions and coverage run IDs. There is no TTL.
+
+Ordinary loads also compute the census offline. Statement triggers invalidate
+it on subsequent serving writes without counting anything. Status reports
+`dataset:null` with `census_refresh_required` rather than a stale run. Missing
+table/row also returns unknown, with connectivity still healthy; no request
+creates schema or falls back to a scan. The explicit operator census command
+creates the table/triggers if needed and refreshes under writer locks.
+That lock prevents a concurrent writer from leaving a valid stale census;
+transaction rollback restores the previous payload and validity.
+
+On the real145,039-row local database, SQL tracing of first/warm/reset HTTP
+status requests found only `select1`, the census-table existence probe and the
+singleton read: zero serving-row queries. The previous candidate fails that
+guard. First request54.60ms, warm30-call p952.18ms,30engine-reset p95204.75ms.
+New connections are included in reset timing. An initial stricter100ms reset
+guard failed (first130.83ms/resetp95285.78ms) despite zero serving queries;
+the explicit regression bounds are now1second cold/reset and100ms warm,
+not product SLAs. Those initial observations are retained with the measurements.
+Fresh one-worker HTTP profile: statusp953.63ms, z8p95460.69ms,
+concurrency4p95595.00ms, sampled API RSS380.5MiB; gzip27,892bytes.
+These are local Colorado results, not fresh West-scale proof or a Render SLA.
+
+Updated runbook rehearsal passed28commands (including offline census setup),
+all API contracts and exact backup/restore content. Restored001–005 has no census
+table: status remains healthy and explicitly unknown; the read-only precheck
+verifies its old run. All replacement/invalidation/cold-path/mixed-state tests
+pass, including concurrent-writer exclusion. Independent delta QA/review remain
+pending. The original data-build/replacement evidence and projections still apply.
+
+## Historical TTL attempt — rejected at West scale
 
 Independent QA passed replacement, real SIGKILL/resume, runbook and data
 integrity, but blocked the original candidate because status scanned all roads

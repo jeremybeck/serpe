@@ -25,9 +25,6 @@ logger = logging.getLogger(__name__)
 _capabilities = weakref.WeakKeyDictionary()
 _capability_lock = threading.RLock()
 CAPABILITY_TTL_SECONDS = 60
-_datasets = weakref.WeakKeyDictionary()
-_dataset_lock = threading.RLock()
-DATASET_TTL_SECONDS = 60
 
 
 class PostGISConfigError(RuntimeError):
@@ -96,8 +93,6 @@ def reset_engine_cache() -> None:
     get_engine.cache_clear()
     with _capability_lock:
         _capabilities.clear()
-    with _dataset_lock:
-        _datasets.clear()
 
 
 def _as_dict(value: Any) -> dict[str, Any] | None:
@@ -503,32 +498,13 @@ def get_coverage():
 
 
 def _dataset_status(conn):
-    """Cache the costly exact census; publication invalidates via small coverage rows.
-
-    Manual/legacy edits without a coverage update are reflected within 60 seconds.
-    Keep the actual connectivity probe outside this cache.
-    """
-    with _dataset_lock:
-        tables = conn.execute(text("select to_regclass('roads'),to_regclass('coverage_areas')")).one()
-        token = (tables[0], tables[1], tuple(conn.execute(text(
-            'select name,pipeline_run_id,xmin::text from coverage_areas order by name'
-        )).all()) if tables[1] else ())
-        cached = _datasets.get(conn.engine)
-        now = time.monotonic()
-        if cached and cached[1] == token and now-cached[0] < DATASET_TTL_SECONDS:
-            return dict(cached[2]) if cached[2] is not None else None
-        dataset = None
-        if tables[0]:
-            row = conn.execute(text('''select count(*) as road_count,
-              count(*) filter(where pipeline_run_id is null) as untracked_roads,
-              coalesce(array_remove(array_agg(distinct pipeline_run_id::text),null),'{}'::text[]) as runs,
-              coalesce(array_remove(array_agg(distinct region),null),'{}'::text[]) as regions from roads''')).one()
-            dataset = {'road_count':row.road_count, 'pipeline_run_id':row.runs[0] if len(row.runs)==1 and not row.untracked_roads else None,
-                       'mixed_runs':len(row.runs)>1 or bool(row.runs and row.untracked_roads),
-                       'untracked_roads':row.untracked_roads, 'regions':row.regions,
-                       'observed_at':time.time(), 'cache_ttl_seconds':DATASET_TTL_SECONDS}
-        _datasets[conn.engine] = (time.monotonic(),token,dataset)
-        return dict(dataset) if dataset is not None else None
+    """Read the writer's singleton; never scan serving tables or repair schema."""
+    if not conn.execute(text("select to_regclass('road_dataset_census')")).scalar_one():
+        return None, 'census_not_available'
+    row = conn.execute(text('select valid,payload from road_dataset_census where singleton')).one_or_none()
+    if row is None or not row.valid or row.payload is None:
+        return None, 'census_refresh_required'
+    return _as_dict(row.payload), None
 
 
 def health_check() -> dict[str, Any]:
@@ -538,8 +514,8 @@ def health_check() -> dict[str, Any]:
     try:
         with get_engine().connect() as conn:
             conn.execute(text("select 1")).scalar_one()
-            dataset = _dataset_status(conn)
-        return {"configured": True, "available": True, "dataset":dataset}
+            dataset, reason = _dataset_status(conn)
+        return {"configured": True, "available": True, "dataset":dataset, "dataset_reason":reason}
     except Exception as exc:
         logger.warning("PostGIS health check failed: %s", exc)
         return {"configured": True, "available": False, "error": exc.__class__.__name__}

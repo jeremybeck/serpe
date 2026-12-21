@@ -39,13 +39,17 @@ def inventory(engine):
         runs=[{'pipeline_run_id':str(row[0]) if row[0] else None,'roads':row[1]}
               for row in conn.execute(text('select pipeline_run_id,count(*) from roads group by pipeline_run_id order by pipeline_run_id'))] if 'roads' in tables else []
         sizes={row[0]:row[1] for row in conn.execute(text("select relname,pg_total_relation_size(relid) from pg_stat_user_tables where schemaname='public'"))}
+        census = {'available':'road_dataset_census' in tables,'valid':False,'payload':None}
+        if census['available']:
+            row=conn.execute(text('select valid,payload from road_dataset_census where singleton')).one_or_none()
+            if row is not None:census.update(valid=row.valid,payload=row.payload)
         def extent(table):
             return list(conn.execute(text(f'select ST_XMin(ST_Extent(geom)),ST_YMin(ST_Extent(geom)),ST_XMax(ST_Extent(geom)),ST_YMax(ST_Extent(geom)) from {table}')).one()) if table in tables else None
         return {'database':conn.execute(text('select current_database()')).scalar_one(),'server_version':version,
           'schema_capabilities':capabilities,'migration_history':'Inferred from objects; this repository has no applied-migration ledger.',
           'ready_for_006':all(capabilities[k] for k in ('001','002','003','004','005')),
           'ready_for_replace':all(capabilities[k] for k in ('001','002','003','004','005','006','007','008')),
-          'extensions':extensions,'row_counts':counts,'active_runs':runs,'relation_bytes':sizes,
+          'extensions':extensions,'row_counts':counts,'active_runs':runs,'relation_bytes':sizes,'dataset_census':census,
           'database_bytes':conn.execute(text('select pg_database_size(current_database())')).scalar_one(),
           'road_extent':extent('roads'),'coverage_extent':extent('coverage_areas'),
           'settings':{key:conn.execute(text(f'show {key}')).scalar_one() for key in ('shared_buffers','work_mem','maintenance_work_mem','max_connections')}}

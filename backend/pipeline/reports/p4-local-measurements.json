@@ -1499,5 +1499,747 @@
     },
     "cold_query_reproduction_ms": 1735.517,
     "limits": "Cold/expired census still scans roads. Cache60s; coverage version token invalidates publication immediately; manual edits refresh by TTL."
+  },
+  "persisted_census_remediation": {
+    "capacity": {
+      "database_before": {
+        "database": "serpe_p4",
+        "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+        "schema_capabilities": {
+          "001": true,
+          "002": true,
+          "003": true,
+          "004": true,
+          "005": true,
+          "006": true,
+          "007": true,
+          "008": true,
+          "009": true
+        },
+        "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+        "ready_for_006": true,
+        "ready_for_replace": true,
+        "extensions": {
+          "plpgsql": "1.0",
+          "postgis": "3.5.2",
+          "postgis_topology": "3.5.2",
+          "fuzzystrmatch": "1.2",
+          "postgis_tiger_geocoder": "3.5.2",
+          "pgcrypto": "1.3",
+          "pg_trgm": "1.6"
+        },
+        "row_counts": {
+          "roads": 145039,
+          "road_details": 145039,
+          "road_search": 145039,
+          "road_segments": 0,
+          "coverage_areas": 1
+        },
+        "active_runs": [
+          {
+            "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+            "roads": 145039
+          }
+        ],
+        "relation_bytes": {
+          "road_replace_staging": 26714112,
+          "coverage_areas": 40960,
+          "road_segments": 57344,
+          "pipeline_runs": 32768,
+          "road_replace_runs": 32768,
+          "roads": 910680064,
+          "spatial_ref_sys": 7315456,
+          "road_dataset_census": 32768,
+          "road_search": 466001920,
+          "road_details": 567992320
+        },
+        "dataset_census": {
+          "available": true,
+          "valid": true,
+          "payload": {
+            "regions": [
+              "colorado"
+            ],
+            "mixed_runs": false,
+            "road_count": 145039,
+            "row_counts": {
+              "roads": 145039,
+              "road_search": 145039,
+              "road_details": 145039,
+              "road_segments": 0,
+              "coverage_areas": 1
+            },
+            "observed_at": 1797886746.487252,
+            "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+            "untracked_roads": 0,
+            "coverage_run_ids": [
+              "0154cd5b-7588-486f-8e65-6375f9b01fd3"
+            ]
+          }
+        },
+        "database_bytes": 1992789139,
+        "road_extent": [
+          -109.3304634,
+          36.80833340000001,
+          -101.69689699999999,
+          41.48993089999999
+        ],
+        "coverage_extent": [
+          -109.0631,
+          36.98943,
+          -102.0355,
+          41.00388
+        ],
+        "settings": {
+          "shared_buffers": "128MB",
+          "work_mem": "4MB",
+          "maintenance_work_mem": "64MB",
+          "max_connections": "100"
+        }
+      },
+      "latency_30_warm_calls": {
+        "front_range_z8": {
+          "p95_ms": 460.69154201541096,
+          "min_ms": 143.08029203675687,
+          "max_ms": 608.9962089899927
+        },
+        "selected_section": {
+          "p95_ms": 14.965833979658782,
+          "min_ms": 8.893124992027879,
+          "max_ms": 19.10187501925975
+        },
+        "literal_search": {
+          "p95_ms": 6.80037506390363,
+          "min_ms": 3.852709080092609,
+          "max_ms": 7.043667021207511
+        },
+        "coverage": {
+          "p95_ms": 4.429165972396731,
+          "min_ms": 2.7640420012176037,
+          "max_ms": 7.978541078045964
+        },
+        "status": {
+          "p95_ms": 3.631040919572115,
+          "min_ms": 2.093666000291705,
+          "max_ms": 6.1127920635044575
+        }
+      },
+      "concurrency4": {
+        "requests": 80,
+        "p95_ms": 595.0040420284495,
+        "max_ms": 601.7984580248594
+      },
+      "api_peak_rss_bytes_master_plus_one_worker": 399032320,
+      "api_memory_samples": 466,
+      "below_starter_512MiB": true,
+      "front_range_roads": 74,
+      "front_range_wire_bytes": 27892,
+      "content_encoding": "gzip",
+      "front_range_within_2MiB": true,
+      "database_cgroup": "1073741824\n1074286592\nlow 0\nhigh 0\nmax 58492\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "database_stats": {
+        "BlockIO": "10GB / 14.7GB",
+        "CPUPerc": "1.51%",
+        "Container": "serpe-postgis-p4-int74",
+        "ID": "faa1347b845f",
+        "MemPerc": "46.79%",
+        "MemUsage": "479.1MiB / 1GiB",
+        "Name": "serpe-postgis-p4-int74",
+        "NetIO": "721MB / 55.6MB",
+        "PIDs": "8"
+      },
+      "limits": "Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA."
+    },
+    "guard": {
+      "dataset": {
+        "coverage_run_ids": [
+          "0154cd5b-7588-486f-8e65-6375f9b01fd3"
+        ],
+        "mixed_runs": false,
+        "observed_at": 1797886746.487252,
+        "pipeline_run_id": "0154cd5b-7588-486f-8e65-6375f9b01fd3",
+        "regions": [
+          "colorado"
+        ],
+        "road_count": 145039,
+        "row_counts": {
+          "coverage_areas": 1,
+          "road_details": 145039,
+          "road_search": 145039,
+          "road_segments": 0,
+          "roads": 145039
+        },
+        "untracked_roads": 0
+      },
+      "first_http_ms": 54.60041610058397,
+      "warm_30_p95_ms": 2.1821659756824374,
+      "reset_30_p95_ms": 204.74987500347197,
+      "serving_row_queries": 0,
+      "queries": [
+        "select 1",
+        "select to_regclass('road_dataset_census')",
+        "select valid,payload from road_dataset_census where singleton"
+      ],
+      "cold_reset_regression_bound_ms": 1000,
+      "warm_regression_bound_ms": 100,
+      "limits": "Local Colorado145039rows; zero serving-row queries even after reset. West-scale runtime pending independent QA."
+    },
+    "walkthrough": {
+      "old_run": "4ab38e33-cfdc-48a9-8a8c-1363a84b2656",
+      "published_run": "dc58798c-b73f-4e50-88bc-b235c20fc97a",
+      "backup_sha256": "c4ea7c6ed8321c08a4c1898c255f614b7cf1e6c07cf48bcfbce1debeead3f112",
+      "backup_content_sha256": "62c843882626e22383f2ebc8aa229fb02f41733d27fb6394368e351c912da85c",
+      "before": {
+        "database": "serpe_p4_walk_1797886783",
+        "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+        "schema_capabilities": {
+          "001": true,
+          "002": true,
+          "003": true,
+          "004": true,
+          "005": true,
+          "006": false,
+          "007": false,
+          "008": false,
+          "009": false
+        },
+        "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+        "ready_for_006": true,
+        "ready_for_replace": false,
+        "extensions": {
+          "plpgsql": "1.0",
+          "postgis": "3.5.2",
+          "pgcrypto": "1.3"
+        },
+        "row_counts": {
+          "roads": 1,
+          "road_details": 1,
+          "road_search": 1,
+          "road_segments": 0
+        },
+        "active_runs": [
+          {
+            "pipeline_run_id": "4ab38e33-cfdc-48a9-8a8c-1363a84b2656",
+            "roads": 1
+          }
+        ],
+        "relation_bytes": {
+          "spatial_ref_sys": 7307264,
+          "roads": 196608,
+          "road_segments": 57344,
+          "road_details": 32768,
+          "road_search": 155648,
+          "pipeline_runs": 32768
+        },
+        "dataset_census": {
+          "available": false,
+          "valid": false,
+          "payload": null
+        },
+        "database_bytes": 16485523,
+        "road_extent": [
+          -105.4,
+          39.7,
+          -105.3,
+          39.72
+        ],
+        "coverage_extent": null,
+        "settings": {
+          "shared_buffers": "128MB",
+          "work_mem": "4MB",
+          "maintenance_work_mem": "64MB",
+          "max_connections": "100"
+        }
+      },
+      "after": {
+        "database": "serpe_p4_walk_1797886783",
+        "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+        "schema_capabilities": {
+          "001": true,
+          "002": true,
+          "003": true,
+          "004": true,
+          "005": true,
+          "006": true,
+          "007": true,
+          "008": true,
+          "009": true
+        },
+        "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+        "ready_for_006": true,
+        "ready_for_replace": true,
+        "extensions": {
+          "plpgsql": "1.0",
+          "postgis": "3.5.2",
+          "pgcrypto": "1.3",
+          "pg_trgm": "1.6"
+        },
+        "row_counts": {
+          "roads": 400,
+          "road_details": 400,
+          "road_search": 400,
+          "road_segments": 0,
+          "coverage_areas": 1
+        },
+        "active_runs": [
+          {
+            "pipeline_run_id": "dc58798c-b73f-4e50-88bc-b235c20fc97a",
+            "roads": 400
+          }
+        ],
+        "relation_bytes": {
+          "spatial_ref_sys": 7307264,
+          "roads": 1277952,
+          "road_segments": 57344,
+          "coverage_areas": 40960,
+          "road_replace_staging": 892928,
+          "road_details": 483328,
+          "road_search": 974848,
+          "road_replace_runs": 32768,
+          "pipeline_runs": 32768,
+          "road_dataset_census": 32768
+        },
+        "dataset_census": {
+          "available": true,
+          "valid": true,
+          "payload": {
+            "regions": [
+              "local-walkthrough"
+            ],
+            "mixed_runs": false,
+            "road_count": 400,
+            "row_counts": {
+              "roads": 400,
+              "road_search": 400,
+              "road_details": 400,
+              "road_segments": 0,
+              "coverage_areas": 1
+            },
+            "observed_at": 1797886797.738097,
+            "pipeline_run_id": "dc58798c-b73f-4e50-88bc-b235c20fc97a",
+            "untracked_roads": 0,
+            "coverage_run_ids": [
+              "dc58798c-b73f-4e50-88bc-b235c20fc97a"
+            ]
+          }
+        },
+        "database_bytes": 20171923,
+        "road_extent": [
+          -105.4,
+          39.7,
+          -105.265,
+          39.825
+        ],
+        "coverage_extent": [
+          -109.0,
+          37.0,
+          -102.0,
+          41.0
+        ],
+        "settings": {
+          "shared_buffers": "128MB",
+          "work_mem": "4MB",
+          "maintenance_work_mem": "64MB",
+          "max_connections": "100"
+        }
+      },
+      "rollback": {
+        "database": "serpe_p4_walk_1797886783_recovery",
+        "server_version": "17.5 (Debian 17.5-1.pgdg110+1)",
+        "schema_capabilities": {
+          "001": true,
+          "002": true,
+          "003": true,
+          "004": true,
+          "005": true,
+          "006": false,
+          "007": false,
+          "008": false,
+          "009": false
+        },
+        "migration_history": "Inferred from objects; this repository has no applied-migration ledger.",
+        "ready_for_006": true,
+        "ready_for_replace": false,
+        "extensions": {
+          "plpgsql": "1.0",
+          "pgcrypto": "1.3",
+          "postgis": "3.5.2"
+        },
+        "row_counts": {
+          "roads": 1,
+          "road_details": 1,
+          "road_search": 1,
+          "road_segments": 0
+        },
+        "active_runs": [
+          {
+            "pipeline_run_id": "4ab38e33-cfdc-48a9-8a8c-1363a84b2656",
+            "roads": 1
+          }
+        ],
+        "relation_bytes": {
+          "roads": 196608,
+          "spatial_ref_sys": 7307264,
+          "road_segments": 57344,
+          "road_details": 32768,
+          "road_search": 155648,
+          "pipeline_runs": 32768
+        },
+        "dataset_census": {
+          "available": false,
+          "valid": false,
+          "payload": null
+        },
+        "database_bytes": 16501907,
+        "road_extent": [
+          -105.4,
+          39.7,
+          -105.3,
+          39.72
+        ],
+        "coverage_extent": null,
+        "settings": {
+          "shared_buffers": "128MB",
+          "work_mem": "4MB",
+          "maintenance_work_mem": "64MB",
+          "max_connections": "100"
+        }
+      },
+      "http": {
+        "/api/status": 200,
+        "/api/coverage": 200,
+        "/api/roads?bbox=-106.4,38.5,-104,41.1&zoom=8": 200,
+        "/api/search?q=Test%20Road%20003": 200,
+        "/api/roads/fixture-003": 200,
+        "/api/discover-roads": 200,
+        "/api/road-details": 200,
+        "/api/load-roads (local cached geocode)": 200
+      },
+      "commands": [
+        {
+          "name": "initial-001_enable_postgis",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/001_enable_postgis.sql"
+          ]
+        },
+        {
+          "name": "initial-002_create_road_tables",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/002_create_road_tables.sql"
+          ]
+        },
+        {
+          "name": "initial-003_create_road_indexes",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/003_create_road_indexes.sql"
+          ]
+        },
+        {
+          "name": "initial-004_create_road_search",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/004_create_road_search.sql"
+          ]
+        },
+        {
+          "name": "initial-005_road_identity_attributes",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/005_road_identity_attributes.sql"
+          ]
+        },
+        {
+          "name": "precheck-before",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/production_load_precheck.py",
+            "--output",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/before-cli.json"
+          ]
+        },
+        {
+          "name": "backup",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/pg_dump",
+            "--format=custom",
+            "--no-owner",
+            "--no-privileges",
+            "--file",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/before.dump",
+            "--dbname",
+            "<fixed-local-url>"
+          ]
+        },
+        {
+          "name": "backup-list",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/pg_restore",
+            "--list",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/before.dump"
+          ]
+        },
+        {
+          "name": "backup-hash",
+          "command": [
+            "shasum",
+            "-a",
+            "256",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/before.dump"
+          ]
+        },
+        {
+          "name": "restore-rehearsal",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/pg_restore",
+            "--no-owner",
+            "--no-privileges",
+            "--exit-on-error",
+            "--single-transaction",
+            "--dbname",
+            "<fixed-local-url>",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/before.dump"
+          ]
+        },
+        {
+          "name": "migrate-006_road_surface",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/006_road_surface.sql"
+          ]
+        },
+        {
+          "name": "migrate-007_turn_scores",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/007_turn_scores.sql"
+          ]
+        },
+        {
+          "name": "migrate-008_sections_coverage",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/008_sections_coverage.sql"
+          ]
+        },
+        {
+          "name": "migrate-009_browse_search",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-f",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/migrations/009_browse_search.sql"
+          ]
+        },
+        {
+          "name": "precheck-migrated",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/production_load_precheck.py",
+            "--output",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/migrated.json"
+          ]
+        },
+        {
+          "name": "initialize-census",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/dataset_census.py"
+          ]
+        },
+        {
+          "name": "stage-only",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/load_roads_to_postgis.py",
+            "--replace",
+            "--input",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/fixture.parquet",
+            "--coverage",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/coverage.geojson",
+            "--region",
+            "local-walkthrough",
+            "--batch-size",
+            "100",
+            "--stage-only"
+          ]
+        },
+        {
+          "name": "inspect-stage",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-c",
+            "select p.id,p.status,p.road_count,x.staged_count,x.manifest from pipeline_runs p join road_replace_runs x on x.run_id=p.id order by p.started_at desc limit 5;"
+          ]
+        },
+        {
+          "name": "publish",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/load_roads_to_postgis.py",
+            "--replace",
+            "--input",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/fixture.parquet",
+            "--coverage",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/coverage.geojson",
+            "--region",
+            "local-walkthrough",
+            "--batch-size",
+            "100",
+            "--resume-run",
+            "dc58798c-b73f-4e50-88bc-b235c20fc97a"
+          ]
+        },
+        {
+          "name": "precheck-after",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/production_load_precheck.py",
+            "--output",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/after.json"
+          ]
+        },
+        {
+          "name": "validate",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/validate_postgis_roads.py",
+            "--known-road",
+            "Test Road 003"
+          ]
+        },
+        {
+          "name": "profile",
+          "command": [
+            "/Users/jmbeck/.pyenv/versions/3.11.11/bin/python",
+            "backend/pipeline/profile_postgis_discovery.py",
+            "--mode",
+            "browse",
+            "--measure-only",
+            "--iterations",
+            "30",
+            "--output",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/profile.json"
+          ]
+        },
+        {
+          "name": "prune",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-v",
+            "run_id=dc58798c-b73f-4e50-88bc-b235c20fc97a",
+            "-f",
+            "backend/pipeline/prune_replacement.sql"
+          ]
+        },
+        {
+          "name": "vacuum-roads",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-c",
+            "vacuum (analyze) roads;"
+          ]
+        },
+        {
+          "name": "vacuum-road_details",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-c",
+            "vacuum (analyze) road_details;"
+          ]
+        },
+        {
+          "name": "vacuum-road_search",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-c",
+            "vacuum (analyze) road_search;"
+          ]
+        },
+        {
+          "name": "vacuum-road_replace_staging",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "<fixed-local-url>",
+            "-c",
+            "vacuum (analyze) road_replace_staging;"
+          ]
+        },
+        {
+          "name": "rollback-restore",
+          "command": [
+            "/opt/homebrew/Cellar/libpq/18.4/bin/pg_restore",
+            "--no-owner",
+            "--no-privileges",
+            "--exit-on-error",
+            "--single-transaction",
+            "--dbname",
+            "<fixed-local-url>",
+            "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/walkthrough-persisted-census/before.dump"
+          ]
+        }
+      ],
+      "limits": "Local transport fixture; no Render access or live ORS verification. Render dashboard/PITR steps remain owner actions."
+    },
+    "initial_100ms_guard_failure": {
+      "first_http_ms": 130.82970795221627,
+      "warm_p95_ms": 53.97379188798368,
+      "reset_p95_ms": 285.7780830236152,
+      "serving_row_queries": 0,
+      "note": "Initial strict cold/reset100ms bound failed. Final bounds1s cold/reset,100ms warm; not a productSLA."
+    }
   }
 }

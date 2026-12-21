@@ -16,6 +16,7 @@ from sqlalchemy import text
 from core.score_config import SCORE_COLUMNS
 from core.section_config import SECTION_FIELDS
 from pipeline import load_roads_to_postgis as loader
+from pipeline.dataset_census import prepare as prepare_census, refresh as refresh_census
 
 LOG = logging.getLogger(__name__)
 LOCK_ID = 739821401
@@ -47,6 +48,7 @@ def replacement_lock(engine):
 
 def prepare(conn):
     with conn.begin():
+        prepare_census(conn)
         conn.execute(CREATE_STAGE)
         conn.execute(text('create unique index if not exists road_replace_run_id_idx on road_replace_staging(pipeline_run_id,stable_id)'))
         conn.execute(text('''create table if not exists road_replace_runs (
@@ -140,6 +142,7 @@ def publish(conn, run_id, expected, coverage, base_runs, failpoint=None):
     if (actual,details,search) != (expected,expected,expected):
         raise ValueError(f'Publication count mismatch: roads={actual},details={details},search={search},expected={expected}')
     conn.execute(text("update pipeline_runs set status='completed',finished_at=now(),road_count=:count where id=cast(:run as uuid)"), {'run':run_id,'count':expected})
+    refresh_census(conn)
     for table in ('roads','road_details','road_search'):
         conn.execute(text(f'analyze {table}'))
 

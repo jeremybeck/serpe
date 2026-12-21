@@ -118,6 +118,7 @@ psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/007_turn_scores.sq
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/008_sections_coverage.sql
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/009_browse_search.sql
 python backend/pipeline/production_load_precheck.py --output backend/data/production-load/migrated.json
+python backend/pipeline/dataset_census.py
 ```
 
 `ready_for_replace` must be true.009 intentionally permits ILIKE fallback if
@@ -125,6 +126,13 @@ pg_trgm cannot be installed; its capability requires the extension **and all thr
 trigram indexes. Record any fallback and retest search latency; do not claim
 indexed fuzzy search when009 is false. Migrations do not publish new data. Keep
 the previous dataset available; do not delete it manually.
+
+The census command is a loader-side, create-if-missing schema step after006–009.
+It creates `road_dataset_census` and statement invalidation triggers on serving
+tables, then writes an exact inventory under writer locks (30s lock timeout).
+Ordinary reads continue. Run from the trusted operator machine, not the API.
+The precheck reports `dataset_census.available`, `valid` and its payload. The API
+performs no DDL or census scans if that table/row is absent.
 
 ## 5. Stage, inspect, then publish
 
@@ -160,7 +168,8 @@ ordinary readers continue seeing the prior committed data.
 
 The single transaction upserts new roads/details, removes obsolete roads and
 routing rows, refreshes search, replaces coverage, validates counts, analyzes,
-and marks the run completed. Any failure rolls **all of that** back. Staging
+marks the run completed, and writes its exact singleton census. Any failure rolls
+**all of that** back, including the previous census. Staging
 batches never modify serving tables. A killed process may leave status running;
 after confirming it is no longer running, resume the identical run. Never mark
 all running rows failed indiscriminately. Reuse the command above to resume a
@@ -187,11 +196,15 @@ Confirm exactly one active run matches `P4_RUN_ID`; road/detail/search counts eq
 the artifact row count, obsolete IDs are absent, and coverage belongs to that run.
 The latest attempt may fail independently of the active run: judge active data
 from `after.json` and `/api/status.postgis.dataset`, not the latest attempt alone.
-Status keeps its connection probe live, but caches the exact dataset census for
-60seconds (`observed_at` is its Unix timestamp). Publication changes the small
-coverage-row version token and invalidates that cache immediately. Manual/legacy
-edits without a coverage update may take up to60seconds to appear. A cold/expired
-census still incurs a full scan; repeated calls reuse it within the window.
+Status reads only the stored singleton census, with a live connection probe.
+There is no cold scan or TTL. The payload includes `observed_at`, `row_counts`
+and `coverage_run_ids`. Ordinary loader writes also refresh it. External writes
+to roads/details/search/routing/coverage invalidate it transactionally; status
+reports `dataset:null, dataset_reason:census_refresh_required`, not an old run.
+After authorized manual maintenance, run `python backend/pipeline/dataset_census.py`
+to recompute offline. An old schema/backup without the table reports
+`dataset:null, dataset_reason:census_not_available`; compare the old run with the
+read-only precheck. Never repair or scan this inventory in the API request path.
 
 With `API_URL` set to the approved API origin, run:
 

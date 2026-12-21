@@ -5,12 +5,16 @@ exactly one tracked run owns every live road, mixed_runs, untracked_roads and
 regions. It derives these from serving rows, not the newest staging/failed
 attempt. Atomic replacement publishes run status with roads/details/search and
 coverage; the production load remains owner-controlled.
-The exact dataset census is cached per API process for60seconds. A lightweight
-coverage-row version probe invalidates it immediately after atomic publication;
-manual/legacy edits that do not update coverage appear within60seconds.
-`observed_at` is the census Unix timestamp; `cache_ttl_seconds` records its bound.
-The connectivity probe remains live. A cold/expired census still scans roads;
-repeated public status calls within the window do not repeat that scan.
+Status reads only the singleton `road_dataset_census`, written by the loader
+with publication. No cold, warm or restarted request queries serving rows.
+The connectivity probe remains live. `observed_at` is the census Unix timestamp;
+`row_counts` and `coverage_run_ids` record the publication inventory.
+Ordinary loads refresh the exact census too, including mixed/untracked states.
+Statement triggers invalidate it on external serving-table writes; status then
+returns `dataset:null, dataset_reason:"census_refresh_required"` rather than a
+stale run. Missing table returns `census_not_available` with healthy connectivity.
+Only the offline loader/operator creates or refreshes census schema/data; the API
+never migrates or scans to fill a missing row. There is no census TTL/cache.
 
 These GET endpoints are independent of the old Load Roads UI. They require
 PostGIS and complete P1–P3 section data. Missing columns/data return503 with

@@ -95,6 +95,14 @@ class FakeEngine:
 
 
 class BatchLoaderTest(unittest.TestCase):
+    def setUp(self):
+        # These tests isolate batching/SQL dispatch; real census behavior is
+        # verified against PostGIS in test_replace_postgis.py.
+        for name in ('prepare_census','refresh_census'):
+            patcher = patch.object(loader,name)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_road_search_migration_defines_serving_table_and_indexes(self):
         migration = Path(__file__).parent / "migrations" / "004_create_road_search.sql"
         sql = migration.read_text(encoding="utf-8")

@@ -3,13 +3,15 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 import geopandas as gpd
 import pytest
 from sqlalchemy import event, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from pipeline import load_roads_to_postgis as loader
 from pipeline.replace_roads import replace_dataset
+from pipeline.dataset_census import prepare as prepare_census, refresh as refresh_census
 from pipeline.browse_api_fixture import fixture_rows
 
 pytestmark=pytest.mark.postgis
@@ -40,6 +42,8 @@ def data(engine,tmp_path):
         # These tables may not exist until the first replacement attempt.
         if conn.execute(text("select to_regclass('road_replace_staging')")).scalar_one():
             conn.execute(text('truncate road_replace_staging,road_replace_runs'))
+        prepare_census(conn)
+        refresh_census(conn)
     rows=fixture_rows()[3:11] # Independent complete single-section paths.
     old=tmp_path/'old.parquet';new=tmp_path/'new.parquet';coverage=tmp_path/'coverage.geojson'
     gpd.GeoDataFrame(rows[:3],crs=4326).to_parquet(old,index=False)
@@ -53,7 +57,7 @@ def snapshot(engine):
     with engine.begin() as conn:
         # Compare actual content, including UUIDs and timestamps, not only counts.
         return {table:conn.execute(text(f'select jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text) from {table} t')).scalar_one()
-                for table in ('roads','road_details','road_search','road_segments','coverage_areas')}
+                for table in ('roads','road_details','road_search','road_segments','coverage_areas','road_dataset_census')}
 
 
 def seed(engine,data):
@@ -61,6 +65,7 @@ def seed(engine,data):
     run,count=replace_dataset(engine,old,coverage,'test',batch_size=1)
     with engine.begin() as conn:
         conn.execute(text("insert into road_segments(stable_id,road_id,pipeline_run_id) select 'stale-routing',id,pipeline_run_id from roads limit 1"))
+        refresh_census(conn)
     return run
 
 
@@ -180,17 +185,20 @@ def test_status_empty_and_mixed_untracked_rows_are_honest(engine,data,monkeypatc
     seed(engine,data)
     with engine.begin() as conn:
         conn.execute(text('update roads set pipeline_run_id=null where id=(select id from roads limit 1)'))
+    unknown=road_repository.health_check()
+    assert unknown['dataset'] is None and unknown['dataset_reason']=='census_refresh_required'
+    with engine.begin() as conn:refresh_census(conn)
     dataset=road_repository.health_check()['dataset']
     assert dataset['pipeline_run_id'] is None and dataset['mixed_runs'] and dataset['untracked_roads']==1
 
 
-def test_status_summary_is_cached_but_health_and_publication_are_live(engine,data,monkeypatch):
+def test_status_never_queries_roads_cold_warm_reset_or_unavailable(engine,data,monkeypatch):
     active=seed(engine,data)
     monkeypatch.setenv('DATABASE_URL',URL)
+    monkeypatch.setenv('SERPE_DATA_SOURCE','postgis')
     from core import road_repository
+    from api.main import app
     road_repository.reset_engine_cache()
-    clock=[1000.]
-    monkeypatch.setattr(road_repository.time,'monotonic',lambda:clock[0])
     statements=[]
     fail_health=[False]
     db=road_repository.get_engine()
@@ -200,19 +208,20 @@ def test_status_summary_is_cached_but_health_and_publication_are_live(engine,dat
             raise RuntimeError('connection failed with a populated dataset cache')
     event.listen(db,'before_cursor_execute',record)
     try:
-        assert road_repository.health_check()['dataset']['pipeline_run_id']==active
-        statements.clear()
         for _ in range(3):
-            assert road_repository.health_check()['dataset']['pipeline_run_id']==active
+            response=app.test_client().get('/api/status')
+            assert response.status_code==200
+            assert response.get_json()['postgis']['dataset']['pipeline_run_id']==active
         assert not any('from roads' in query.lower() for query in statements)
         assert sum(query.strip().lower()=='select 1' for query in statements)>=3
-        # Publishing coverage changes the token, so the new run is visible even
-        # before TTL expiry. Arbitrary/manual data edits refresh within the TTL.
+        statements.clear()
+        # Publication updates the summary in the same transaction, without a TTL.
         newer,_=replace_dataset(engine,data[1],data[2],'test')
         assert road_repository.health_check()['dataset']['pipeline_run_id']==newer
         with engine.begin() as conn:
             conn.execute(text('update roads set pipeline_run_id=null where id=(select id from roads limit 1)'))
-        clock[0]+=61
+        assert road_repository.health_check()['dataset'] is None
+        with engine.begin() as conn:refresh_census(conn)
         status=road_repository.health_check()['dataset']
         assert status['pipeline_run_id'] is None and status['mixed_runs'] and status['untracked_roads']==1
         # A cached census must never turn a failed connection probe green.
@@ -220,6 +229,58 @@ def test_status_summary_is_cached_but_health_and_publication_are_live(engine,dat
         assert road_repository.health_check()['available'] is False
         fail_health[0]=False
         road_repository.reset_engine_cache()
-        assert road_repository.health_check()['dataset']['untracked_roads']==1
+        fresh_db=road_repository.get_engine()
+        event.listen(fresh_db,'before_cursor_execute',record)
+        try:
+            assert road_repository.health_check()['dataset']['untracked_roads']==1
+            with engine.begin() as conn:
+                conn.execute(text('alter table road_dataset_census rename to hidden_dataset_census'))
+            try:
+                status=road_repository.health_check()
+                assert status['available'] and status['dataset'] is None and status['dataset_reason']=='census_not_available'
+            finally:
+                with engine.begin() as conn:
+                    conn.execute(text('alter table hidden_dataset_census rename to road_dataset_census'))
+            with engine.begin() as conn:conn.execute(text('delete from road_dataset_census'))
+            status=road_repository.health_check()
+            assert status['available'] and status['dataset'] is None and status['dataset_reason']=='census_refresh_required'
+            assert not any('from roads' in query.lower() for query in statements)
+        finally:event.remove(fresh_db,'before_cursor_execute',record)
     finally:
         event.remove(db,'before_cursor_execute',record)
+
+
+def test_ordinary_loader_writes_exact_mixed_and_untracked_census(engine,data,monkeypatch):
+    seed(engine,data)
+    monkeypatch.setenv('DATABASE_URL',URL)
+    from core import road_repository
+    road_repository.reset_engine_cache()
+    new_run=loader.create_pipeline_run(engine,'ordinary',data[1],None,'legacy',[],None)
+    loader.load_to_postgis(engine,loader.iter_road_batches(data[1],2),new_run,'legacy',.0005,False,batch_size=2)
+    dataset=road_repository.health_check()['dataset']
+    assert dataset['road_count']==8 and dataset['pipeline_run_id'] is None and dataset['mixed_runs']
+    assert dataset['row_counts']['road_search']==8 and dataset['regions']==['legacy','test']
+    with engine.begin() as conn:
+        conn.execute(text('update roads set pipeline_run_id=null'))
+    assert road_repository.health_check()['dataset'] is None
+    with engine.begin() as conn:refresh_census(conn)
+    dataset=road_repository.health_check()['dataset']
+    assert dataset['pipeline_run_id'] is None and dataset['untracked_roads']==8
+
+
+def test_census_refresh_excludes_concurrent_writers(engine,data):
+    seed(engine,data)
+    def write():
+        with engine.begin() as conn:
+            conn.execute(text("set local lock_timeout='100ms'"))
+            conn.execute(text('update roads set pipeline_run_id=null'))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with engine.begin() as conn:
+            payload=refresh_census(conn)
+            with pytest.raises(DBAPIError,match='lock timeout'):
+                pool.submit(write).result(timeout=5)
+            assert conn.execute(text('select valid from road_dataset_census')).scalar_one()
+        write()
+    with engine.connect() as conn:
+        assert not conn.execute(text('select valid from road_dataset_census')).scalar_one()
+        assert payload['road_count']==3
