@@ -14,96 +14,6 @@
   "roads": [
     {
       "center": [
-        -105.69846024,
-        37.993250181
-      ],
-      "id": "2d62b3cbcb4b533d37bcd6ff1ca631b9370698808d6ee369634303498815b5ed",
-      "sections": [
-        {
-          "id": "2d62b3cbcb4b533d37bcd6ff1ca631b9370698808d6ee369634303498815b5ed",
-          "label_step": 3,
-          "length_mi": 0.07181449513782098,
-          "ref": null,
-          "subtitle": "Saguache Co., CO",
-          "title": "East Golden Avenue"
-        }
-      ],
-      "title": "East Golden Avenue"
-    },
-    {
-      "center": [
-        -105.178801296,
-        38.749344423
-      ],
-      "id": "3ccc9cce84f1ab9e0f09bdeb22561b6e2311e84e6b138fd2bf88f55856d6d3d1",
-      "sections": [
-        {
-          "id": "3ccc9cce84f1ab9e0f09bdeb22561b6e2311e84e6b138fd2bf88f55856d6d3d1",
-          "label_step": 2,
-          "length_mi": 0.12842522121349265,
-          "ref": null,
-          "subtitle": "Teller Co., CO",
-          "title": "East Golden Avenue"
-        }
-      ],
-      "title": "East Golden Avenue"
-    },
-    {
-      "center": [
-        -105.17081825,
-        38.7501507
-      ],
-      "id": "c4c31cb3b5128cf859c183559829a0b7528ec1ef2e4d71429f3e6f914573efff",
-      "sections": [
-        {
-          "id": "c4c31cb3b5128cf859c183559829a0b7528ec1ef2e4d71429f3e6f914573efff",
-          "label_step": 1,
-          "length_mi": 0.1281172829137689,
-          "ref": null,
-          "subtitle": "Teller Co., CO",
-          "title": "East Golden Avenue"
-        }
-      ],
-      "title": "East Golden Avenue"
-    },
-    {
-      "center": [
-        -105.174234826,
-        38.749522566
-      ],
-      "id": "e1f001ee00b26738fac03b5f58e27a1ba2e3a55a1a262e1b3eebe1119e49c8f9",
-      "sections": [
-        {
-          "id": "e1f001ee00b26738fac03b5f58e27a1ba2e3a55a1a262e1b3eebe1119e49c8f9",
-          "label_step": 1,
-          "length_mi": 0.24356727794287347,
-          "ref": null,
-          "subtitle": "Teller Co., CO",
-          "title": "East Golden Avenue"
-        }
-      ],
-      "title": "East Golden Avenue"
-    },
-    {
-      "center": [
-        -108.132143424,
-        39.070730967
-      ],
-      "id": "0e4e5a08f2652e9baa7d00a1aa40ad0f9549c59acf74a5c69939bfcd8c454f63",
-      "sections": [
-        {
-          "id": "0e4e5a08f2652e9baa7d00a1aa40ad0f9549c59acf74a5c69939bfcd8c454f63",
-          "label_step": 2,
-          "length_mi": 0.2595110525817026,
-          "ref": null,
-          "subtitle": "Mesa Co., CO",
-          "title": "East Golden Drive"
-        }
-      ],
-      "title": "East Golden Drive"
-    },
-    {
-      "center": [
         -104.678304988,
         38.935598418
       ],
@@ -371,6 +281,96 @@
         }
       ],
       "title": "Golden Bear Drive"
+    },
+    {
+      "center": [
+        -104.892777059,
+        39.448891767
+      ],
+      "id": "6019bb6826a33a554f94b4f59baa82371e71b7a955df91cc4a06618ed8f631a3",
+      "sections": [
+        {
+          "id": "6019bb6826a33a554f94b4f59baa82371e71b7a955df91cc4a06618ed8f631a3",
+          "label_step": 3,
+          "length_mi": 0.35048534097191436,
+          "ref": null,
+          "subtitle": "Douglas Co., CO",
+          "title": "Golden Bear Lane"
+        }
+      ],
+      "title": "Golden Bear Lane"
+    },
+    {
+      "center": [
+        -105.204293762,
+        38.96125212
+      ],
+      "id": "2d536f07b026d9433e70300c5afa2d00134d61659b4df7f718048982447bdcfb",
+      "sections": [
+        {
+          "id": "2d536f07b026d9433e70300c5afa2d00134d61659b4df7f718048982447bdcfb",
+          "label_step": 1,
+          "length_mi": 0.6142901556458512,
+          "ref": null,
+          "subtitle": "Teller Co., CO",
+          "title": "Golden Bell Lane"
+        }
+      ],
+      "title": "Golden Bell Lane"
+    },
+    {
+      "center": [
+        -104.660576144,
+        38.727012496
+      ],
+      "id": "2c378b885e1376d56143f068d9d725aba2419f011b9dee6cbd58ab3ac0a11b0e",
+      "sections": [
+        {
+          "id": "2c378b885e1376d56143f068d9d725aba2419f011b9dee6cbd58ab3ac0a11b0e",
+          "label_step": 2,
+          "length_mi": 0.12738177093810696,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Bluffs Drive"
+        }
+      ],
+      "title": "Golden Bluffs Drive"
+    },
+    {
+      "center": [
+        -104.655064908,
+        38.727804458
+      ],
+      "id": "dd0ceb3e7078998904ccbd638d22b05ae32760c4be89243832e49e51ca276763",
+      "sections": [
+        {
+          "id": "dd0ceb3e7078998904ccbd638d22b05ae32760c4be89243832e49e51ca276763",
+          "label_step": 3,
+          "length_mi": 0.3530838215647835,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Bluffs Drive"
+        }
+      ],
+      "title": "Golden Bluffs Drive"
+    },
+    {
+      "center": [
+        -104.657917522,
+        38.928140542
+      ],
+      "id": "f33543bee1b3fc349ad4abcb1a81373b44151bd0cc061688ec0c5bdb0f22cc6b",
+      "sections": [
+        {
+          "id": "f33543bee1b3fc349ad4abcb1a81373b44151bd0cc061688ec0c5bdb0f22cc6b",
+          "label_step": 3,
+          "length_mi": 0.3893230144418802,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Briar Lane"
+        }
+      ],
+      "title": "Golden Briar Lane"
     }
   ]
 }

@@ -108,12 +108,7 @@ def search():
     with road_repository.get_engine().connect() as conn:repository.require_ready(conn)
     if len(query)<2:return jsonify(roads=[],places=[],places_available=True)
     roads,mode=repository.search_roads(query)
-    coverage=road_repository.get_coverage()
-    bounds=None
-    if coverage['features']:
-        from shapely.geometry import shape
-        from shapely.ops import unary_union
-        bounds=unary_union([shape(f['geometry']) for f in coverage['features']]).bounds
+    bounds=repository.coverage_bounds()
     try:
         places=geocoding_service.suggest_places(query,bounds)
         return jsonify(roads=roads,places=places,places_available=True,road_search_mode=mode)

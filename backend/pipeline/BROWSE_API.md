@@ -73,8 +73,12 @@ aliases. This also fixes subtitles when serving older P3 artifacts.
 `GET /api/search?q=Golden` returns `{roads, places, places_available,
 road_search_mode}`. Roads group sections under `parent_stretch_id`; each group
 has title, center and ordered section summaries. Query length2–200. Name/ref
-trigram matching is used only with extension and both GIN indexes available;
-otherwise ILIKE remains functional, including normalized route punctuation.
+exact name/ref, prefix and substring matches rank before the20-group limit.
+Fuzzy matching runs only when there are no literal matches, and orders groups
+by similarity before the title tie-break. The extension and required GIN
+indexes (name,ref,compact-ref) enable that fallback; otherwise ILIKE remains
+functional, including normalized route punctuation. Ref normalization in the
+predicate runs only for route-like queries, so ordinary names can use GIN.
 Search is independent of viewport filters so it can find a Relaxed section.
 
 Places use HeiGIT Pelias `/pelias/v1/autocomplete`, the existing ORS key in an
@@ -95,7 +99,8 @@ Apply forward001–009 to a new local database and load the P3 artifact.009 catc
 unavailable extension privileges/files and unavailable indexes; the API uses
 ILIKE in that state. Release prep still checks Render's documented pg_trgm
 support; A1 never connects to Render. Column probes and search capability checks
-cache per engine for60s. Engine reset invalidates columns; a migration may take
+cache per engine for60s. Coverage focus bounds also cache60s without unioning
+the coverage polygon for each search. Engine reset invalidates columns; a migration may take
 up to60s to become visible without restart. No fields are selected prematurely.
 
 Legacy schemas005/006 retain legacy order/filter/heatmap. Schema007 and008 with
@@ -109,6 +114,10 @@ No defaults change in the existing frontend caller. New API defaults to5mi.
 - `python backend/pipeline/browse_api_fixture.py --output backend/data/a1/fixture.parquet`:401 synthetic transport rows (not score calibration).
 - Load fixture with current loader into own local `serpe_a1_test` on55475,
   migrations001–009 and P3 coverage. Then `python backend/pipeline/run_browse_integration.py`.
+- `python backend/pipeline/run_browse_integration.py --colorado` verifies16
+  flagship-road searches, exact/typo ranking and every split Interstate's
+  continues/hint subtitle against the full local Colorado build. Reapply009
+  after updating an older A1 fixture to add its optional compact-ref index.
 - `test_browse_postgis.py` is marked `postgis`, reads DATABASE_URL and performs no
   DB writes/HTTP requests. Its guard never connects to another environment.
 - `verify_browse_api.py --output-dir backend/data/a1/proof` checks fixed own

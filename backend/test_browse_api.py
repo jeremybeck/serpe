@@ -60,12 +60,22 @@ def test_capability_probe_cache_ttl_and_reset():
 
 def test_section_sql_identity_and_strict_score_contract():
     for sql in (legacy.SECTION_DETAIL_SQL,legacy.SECTION_SCORED_DETAIL_SQL):
-        assert 'r.path_id = :road_id' in str(sql) and 'r.parent_stretch_id = :road_id' in str(sql)
-        assert 'cast(:road_id as uuid)' not in str(sql)
+        assert 'r.id = cast(:road_id as uuid)' in str(sql)
+        assert 'r.id::text' not in str(sql)
         assert 'r.section_index' in str(sql)
     assert ':strict_min_step' in str(legacy.SCORED_DISCOVERY_SQL)
     assert 'road_search.section_id' in str(legacy.SECTION_SCORED_DISCOVERY_SQL)
     assert 'candidates.section_id' in str(legacy.SECTION_SCORED_DISCOVERY_SQL)
+
+
+def test_uuid_resolution_does_not_query_or_cast_the_indexed_column():
+    from unittest.mock import Mock
+    conn=Mock()
+    identifier='4f9ad6bc-c727-4a19-bae6-bf4ed2db6fb3'
+    assert legacy.resolve_road_id(conn,identifier)==identifier
+    conn.execute.assert_not_called()
+    assert 'r.id = cast(:road_id as uuid)' in str(legacy.DETAIL_SQL)
+    assert 'r.id::text' not in str(legacy.DETAIL_SQL)
 
 
 def test_interstate_display_ref():

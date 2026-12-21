@@ -8,6 +8,7 @@ import os
 import time
 import weakref
 import threading
+from uuid import UUID
 from functools import lru_cache
 from typing import Any
 
@@ -310,11 +311,11 @@ DETAIL_SQL = text(
     from roads r
     left join road_details d on d.road_id = r.id
     where (
-      cast(:road_id as text) is not null
-      and (r.id::text = :road_id or r.stable_id = :road_id)
+      cast(:road_id as uuid) is not null
+      and r.id = cast(:road_id as uuid)
     )
        or (
-         cast(:road_id as text) is null
+         cast(:road_id as uuid) is null
          and cast(:road_name as text) is not null
          and r.road_name = cast(:road_name as text)
        )
@@ -396,8 +397,6 @@ def _with_sections(statement, detail=False):
     source = str(statement)
     if detail:
         source = source.replace('      r.score,\n','      r.score,\n'+''.join(f'      r.{key},\n' for key in SECTION_FIELDS))
-        source = source.replace('r.id::text = :road_id or r.stable_id = :road_id',
-            'r.id::text = :road_id or r.stable_id = :road_id or r.path_id = :road_id or r.parent_stretch_id = :road_id')
         source = source.replace('    order by ', '    order by case when :road_id is not null then r.path_index end asc nulls last,\n'
             '             case when :road_id is not null then r.section_index end asc nulls last,\n')
     else:
@@ -452,6 +451,20 @@ def query_roads_by_bbox(
     return [road_summary_from_row(row) for row in rows]
 
 
+def resolve_road_id(conn,identifier,section_capable=False):
+    """Validate UUIDs in Python; text identities use existing indexed columns."""
+    try:
+        return str(UUID(str(identifier)))
+    except ValueError:
+        pass
+    row=conn.execute(text('select id from roads where stable_id=:identifier'),{'identifier':identifier}).first()
+    if row is not None:return str(row.id)
+    if section_capable:
+        row=conn.execute(text('''select id from roads where path_id=:identifier or stretch_id=:identifier
+          order by path_index,section_index,stable_id limit 1'''),{'identifier':identifier}).first()
+    return str(row.id) if row is not None else None
+
+
 def get_road_details(road_id: str | None = None, road_name: str | None = None) -> dict[str, Any] | None:
     if not road_id and not road_name:
         raise ValueError("road_id or road_name is required")
@@ -460,7 +473,9 @@ def get_road_details(road_id: str | None = None, road_name: str | None = None) -
             columns = available_columns(conn)
             scored = supports_turn_scores(conn, columns)
             statement = (SECTION_SCORED_DETAIL_SQL if scored else SECTION_DETAIL_SQL) if supports_sections(columns) else (SCORED_DETAIL_SQL if scored else DETAIL_SQL)
-            row = conn.execute(statement, {"road_id": road_id, "road_name": road_name}).first()
+            resolved=resolve_road_id(conn,road_id,supports_sections(columns)) if road_id else None
+            if road_id and resolved is None:return None
+            row = conn.execute(statement, {"road_id": resolved, "road_name": road_name}).first()
     except (SQLAlchemyError, PostGISConfigError) as exc:
         raise PostGISQueryError(f"PostGIS road detail lookup failed: {exc}") from exc
     if row is None:

@@ -1,5 +1,9 @@
 # A1 local API evidence
 
+Search/detail remediation after independent QA is recorded separately in
+[a1-search-remediation.md](a1-search-remediation.md); initial timings below are
+retained as history, while checked endpoint samples reflect the replacement.
+
 Colorado:145,043 P3 sections, source artifact SHA-256
 `d3044735e1f7416a97d393c11815d620204a015e52b2d058b75a6545db26ffa5`.
 Own local PostGIS on55475, container serpe-postgis-a1-int74, volume
