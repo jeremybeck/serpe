@@ -2,6 +2,8 @@
 
 P1b adds conservative surface columns via migration 006; see [surface policy
 and evaluation](SURFACE.md). Apply forward migrations before loading new paths.
+P2 adds turn-radius scores and stored display runs via migration 007; see
+[scoring, calibration, audit and compatibility proof](SCORING.md).
 
 Regenerate the input with `osmium_ingest.sh`: exports now include original way
 IDs (`--add-unique-id=type_id`) and OSM node IDs (`--attributes=way_nodes`).
@@ -53,7 +55,7 @@ tracktype, smoothness, lanes, maxspeed, ref, highway, seasonal and conditional
 tags with length/share; highway class length shares are retained separately.
 The center is the geometry centroid. Existing FD/curvature calculations remain.
 
-Apply migrations 001–005 to a **local** database before using the loader. Then:
+Apply migrations 001–007 to a **local** database before using the current loader. Then:
 
 ```sh
 DATABASE_URL=postgresql://serpe:serpe_dev_password@localhost:55470/serpe python backend/pipeline/load_roads_to_postgis.py --input backend/data/colorado.parquet --region CO

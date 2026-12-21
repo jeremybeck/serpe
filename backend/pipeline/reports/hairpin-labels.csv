@@ -1,0 +1,51 @@
+audit_id,label,note
+1,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+2,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+3,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+4,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+5,other,Terminal turnaround loop; not a through-road hairpin.
+6,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+7,other,Cul-de-sac bulb at road end.
+8,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+9,other,Terminal bulb/turnaround geometry.
+10,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+11,uncertain,Rounded rectangular neighbourhood loop; composite turns versus hairpin ambiguous.
+12,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+13,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+14,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+15,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+16,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+17,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+18,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+19,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+20,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+21,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+22,other,Terminal loop at residential road end.
+23,uncertain,Rectangular street loop; ambiguity counted against precision.
+24,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+25,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+26,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+27,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+28,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+29,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+30,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+31,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+32,uncertain,Small residential loop/turnaround is ambiguous in geometry-only view.
+33,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+34,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+35,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+36,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+37,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+38,other,Cul-de-sac bulb.
+39,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+40,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+41,other,Terminal residential turnaround bulb.
+42,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+43,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+44,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+45,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+46,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+47,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+48,other,Campground terminal turnaround loop.
+49,hairpin,Continuous sharp reversal visible in full drivable context; no nearby junction at the apex.
+50,other,Terminal court loop; not a mountain-style through-road reversal.

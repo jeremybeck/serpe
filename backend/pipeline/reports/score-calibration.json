@@ -1,0 +1,302 @@
+{
+  "thresholds_before": [
+    300,
+    850,
+    1080,
+    1380
+  ],
+  "thresholds_after": [
+    300.0,
+    600.0,
+    1080.0,
+    1380.0
+  ],
+  "reason": "Twisty850\u2192600 separates calibrated mountain minimum642.844 from urban maximum79.5; density/order unchanged.",
+  "prototype_spearman": 0.9945054945054945,
+  "passes": true,
+  "SHOW_HAIRPINS": false,
+  "roads": [
+    {
+      "name": "Lookout Mountain Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "lookout",
+      "peak_density": 1499.344,
+      "label_step": 5,
+      "label": "Technical",
+      "passed": true
+    },
+    {
+      "name": "Golden Gate Canyon Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "golden-gate",
+      "peak_density": 1145.5,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "Coal Creek Canyon Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "coal-creek",
+      "peak_density": 995.8440000000008,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Clear Creek Canyon \u00b7 US-6",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "clear-creek",
+      "peak_density": 724.344000000001,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Mount Blue Sky Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "blue-sky",
+      "peak_density": 912.344,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Peak to Peak \u00b7 CO-119 (Black Hawk\u2013Nederland)",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "peak-to-peak",
+      "peak_density": 946.0,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Flagstaff Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "flagstaff",
+      "peak_density": 1496.0,
+      "label_step": 5,
+      "label": "Technical",
+      "passed": true
+    },
+    {
+      "name": "Flagstaff Summit Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "flagstaff-summit",
+      "peak_density": 1322.1850733374988,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "Lefthand Canyon Drive",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "lefthand",
+      "peak_density": 1018.844000000001,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Squaw Pass \u00b7 CO-103",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "prototype_id": "squaw-pass",
+      "peak_density": 1110.844000000001,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "Indiana Street",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "prototype_id": "indiana",
+      "peak_density": 33.42505494968964,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    },
+    {
+      "name": "McCaslin Boulevard",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "prototype_id": "mccaslin",
+      "peak_density": 79.5,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    },
+    {
+      "name": "South Boulder Road",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "prototype_id": "south-boulder",
+      "peak_density": 51.5,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    },
+    {
+      "name": "CO-46 \u2014 Golden Gate Canyon Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "150830509a0ac1c75d2b57fbb8db52e1bd9c89ac64dbbba7be8d710e0b27dba5",
+      "peak_density": 1178.5,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "CO-72 \u2014 Peak-to-Peak Highway",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "441429c2232cf31a531b8a46b1227b995050ca41a4ac89bdb8f999ea27913975",
+      "peak_density": 642.844,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "US-550 \u2014 Million Dollar Highway (Ouray\u2013Silverton corridor)",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "7986e2176da4ba4d5b4219e5ce76ab4dc43fdbf444b031e51b9d9fae2629f044",
+      "peak_density": 1420.344000000001,
+      "label_step": 5,
+      "label": "Technical",
+      "passed": true
+    },
+    {
+      "name": "Guanella Pass Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "33b119ac806bce765057e96ff23e117e3f9c54a30c3dbd996da4f6cef71ed429",
+      "peak_density": 929.0,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Pikes Peak Highway",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "7e9059f1631fed7bf904df6191f253c2601004d1486ab87d73dc66407d826be6",
+      "peak_density": 1258.5,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "Boulder Canyon Drive",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "79bdf1f862cb568c861d6d361735dba9dbcdc595948c2db44a08e0b9a18540a5",
+      "peak_density": 1082.5,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "South Saint Vrain Drive",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "f898a7b9916839ef4c9625901a80c37753ebfd56e06d206927388257804f1804",
+      "peak_density": 663.0,
+      "label_step": 3,
+      "label": "Twisty",
+      "passed": true
+    },
+    {
+      "name": "Bear Creek Road",
+      "kind": "mountain",
+      "expected_min_step": 3,
+      "expected_max_step": 5,
+      "source_path_id": "a44db27fc594a9d05ff7277540fcb05756ff7abb3f8cf35eaccaabc05d4bb737",
+      "peak_density": 1233.844,
+      "label_step": 4,
+      "label": "Very twisty",
+      "passed": true
+    },
+    {
+      "name": "West Colfax Avenue",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "source_path_id": "9b445264453fc12af8b2bec0297b7bb4d4ef77d864d06c571669c9445fe628db",
+      "peak_density": 20.0,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    },
+    {
+      "name": "South Wadsworth Boulevard",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "source_path_id": "54922ea2df3aab39a9fdc92507ee9ec9fff55f3cc91ea3fc50dd5b2439aa881a",
+      "peak_density": 18.915722283564538,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    },
+    {
+      "name": "Broadway",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "source_path_id": "5592b1177a8e2614b80bbe964f6bec1a90f4b20026663815e80c9184d6aedd70",
+      "peak_density": 0.0,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    },
+    {
+      "name": "Baseline Road",
+      "kind": "urban",
+      "expected_min_step": 1,
+      "expected_max_step": 2,
+      "source_path_id": "f50ae33574f8b66072eb05b67a00037ba576a63f3820c568ba810a147f5a7fcf",
+      "peak_density": 15.000000000000002,
+      "label_step": 1,
+      "label": "Relaxed",
+      "passed": true
+    }
+  ],
+  "dataset": {
+    "rows": 144914,
+    "invalid_rows": [],
+    "percentile_order_monotonic": true,
+    "passes": true
+  },
+  "input_sha256": "dc79c0044056727a4b4f5395468d2b151c4bdb29b3fdd9054b448e2b792b911f"
+}

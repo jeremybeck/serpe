@@ -30,6 +30,16 @@ ROAD_ROW = SimpleNamespace(
 
 
 class RoadRepositoryConversionTest(unittest.TestCase):
+    def test_partial_score_row_does_not_serve_scored_colors_or_hairpins(self):
+        row = SimpleNamespace(**{**ROAD_ROW.__dict__, 'peak_density': 1200,
+                                  'heatmap_segments': [{'bucket':5,'color':'#3A0E60'}],
+                                  'metrics': {'turn_score_version':'turn-radius-v1'}})
+        summary = road_repository.road_summary_from_row(row)
+        details = road_repository.road_details_from_row(row)
+        self.assertNotIn('peak_density', summary)
+        self.assertNotIn('hairpin_count', summary)
+        self.assertEqual(details['heatmap'], [])
+
     def test_summary_conversion_preserves_frontend_fields(self):
         road = road_repository.road_summary_from_row(ROAD_ROW)
 
@@ -213,8 +223,9 @@ class RoadRepositoryQueryTest(unittest.TestCase):
         with patch.object(road_repository, "get_engine", return_value=SimpleNamespace(connect=lambda: connection)):
             road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 50)
 
-        _, first_params = connection.executions[0]
-        _, retry_params = connection.executions[1]
+        discovery_calls = [call for call in connection.executions if call[0] is road_repository.DISCOVERY_SQL]
+        _, first_params = discovery_calls[0]
+        _, retry_params = discovery_calls[1]
         self.assertEqual(first_params["candidate_limit"], 1500)
         self.assertEqual(retry_params["candidate_limit"], 10000)
 

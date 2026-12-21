@@ -455,7 +455,7 @@ def path_attributes(contributors: list[tuple[dict, float]]) -> dict:
             speeds.append((speed, length))
         raw.append({"way_id": segment["way_id"], "length_m": length, "length_share": length / total,
                     "tags": {key: value for key, value in tags.items()
-                             if key in ("ref", "highway", "lanes", "maxspeed", "surface", "tracktype", "smoothness", "seasonal", "lit")
+                             if key in ("ref", "highway", "lanes", "maxspeed", "surface", "tracktype", "smoothness", "seasonal", "lit", "oneway", "junction")
                              or ":conditional" in key}})
     dominant = min(classes, key=lambda key: (-classes[key], key))
     return {**classify_path(raw), "highway_dominant": dominant,
