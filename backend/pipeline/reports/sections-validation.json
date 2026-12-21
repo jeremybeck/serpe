@@ -1,0 +1,94 @@
+{
+  "paths": 144914,
+  "split_paths": 86,
+  "sections": 145043,
+  "longest": {
+    "section_id": "1f7c8dbb3d43e15d01999b6544a3e1093a8d060b85aa57c7d9fdeacf1493a0bb",
+    "road_name": "US 160",
+    "subtitle": "US-160 \u00b7 Las Animas Co., CO",
+    "length_mi": 84.8826834767477
+  },
+  "scores": {
+    "rows": 145043,
+    "invalid_rows": [],
+    "percentile_order_monotonic": true,
+    "passes": true
+  },
+  "unknown_county_sections": 0,
+  "co46_subtitle": "CO-46 \u00b7 Jefferson Co., CO",
+  "red_mountain": {
+    "path_id": "7986e2176da4ba4d5b4219e5ce76ab4dc43fdbf444b031e51b9d9fae2629f044",
+    "length_mi": 22.527666099258717,
+    "sections": 1,
+    "county_lines": [
+      {
+        "county_line_m": 20393.967441107165,
+        "buckets": [
+          1
+        ]
+      }
+    ],
+    "note": "Retained P2 display bucket at exact TIGER line is Relaxed, unlike the plan assumption. The <25mi path is never split; synthetic tests verify moving a boundary inside a twisty run."
+  },
+  "moved_county_line_events": [
+    {
+      "path_id": "e1a626c4966f3b4bf74a6eff0b4b386f29881d7c20796aa083fccf0dabcb93d2",
+      "road_name": "Buzzard Divide Road",
+      "county_line_m": 36238.99497822951,
+      "cut_m": 36490.0,
+      "from_fips": "08029",
+      "to_fips": "08051",
+      "retained": true,
+      "original_buckets": [
+        3
+      ],
+      "safe_neighbor_buckets": [
+        3,
+        1
+      ]
+    },
+    {
+      "path_id": "11e5a517102586be211f1db02d6d6080dbd099e8deb467e5df3bcc41904f1214",
+      "road_name": "Marshall Pass Road",
+      "county_line_m": 6652.720589636449,
+      "cut_m": 6620.0,
+      "from_fips": "08109",
+      "to_fips": "08015",
+      "retained": true,
+      "original_buckets": [
+        3
+      ],
+      "safe_neighbor_buckets": [
+        1,
+        3
+      ]
+    },
+    {
+      "path_id": "11e5a517102586be211f1db02d6d6080dbd099e8deb467e5df3bcc41904f1214",
+      "road_name": "Marshall Pass Road",
+      "county_line_m": 6655.805872367646,
+      "cut_m": 6620.0,
+      "from_fips": "08015",
+      "to_fips": "08109",
+      "retained": true,
+      "original_buckets": [
+        3
+      ],
+      "safe_neighbor_buckets": [
+        1,
+        3
+      ]
+    }
+  ],
+  "distinct_moved_cuts": 2,
+  "coverage": {
+    "denver": true,
+    "chicago": false
+  },
+  "input_sha256": "d3044735e1f7416a97d393c11815d620204a015e52b2d058b75a6545db26ffa5",
+  "source_hashes": {
+    "/Users/jmbeck/.openrig/workspace/worktrees/serpe-int72/backend/data/p2/colorado-scored.parquet": "dc79c0044056727a4b4f5395468d2b151c4bdb29b3fdd9054b448e2b792b911f",
+    "backend/data/p3/tl_2024_us_county.zip": "04e668d3502757c837c13444730547cd967f28a2c49aeffb873d1792ab2cb97b",
+    "backend/data/p3/colorado.poly": "c4c84e42a59d2322b4f711a6da3426c0763f918543e53520cd8ae85f3d032f76"
+  }
+}

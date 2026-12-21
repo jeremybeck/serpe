@@ -203,6 +203,7 @@ backend/cache/
 !backend/fixtures/score_calibration.json
 !backend/pipeline/reports/score-calibration.json
 !backend/pipeline/reports/hairpin-audit.json
+!backend/pipeline/reports/sections-validation.json
 !backend/pipeline/reports/colorado-surface.json
 
 # Generated data artifacts (large files, regenerate via notebook)

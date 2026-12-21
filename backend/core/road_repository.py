@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .road_interest import min_interesting_complexity, min_interesting_curvature_peak
 from . import score_config
+from .section_config import SECTION_FIELDS
 
 logger = logging.getLogger(__name__)
 
@@ -157,11 +158,18 @@ def road_summary_from_row(row: Any) -> dict[str, Any]:
         result['label'] = score_config.LABELS[int(row.label_step)-1]
         if score_config.SHOW_HAIRPINS:
             result['hairpin_count'] = int(row.hairpin_count)
+    if section_row(row):
+        result.update({key: getattr(row, key) for key in SECTION_FIELDS})
     return result
 
 
 def scored_row(row):
     return all(getattr(row, key, None) is not None for key in score_config.SCORE_COLUMNS)
+
+
+def section_row(row):
+    return all(getattr(row,key,None) is not None for key in SECTION_FIELDS
+               if key not in ('prev_section_id','next_section_id'))
 
 
 def _heatmap_from_json(value: Any) -> list[dict[str, Any]]:
@@ -206,6 +214,8 @@ def road_details_from_row(row: Any) -> dict[str, Any]:
         details['display_runs'] = metrics_json.get('display_runs') or []
         if score_config.SHOW_HAIRPINS:
             details['metrics']['hairpin_count'] = int(row.hairpin_count)
+    if section_row(row):
+        details.update({key: summary[key] for key in SECTION_FIELDS})
     return details
 
 
@@ -312,12 +322,20 @@ SCORE_CAPABILITIES_SQL = text("""
 """)
 
 
-def supports_turn_scores(conn):
+def available_columns(conn):
+    return {(getattr(r,'table_name',None),getattr(r,'column_name',None))
+            for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+
+
+def supports_turn_scores(conn, columns=None):
     """Probe instead of assuming Render applied migrations (it does not)."""
-    columns = {(getattr(r, 'table_name', None), getattr(r, 'column_name', None))
-               for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+    columns = available_columns(conn) if columns is None else columns
     return all((table, field) in columns for table in ('roads', 'road_search')
                for field in score_config.SCORE_COLUMNS)
+
+
+def supports_sections(columns):
+    return all((table,key) in columns for table in ('roads','road_search') for key in SECTION_FIELDS)
 
 
 def _valid_score_sql(alias):
@@ -354,6 +372,26 @@ SCORED_DETAIL_SQL = text(str(DETAIL_SQL).replace('      r.score,\n', '      r.sc
     '             r.curvature_peak desc nulls last,'))
 
 
+def _with_sections(statement, detail=False):
+    source = str(statement)
+    if detail:
+        source = source.replace('      r.score,\n','      r.score,\n'+''.join(f'      r.{key},\n' for key in SECTION_FIELDS))
+    else:
+        # score has a trailing comma only on the scored statement.
+        marker = '        road_search.score'+(',' if statement is SCORED_DISCOVERY_SQL else '')+'\n'
+        source = source.replace(marker,'        road_search.score,\n'+
+            ',\n'.join(f'        road_search.{key}' for key in SECTION_FIELDS)+
+            (',' if statement is SCORED_DISCOVERY_SQL else '')+'\n')
+        source = source.replace('      candidates.score,\n','      candidates.score,\n'+''.join(f'      candidates.{key},\n' for key in SECTION_FIELDS))
+    return text(source)
+
+
+SECTION_DISCOVERY_SQL = _with_sections(DISCOVERY_SQL)
+SECTION_SCORED_DISCOVERY_SQL = _with_sections(SCORED_DISCOVERY_SQL)
+SECTION_DETAIL_SQL = _with_sections(DETAIL_SQL,detail=True)
+SECTION_SCORED_DETAIL_SQL = _with_sections(SCORED_DETAIL_SQL,detail=True)
+
+
 def query_roads_by_bbox(
     bbox: tuple[float, float, float, float],
     min_len_mi: float,
@@ -377,7 +415,9 @@ def query_roads_by_bbox(
     candidate_limit = discovery_candidate_limit(max_roads)
     try:
         with get_engine().connect() as conn:
-            statement = SCORED_DISCOVERY_SQL if supports_turn_scores(conn) else DISCOVERY_SQL
+            columns = available_columns(conn)
+            scored = supports_turn_scores(conn, columns)
+            statement = (SECTION_SCORED_DISCOVERY_SQL if scored else SECTION_DISCOVERY_SQL) if supports_sections(columns) else (SCORED_DISCOVERY_SQL if scored else DISCOVERY_SQL)
             rows = conn.execute(statement, {**base_params, "candidate_limit": candidate_limit}).all()
             retry_candidate_limit = discovery_retry_candidate_limit(max_roads)
             if len(rows) < max_roads and candidate_limit < retry_candidate_limit:
@@ -392,13 +432,29 @@ def get_road_details(road_id: str | None = None, road_name: str | None = None) -
         raise ValueError("road_id or road_name is required")
     try:
         with get_engine().connect() as conn:
-            statement = SCORED_DETAIL_SQL if supports_turn_scores(conn) else DETAIL_SQL
+            columns = available_columns(conn)
+            scored = supports_turn_scores(conn, columns)
+            statement = (SECTION_SCORED_DETAIL_SQL if scored else SECTION_DETAIL_SQL) if supports_sections(columns) else (SCORED_DETAIL_SQL if scored else DETAIL_SQL)
             row = conn.execute(statement, {"road_id": road_id, "road_name": road_name}).first()
     except (SQLAlchemyError, PostGISConfigError) as exc:
         raise PostGISQueryError(f"PostGIS road detail lookup failed: {exc}") from exc
     if row is None:
         return None
     return road_details_from_row(row)
+
+
+def get_coverage():
+    """Optional P3 capability: old and unpopulated schemas have no coverage."""
+    try:
+        with get_engine().connect() as conn:
+            exists = conn.execute(text("select to_regclass('coverage_areas')")).scalar_one()
+            if exists is None:
+                return {'available': False, 'type': 'FeatureCollection', 'features': []}
+            rows = conn.execute(text('select name,ST_AsGeoJSON(geom)::json as geometry,properties from coverage_areas order by name')).all()
+    except (SQLAlchemyError,PostGISConfigError) as exc:
+        raise PostGISQueryError(f'PostGIS coverage lookup failed: {exc}') from exc
+    return {'available': bool(rows), 'type': 'FeatureCollection', 'features': [
+        {'type':'Feature','geometry':_as_dict(r.geometry),'properties':{**(_as_dict(r.properties) or {}),'name':r.name}} for r in rows]}
 
 
 def health_check() -> dict[str, Any]:
