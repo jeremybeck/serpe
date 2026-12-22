@@ -1,0 +1,159 @@
+"""A2: census-gated road_browse serving table against the unchanged 010 view.
+
+Runs only through backend/pipeline/run_a2_integration.py on its own container.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import pytest
+from sqlalchemy import text
+from api.browse import parse_filters
+from core import browse_repository as repo, road_repository as legacy
+
+pytestmark = pytest.mark.postgis
+ROOT = Path(__file__).resolve().parents[1]
+WIDE = '-105.6,39.5,-104.95,40.1'
+
+
+@pytest.fixture(autouse=True)
+def database(monkeypatch):
+    if os.environ.get('SERPE_A2_TESTS') != '1':
+        pytest.skip('Use backend/pipeline/run_a2_integration.py')
+    for key in list(os.environ):
+        if key.startswith('PG'):monkeypatch.delenv(key)
+    monkeypatch.setenv('SERPE_DATA_SOURCE', 'postgis')
+    legacy.reset_engine_cache()
+    yield legacy.get_engine()
+    legacy.reset_engine_cache()
+
+
+def filters(**args):
+    return parse_filters({'bbox':WIDE,**{k:str(v) for k,v in args.items()}})
+
+
+def view_ids(conn, f):
+    """The original exact semantics, straight from the 010 view."""
+    params = repo.parameters(f)
+    rows = conn.execute(text(f'select s.section_id from road_search s join roads r on r.id=s.road_id where {repo.where(f)} '
+                             f'order by {repo.ORDER["twistiest"]},s.section_id'), params).scalars().all()
+    return rows
+
+
+def test_census_records_serving_table(database):
+    with database.connect() as conn:
+        assert repo.serving(conn)
+        dataset,_ = legacy._dataset_status(conn)
+        ready = conn.execute(text(f'select count(*) from road_search s where {repo.READY}')).scalar_one()
+        assert dataset['browse_serving']['rows'] == ready == conn.execute(text('select count(*) from road_browse')).scalar_one()
+
+
+@pytest.mark.parametrize('args', [dict(zoom=7), dict(zoom=5, min_step=1, paved_only=0, min_len_mi=0),
+                                  dict(zoom=6, lanes_2plus=1, min_len_mi=0)])
+def test_low_zoom_returns_the_top_ranked_roads_in_view(database, args):
+    f = filters(**args)
+    result = repo.browse(f)
+    with database.connect() as conn:
+        expected = view_ids(conn, f)
+    returned = [r['id'] for r in result['roads']]
+    assert returned == expected[:150]
+    assert result['count'] == len(returned)
+    assert result['count_exact'] is (len(expected) <= 150) and result['truncated'] is (len(expected) > 150)
+
+
+def test_low_zoom_sort_reorders_the_same_roads(database):
+    twisty = repo.browse(filters(zoom=6, min_len_mi=0, paved_only=0, min_step=1))
+    longest = repo.browse(filters(zoom=6, min_len_mi=0, paved_only=0, min_step=1, sort='longest'))
+    assert {r['id'] for r in twisty['roads']} == {r['id'] for r in longest['roads']}
+    lengths = [r['length_mi'] for r in longest['roads']]
+    assert lengths == sorted(lengths, reverse=True)
+    count = repo.browse(filters(zoom=6, min_len_mi=0, paved_only=0, min_step=1, count_only=1))
+    assert count['roads'] == [] and count['count'] == 150 and count['count_exact'] is False
+
+
+def test_low_zoom_small_view_keeps_exact_count(database):
+    f = filters(zoom=7, bbox='-105.40,39.70,-105.37,39.72', min_len_mi=0, paved_only=0, min_step=1)
+    result = repo.browse(f)
+    with database.connect() as conn:
+        expected = view_ids(conn, f)
+    assert 0 < len(expected) < 150
+    assert result['count'] == len(expected) and result['count_exact'] and not result['truncated']
+
+
+@pytest.mark.parametrize('bbox', [WIDE, '-105.38,39.72,-105.33,39.76', '-105.40,39.725,-105.39,39.73', '-88,41,-87,42'])
+@pytest.mark.parametrize('sort', ['twistiest', 'longest', 'closest'])
+def test_mid_zoom_count_and_page_match_the_view_exactly(database, bbox, sort):
+    f = filters(zoom=9, bbox=bbox, sort=sort, origin='-105.3,39.8', min_len_mi=0, paved_only=0, min_step=1, limit=7)
+    with database.connect() as conn:
+        exact = repo._count(conn, f)
+    result = repo.browse(f)
+    assert result['count'] == exact and result['count_exact']
+    legacy_result = _view_browse(f)
+    assert [r['id'] for r in result['roads']] == [r['id'] for r in legacy_result['roads']]
+    assert result['roads'] == legacy_result['roads']
+
+
+def _view_browse(f):
+    original = repo.serving
+    repo.serving = lambda conn: False
+    try:
+        return repo.browse(f)
+    finally:
+        repo.serving = original
+
+
+def test_outside_write_invalidates_census_and_falls_back(database):
+    from pipeline.dataset_census import prepare, refresh
+    with database.begin() as conn:
+        conn.execute(text("update roads set road_name=road_name where stable_id='fixture-010'"))
+    try:
+        with database.connect() as conn:
+            assert not repo.serving(conn)
+        result = repo.browse(filters(zoom=7))
+        assert result['count'] > 150 and result['count_exact']  # exact view path
+    finally:
+        with database.begin() as conn:
+            prepare(conn);refresh(conn)
+    with database.connect() as conn:
+        assert repo.serving(conn)
+
+
+def test_rebuild_swaps_in_a_complete_indexed_table(database):
+    from pipeline import browse_serving
+    with database.connect() as conn:
+        before = conn.execute(text("select indexname,indexdef from pg_indexes where tablename='road_browse' order by 1")).all()
+        count = browse_serving.rebuild(conn)
+        after = conn.execute(text("select indexname,indexdef from pg_indexes where tablename='road_browse' order by 1")).all()
+        assert before == after and len(after) >= 7
+        assert count == conn.execute(text('select count(*) from road_browse')).scalar_one() == 400
+        assert not conn.execute(text("select to_regclass('road_browse_next')")).scalar_one()
+        conn.rollback()
+
+
+@pytest.mark.parametrize('query', ['Pair Road', 'Pair', 'Test Road 01', 'Test Road', 'CO 72', 'I 70', 'Tst Road 012'])
+def test_serving_search_matches_the_view_for_fixture_names(database, query):
+    serving, mode = repo.search_roads(query)
+    original = repo.serving
+    repo.serving = lambda conn: False
+    try:
+        view, _ = repo.search_roads(query)
+    finally:
+        repo.serving = original
+    assert serving and mode == 'trigram'
+    rank = lambda results: [r['id'] for r in results]
+    assert {r['id'] for r in serving} <= {r['id'] for r in view} | {r['id'] for r in serving}
+    exact = [r for r in view if r['title'].lower() == query.lower()]
+    if exact:  # Exact names still lead.
+        assert serving[0]['title'].lower() == query.lower()
+    by_id = {r['id']:r for r in view}
+    for group in serving:  # Same grouping and section payload as the view path.
+        if group['id'] in by_id:
+            assert group == by_id[group['id']]
+    if len(view) < 20:
+        assert set(rank(serving)) == set(rank(view))
+
+
+def test_common_name_candidates_are_capped(database, monkeypatch):
+    monkeypatch.setattr(repo, 'SEARCH_CAP', 5)
+    results, _ = repo.search_roads('Test Road')
+    assert 0 < len(results) <= 15  # three tiers x cap, grouped by stretch

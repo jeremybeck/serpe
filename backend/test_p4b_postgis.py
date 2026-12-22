@@ -175,3 +175,29 @@ def test_real_payload_seed_into_005_preserves_legacy_details(tmp_path):
         assert conn.execute(text('select status from pipeline_runs')).scalar_one()=='completed'
     with pytest.raises(ValueError,match='empty'):seed(db,source)
     db.dispose()
+
+
+def test_delete_first_applies_010_011_after_truncate_on_empty_tables(data):
+    """A2: TRUNCATE runs before 010's rewrite, so it never touches legacy rows."""
+    engine,new,coverage,_=data
+    manifest=backup(data)
+    migrations=[ROOT/'backend/migrations/010_lean_road_storage.sql',ROOT/'backend/migrations/011_browse_serving.sql']
+    seen=[]
+    def failpoint(phase,count):
+        if phase=='after_migration':
+            with engine.connect() as conn:
+                seen.append(conn.execute(text('select count(*) from roads')).scalar_one())
+    run,count=delete_first(engine,new,coverage,'test',manifest,'owner-test',batch_size=3,pg_restore=BIN+'pg_restore',
+                           failpoint=failpoint,migrations=migrations)
+    assert count==7 and seen==[0,0]  # Both migrations saw empty tables.
+    with engine.connect() as conn:
+        assert conn.execute(text('select exists(select 1 from road_storage_version where version=10)')).scalar_one()
+        assert conn.execute(text("select relkind from pg_class where relname='road_search'")).scalar_one()=='v'
+        census=conn.execute(text('select valid,payload from road_dataset_census')).one()
+        assert census.valid and census.payload['browse_serving']['rows']==conn.execute(text('select count(*) from road_browse')).scalar_one()==7
+        record=conn.execute(text('select manifest from road_delete_runs where run_id=cast(:run as uuid)'),{'run':run}).scalar_one()
+        assert [m['name'] for m in record['migrations_after_truncate']]==['010_lean_road_storage.sql','011_browse_serving.sql']
+        # Index set was captured after the migrations, so 010's indexes survive the drop/recreate.
+        names={i['name'] for i in record['indexes']}
+        assert 'road_search_peak_density_idx' in names and 'roads_bbox_gix' in names
+        assert conn.execute(text("select count(*) from pg_indexes where indexname in ('road_search_peak_density_idx','roads_bbox_gix')")).scalar_one()==2

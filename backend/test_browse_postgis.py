@@ -16,7 +16,7 @@ def client(monkeypatch):
     url=os.environ.get('DATABASE_URL')
     if not url:pytest.skip('DATABASE_URL required')
     parsed=urlsplit(url)
-    if parsed.hostname not in ('localhost','127.0.0.1') or parsed.port!=55475 or parsed.path!='/serpe_a1_test':
+    if url!=os.environ.get('SERPE_BROWSE_FIXTURE_URL') and (parsed.hostname not in ('localhost','127.0.0.1') or parsed.port!=55475 or parsed.path!='/serpe_a1_test'):
         pytest.skip('Dedicated A1 fixture not selected; use run_browse_integration.py')
     for key in list(os.environ):
         if key.startswith('PG'):monkeypatch.delenv(key)
@@ -54,9 +54,18 @@ def test_filter_lanes_type_and_sorts(client):
     assert result['count']==0 and result['suggestion']['filter']=='road_types'
 
 
+def serving():
+    from core import browse_repository
+    with legacy.get_engine().connect() as conn:return browse_repository.serving(conn)
+
+
 def test_z7_truncation_and_empty_suggestion(client):
     result=browse(client,zoom=7)
-    assert result['count']>150 and len(result['roads'])==150 and result['truncated']
+    assert len(result['roads'])==150 and result['truncated']
+    if serving():  # A2: low zoom reports only the roads returned, never a total.
+        assert result['count']==150 and result['count_exact'] is False
+    else:          # 010 view fallback keeps the exact total.
+        assert result['count']>150 and result['count_exact'] is True
     result=browse(client,min_len_mi=99)
     assert result['count']==0 and result['suggestion']['filter']=='min_len_mi'
     assert result['suggestion']['count']>0 and result['suggestion']['value']==0

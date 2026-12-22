@@ -18,7 +18,7 @@ CASES=[('Trail Ridge Road','Trail Ridge Road'),('Trail Ridge','Trail Ridge Road'
 @pytest.fixture(autouse=True)
 def colorado(monkeypatch):
     parsed=urlsplit(os.environ.get('DATABASE_URL',''))
-    if parsed.hostname not in ('localhost','127.0.0.1') or parsed.port!=55475 or parsed.path!='/serpe_a1_colorado':
+    if not os.environ.get('DATABASE_URL') or os.environ.get('DATABASE_URL')!=os.environ.get('SERPE_BROWSE_FIXTURE_URL') and (parsed.hostname not in ('localhost','127.0.0.1') or parsed.port!=55475 or parsed.path!='/serpe_a1_colorado'):
         pytest.skip('Dedicated full Colorado fixture not selected')
     for key in list(os.environ):
         if key.startswith('PG'):monkeypatch.delenv(key)

@@ -46,6 +46,9 @@ def refresh(conn):
     tables = [table for table in TABLES if conn.execute(
         text('select to_regclass(:table)'), {'table':table}).scalar_one()]
     conn.execute(text('lock table '+','.join(tables)+' in share mode'))
+    # A2: rebuild the narrow serving table from exactly the rows being published.
+    from pipeline import browse_serving
+    browse_rows = browse_serving.rebuild(conn)
     row = conn.execute(text('''select count(*) as road_count,
       count(*) filter(where pipeline_run_id is null) as untracked_roads,
       coalesce(array_remove(array_agg(distinct pipeline_run_id::text),null),'{}'::text[]) as runs,
@@ -60,6 +63,8 @@ def refresh(conn):
       'mixed_runs':len(row.runs)>1 or bool(row.runs and row.untracked_roads),
       'untracked_roads':row.untracked_roads,'regions':row.regions,
       'row_counts':counts,'coverage_run_ids':coverage_runs,'observed_at':time.time()}
+    if browse_rows is not None:
+        payload['browse_serving'] = {'rows':browse_rows,'version':11}
     conn.execute(text('''update road_dataset_census set payload=cast(:payload as jsonb),
       valid=true,observed_at=clock_timestamp() where singleton'''), {'payload':json.dumps(payload)})
     return payload
