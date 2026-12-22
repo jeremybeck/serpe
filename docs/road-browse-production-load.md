@@ -284,8 +284,35 @@ or partially delete newly published rows as a substitute for the recovery plan.
 
 ## 8. P4b: lower-storage full-US delete-first procedure
 
-**Checkpoint, not release-ready:** full-US build, load and performance numbers
-are still pending. Do not substitute the Colorado checkpoint for that evidence.
+**Measured full-US local practice (2026-12-22, code b853f57; local, not Render).**
+25 GB ext4 hard cap, PostGIS 1 GiB RAM / 0.5 CPU / no swap, starting from a
+real 145,039-row Colorado legacy dataset in 001–005 (860 MB database, 214 MB
+custom dump). Strict build of the 261220 snapshot: 1,700,872 sections.
+
+| What | Measured |
+|---|---|
+| Peak disk (25 GB minus free bytes; includes WAL, temp, the restore and rollback rehearsal copies, ext4 overhead) | **14.6 GB** (3,287 samples, max gap 2.6 s) |
+| Final database | **10.9 GB** (roads 7.4 GB, road_details 3.5 GB) |
+| Downtime, TRUNCATE → API post-checks passing | **39.1 min** (loader 38.8 min) |
+| Loader pre-checks before TRUNCATE (site still up) | ~17 min |
+| Backup (pg_dump, 860 MB legacy) | 20 s |
+| Restore rehearsal / rollback restore (860 MB legacy) | 307 s / 328 s |
+| DB OOM kills during practice | 0 |
+
+**Recovery time scales with the production database, not this practice.**
+Restore ran at roughly 2.8 MB of database per second here (amd64 emulation,
+0.5 CPU). Measure production's size in section 1 and extrapolate; plan the
+window on the larger of that and a Render restore-point recovery.
+
+**Latency (warm, 30 calls, local; flagged, not an SLA).** Section detail 14 ms,
+literal search 12 ms, status 9 ms, LA z9 185 ms, NYC z9 76 ms. **Flagged:**
+Front Range z8 browse 492 ms (Colorado-only DB: 98 ms), lower-48 z5 browse
+9.4 s and its count 5.5 s, `q=Main Street` search 7.1 s, 4-way concurrency
+p95 641 ms. Cause: the 10.9 GB table does not fit the 1 GiB cache, and the
+exact count/ordering at low zoom reads ~600 MB of heap. These need an API
+change (low-zoom count/ordering, common-name search) or acceptance before the
+owner reopens full-US traffic; see slice 15 PROOF.
+
 The owner accepts downtime and deleting existing roads, with a verified backup;
 the 25 GB plan is a hard limit. A measured peak over 20 GB is a stop, preserving
 5 GB margin. Return the measurements to the Director; do not relax strict scope.
@@ -370,8 +397,9 @@ reference bound; backup restored successfully; correct local 25 GB hard cap,
 1 GiB RAM/0.5 CPU/no swap rehearsal; peak <=20 GB including WAL/temp; completed
 run/census/coverage agree; all API post-checks and legacy compatibility pass;
 latency/RSS/payload evidence reviewed; measured downtime/restore window accepted
-by the owner; independent QA and review judge the exact PR SHA. Until those
-full-US results exist, the production action remains **no-go**.
+by the owner; independent QA and review judge the exact PR SHA; the flagged
+full-US browse/search latencies are fixed or explicitly accepted. Until then,
+the production action remains **no-go**.
 
 Local capped-disk setup uses only the named P4b Docker resources:
 
