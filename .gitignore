@@ -218,6 +218,7 @@ exploration/osm_pipeline/
 secrets.toml
 .env
 .env.local
+.env.*.local
 .env.development
 .env.production
 *.key

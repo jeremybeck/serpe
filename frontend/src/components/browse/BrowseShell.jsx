@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, GeoJSON, Polyline, useMapEvents } from 'react-leaflet';
 import { Navigation, Info } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
@@ -8,6 +8,7 @@ import { getViewportRoads } from '../../services/api';
 import VectorBasemap from './VectorBasemap';
 import { FRONT_RANGE, READOUT_BAND_HEIGHT, SCALE, roadPositions, roadStyle } from './roadStyle';
 import { SerpeMark, Switchback } from './Brand';
+import RoadSheet from './RoadSheet';
 import './browse.css';
 
 function Viewport({ onView, mapRef }) {
@@ -18,6 +19,17 @@ function Viewport({ onView, mapRef }) {
 
 export default function BrowseShell({ coverage }) {
   const mapRef = useRef(null), coverageRef = useRef(null), sequence = useRef(0);
+  const locationAnchor = useRef(null), locationSequence = useRef(0), locationTimer = useRef(null);
+  const [container,setContainer] = useState(null), [snap,setSnap] = useState(.45);
+  const [desktop,setDesktop] = useState(()=>window.matchMedia('(min-width:768px)').matches);
+  const [height,setHeight] = useState(window.innerHeight);
+  const frozen = !desktop && snap===1;
+  useEffect(()=>{
+    const media=window.matchMedia('(min-width:768px)');
+    const resize=()=>{setDesktop(media.matches);setHeight(window.innerHeight);};
+    window.addEventListener('resize',resize);media.addEventListener('change',resize);
+    return()=>{window.removeEventListener('resize',resize);media.removeEventListener('change',resize);};
+  },[]);
   const [view, setView] = useState(null), [roads, setRoads] = useState([]), [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
   const [paved, setPaved] = useState(true), [minimum, setMinimum] = useState(2);
@@ -29,11 +41,16 @@ export default function BrowseShell({ coverage }) {
     const b = map.getBounds();
     const coverageBounds = coverageRef.current?.getBounds();
     if (coverageBounds?.isValid()) setOutsideCoverage(!coverageBounds.intersects(b));
+    if (locationAnchor.current) {
+      const anchor=locationAnchor.current;
+      setLocationNote(map.distance(map.getCenter(),anchor.point)<100 ? anchor.note : 'Showing roads in this area.');
+    }
     setView({ bbox: [Math.max(-180, b.getWest()), Math.max(-90, b.getSouth()),
       Math.min(180, b.getEast()), Math.min(90, b.getNorth())].join(','), zoom: map.getZoom() });
   }, []);
   useEffect(() => {
     if (!view) return;
+    if (frozen) { setLoading(false);return; }
     const controller = new AbortController(), request = ++sequence.current;
     const timer = setTimeout(async () => {
       setLoading(true); setError('');
@@ -47,25 +64,38 @@ export default function BrowseShell({ coverage }) {
       }
     }, 400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [view, minimum, paved, retry]);
+  }, [view, minimum, paved, retry, frozen]);
 
   const locate = useCallback(() => {
-    const fallback = () => {
-      mapRef.current?.setView(FRONT_RANGE, 10, moveOptions());
-      setLocationNote('Location unavailable. Showing Colorado Front Range.');
+    const request=++locationSequence.current;
+    clearTimeout(locationTimer.current);
+    const settle = (point,note) => {
+      if (request!==locationSequence.current) return;
+      ++locationSequence.current;clearTimeout(locationTimer.current);
+      locationAnchor.current={point,note};setLocationNote(note);
+      mapRef.current?.setView(point,10,moveOptions());
     };
+    const fallback=()=>settle(FRONT_RANGE,'Location unavailable. Showing Colorado Front Range.');
     if (!navigator.geolocation) return fallback();
     setLocationNote('Finding your location…');
+    // Browsers can leave an ignored permission prompt pending indefinitely.
+    locationTimer.current=setTimeout(fallback,8000);
     navigator.geolocation.getCurrentPosition(position => {
-      mapRef.current?.setView([position.coords.latitude, position.coords.longitude], 10, moveOptions());
-      setLocationNote('Showing roads near you.');
+      settle([position.coords.latitude,position.coords.longitude],'Showing roads near you.');
     }, fallback, { timeout: 8000, maximumAge: 60000 });
   }, []);
-  useEffect(() => { locate(); }, [locate]);
+  useEffect(() => { locate();return()=>{++locationSequence.current;clearTimeout(locationTimer.current);}; }, [locate]);
 
-  const visible = roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class)));
-  return <main className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length}
-    data-zoom={view?.zoom} aria-busy={loading} style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px` }}>
+  const visible = useMemo(()=>roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class))),[roads,minimum,paved]);
+  const empty=<div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':'No roads in this view'}</h2>
+    <p>{outsideCoverage?'Explore the outlined coverage area to find roads.':'Explore another area or show more roads.'}</p>
+    {!outsideCoverage&&<button onClick={()=>{setPaved(false);setMinimum(1);}}>Show all surfaces and steps</button>}
+    <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
+  </div>;
+  const sheetHeight=snap==='64px'?64:snap===1?height-52:height*.45;
+  return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
+    data-detent={desktop?'rail':snap===1?'full':snap==='64px'?'peek':'half'} data-zoom={view?.zoom} aria-busy={loading}
+    style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} minZoom={3} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
       <VectorBasemap onError={setBasemapError} />
@@ -107,13 +137,8 @@ export default function BrowseShell({ coverage }) {
       <button className="browse-glass browse-locate" aria-label="Locate me" onClick={locate}><Navigation size={21} /></button>
       <button className="browse-glass" aria-label="Map attribution" aria-expanded={attribution} onClick={() => setAttribution(value => !value)}><Info size={19} /></button>
     </div>
-    <section className="browse-summary" aria-live="polite">
-      {!loading && !error && !visible.length ? <div className="browse-empty"><Switchback /><h1>{outsideCoverage ? 'Outside road coverage' : 'No roads in this view'}</h1><p>{outsideCoverage ? 'Explore the outlined coverage area to find roads.' : 'Explore another area or show more roads.'}</p>
-        <button onClick={() => { setPaved(false); setMinimum(1); }}>Show all surfaces and steps</button>
-        <button onClick={() => { const bounds = coverageRef.current?.getBounds(); if (bounds?.isValid()) mapRef.current?.fitBounds(bounds, moveOptions()); }}>View coverage</button>
-      </div> : <h1>{loading ? (visible.length ? `${visible.length} roads · Updating…` : 'Finding roads…') : `${count.toLocaleString()} roads in view`}</h1>}
-      {locationNote && <p className="browse-location">{locationNote}</p>}
-    </section>
+    <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} roads={visible}
+      loading={loading} error={error} locationNote={locationNote} empty={empty}/>
     <div className="browse-attribution" data-expanded={attribution}>
       <a href="https://openfreemap.org">OpenFreeMap</a> · <a href="https://openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
     </div>
