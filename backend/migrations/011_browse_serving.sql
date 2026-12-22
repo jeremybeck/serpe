@@ -8,13 +8,25 @@
 -- transaction and records it in the census. Readers use it only while that
 -- census is valid; any other write to roads invalidates it and readers fall
 -- back to the 010 view. No foreign key: the table is replaced, never patched.
+-- Rows are stored in spatial order (geohash of the center), so a viewport's
+-- rows share pages; rank_pos is the precomputed "twistiest" order
+-- (peak_density desc, curvy_length_m desc, section_id). Low zoom walks a
+-- covering rank index (index-only, no heap) or, for sparse views, the box
+-- index; the planner picks by its box selectivity estimate.
+-- box_* is the section bbox rounded OUTWARD to real (1e-4 deg margin): a
+-- superset prefilter only. Exact membership is still ST_Intersects on
+-- roads.geom, except that a box inside the view certainly intersects it.
 create table if not exists road_browse(
   road_id uuid not null,
   section_id text not null,
   parent_stretch_id text not null,
   path_index integer,
   section_index integer,
-  bbox geometry(Geometry,4326) not null,
+  rank_pos integer not null,
+  box_w real not null,
+  box_s real not null,
+  box_e real not null,
+  box_n real not null,
   center geometry(Point,4326) not null,
   label_step smallint not null,
   length_mi double precision not null,
@@ -33,12 +45,19 @@ create table if not exists road_browse(
 );
 
 create unique index if not exists road_browse_road_id_key on road_browse(road_id);
-create index if not exists road_browse_bbox_gix on road_browse using gist(bbox);
--- Low-zoom "twistiest" order is served from this index, not a per-request sort.
-create index if not exists road_browse_rank_idx on road_browse(peak_density desc,curvy_length_m desc,section_id);
+create index if not exists road_browse_box_gix on road_browse using gist(ST_MakeEnvelope(box_w,box_s,box_e,box_n,4326));
+create index if not exists road_browse_rank_idx on road_browse(rank_pos)
+  include (road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant);
+-- The app's default filters (min_step 2, min_len_mi 5, paved only with the
+-- core/surface.py limits) keep about 0.3% of US sections: a tiny index that
+-- serves the common request. Stricter filters still imply this predicate.
+-- test_a2_postgis checks these literals against the code defaults.
+create index if not exists road_browse_rank_default_idx on road_browse(rank_pos)
+  include (road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant)
+  where label_step>=2 and length_mi>=5 and surface_class in ('paved','mostly_paved') and unpaved_share<0.1 and unknown_share<0.2;
 create index if not exists road_browse_stretch_idx on road_browse(parent_stretch_id);
-create index if not exists road_browse_name_idx on road_browse(lower(road_name) text_pattern_ops,peak_density desc);
-create index if not exists road_browse_ref_idx on road_browse(lower(ref) text_pattern_ops);
+create index if not exists road_browse_name_idx on road_browse(lower(road_name) text_pattern_ops,rank_pos);
+create index if not exists road_browse_ref_idx on road_browse(lower(ref) text_pattern_ops,rank_pos);
 do $$ begin
   if exists(select 1 from pg_extension where extname='pg_trgm') then
     create index if not exists road_browse_name_trgm_idx on road_browse using gin(road_name gin_trgm_ops);

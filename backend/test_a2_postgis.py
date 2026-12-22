@@ -157,3 +157,24 @@ def test_common_name_candidates_are_capped(database, monkeypatch):
     monkeypatch.setattr(repo, 'SEARCH_CAP', 5)
     results, _ = repo.search_roads('Test Road')
     assert 0 < len(results) <= 15  # three tiers x cap, grouped by stretch
+
+
+def test_boxes_round_outward_and_rank_matches_the_view_order(database):
+    with database.connect() as conn:
+        assert conn.execute(text('''select count(*) from road_browse b join road_search s on s.road_id=b.road_id
+          where not (b.box_w<=ST_XMin(s.bbox) and b.box_s<=ST_YMin(s.bbox) and b.box_e>=ST_XMax(s.bbox) and b.box_n>=ST_YMax(s.bbox))''')).scalar_one() == 0
+        ranked = conn.execute(text('select section_id from road_browse order by rank_pos')).scalars().all()
+        ordered = conn.execute(text(f'select s.section_id from road_search s where {repo.READY} '
+                                    'order by s.peak_density desc,s.curvy_length_m desc,s.section_id')).scalars().all()
+        assert ranked == ordered
+
+
+def test_default_filter_index_matches_the_app_defaults(database):
+    from core.surface import PAVED_ONLY_UNKNOWN_LIMIT, PAVED_ONLY_UNPAVED_LIMIT
+    f = parse_filters({'bbox':WIDE})
+    with database.connect() as conn:
+        definition = conn.execute(text("select indexdef from pg_indexes where indexname='road_browse_rank_default_idx'")).scalar_one()
+    assert f"label_step >= {f['min_step']}" in definition
+    assert f"length_mi >= ({f['min_len_mi']:g})" in definition or f"length_mi >= {f['min_len_mi']:g}" in definition
+    assert f['paved_only'] and f'unpaved_share < ({PAVED_ONLY_UNPAVED_LIMIT})' in definition
+    assert f'unknown_share < ({PAVED_ONLY_UNKNOWN_LIMIT})' in definition

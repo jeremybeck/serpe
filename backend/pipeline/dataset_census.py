@@ -79,12 +79,14 @@ def main():
         if key.startswith('PG'):del os.environ[key]
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from pipeline.load_roads_to_postgis import make_engine
+    from pipeline import browse_serving
     engine = make_engine(args.database_url)
     try:
         with engine.begin() as conn:
             conn.execute(text("set local lock_timeout='30s'"))
             prepare(conn)
             payload = refresh(conn)
+        browse_serving.vacuum(engine)
         print(json.dumps(payload,indent=2))
     finally:engine.dispose()
 

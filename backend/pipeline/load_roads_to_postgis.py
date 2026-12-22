@@ -1131,6 +1131,16 @@ def load_coverage(engine, path, run_id):
         refresh_census(conn)
 
 
+def vacuum_browse(engine: Engine) -> None:
+    """After a committed publication, make road_browse index-only scannable.
+    A failure here leaves a correct (slower until autovacuum) table."""
+    from pipeline import browse_serving
+    try:
+        browse_serving.vacuum(engine)
+    except Exception as exc:  # pragma: no cover - logged, never fails the load
+        LOGGER.warning('road_browse vacuum failed (autovacuum will follow): %s', exc)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = parse_args()
@@ -1152,6 +1162,7 @@ def main() -> int:
                 args.owner_approval_ref,args.simplify_tolerance,args.batch_size,args.resume_run,args.pg_restore,
                 migrations=getattr(args,'migrations_after_truncate',None) or ())
             LOGGER.info('Delete-first run %s completed: %s roads',run,count)
+            vacuum_browse(engine)
             return 0
         except Exception as exc:
             LOGGER.error('Delete-first failed: %s',exc)
@@ -1161,6 +1172,7 @@ def main() -> int:
             LOGGER.error('--refresh-road-search-only cannot be combined with --replace')
             return 2
         refresh_road_search(engine)
+        vacuum_browse(engine)
         return 0
 
     if getattr(args, 'replace', False):
@@ -1172,6 +1184,8 @@ def main() -> int:
             run_id, loaded = replace_dataset(engine, Path(args.input), args.coverage, args.region,
                 args.simplify_tolerance, args.batch_size, resume_run=args.resume_run, stage_only=args.stage_only)
             LOGGER.info("Replacement run %s: %s rows%s", run_id, loaded, " staged only" if args.stage_only else " published")
+            if not args.stage_only:
+                vacuum_browse(engine)
             return 0
         except Exception as exc:
             LOGGER.error("Replacement failed: %s", exc)
@@ -1212,6 +1226,7 @@ def main() -> int:
             load_coverage(engine, args.coverage, run_id)
         finish_pipeline_run(engine, run_id, "completed", loaded)
         LOGGER.info("Loaded %s roads into PostGIS", loaded)
+        vacuum_browse(engine)
         return 0
     except Exception as exc:
         LOGGER.exception("Load failed")

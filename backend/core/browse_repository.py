@@ -104,7 +104,13 @@ def _count(conn,filters):
 LOW_ZOOM = 7
 ENVELOPE = 'ST_MakeEnvelope(:west,:south,:east,:north,4326)'
 B_DISTANCE = DISTANCE.replace('r.center','b.center')
-B_ORDER = {'twistiest':'b.peak_density desc,b.curvy_length_m desc',
+# Outward-rounded real box: a superset prefilter served by the box index or,
+# index-only, by the covering rank indexes. A box inside the view certainly
+# intersects it; any other candidate is decided by ST_Intersects on roads.geom.
+BOX = 'ST_MakeEnvelope(b.box_w,b.box_s,b.box_e,b.box_n,4326)'
+INSIDE = 'b.box_w>=:west and b.box_s>=:south and b.box_e<=:east and b.box_n<=:north'
+INTERSECTS = 'exists(select 1 from roads x where x.id={id} and ST_Intersects(x.geom,'+ENVELOPE+'))'
+B_ORDER = {'twistiest':'b.rank_pos',
            'longest':'b.length_mi desc,b.peak_density desc',
            'closest':'b_distance asc,b.peak_density desc',
            'hairpins':'b.hairpin_count desc,b.peak_density desc'}
@@ -121,11 +127,9 @@ def serving(conn):
 
 
 def browse_where(filters,exact):
-    clauses=['b.bbox && '+ENVELOPE,'b.label_step>=:min_step','b.length_mi>=:min_len_mi']
-    if exact:
-        # A road whose box lies inside the view certainly intersects it; only
-        # boxes crossing the view edge need the full geometry.
-        clauses.append(f'(b.bbox @ {ENVELOPE} or exists(select 1 from roads x where x.id=b.road_id and ST_Intersects(x.geom,{ENVELOPE})))')
+    clauses=[f'{BOX} && {ENVELOPE}','b.label_step>=:min_step','b.length_mi>=:min_len_mi']
+    if exact:  # Only boxes crossing the view edge need the full geometry.
+        clauses.append(f"(({INSIDE}) or {INTERSECTS.format(id='b.road_id')})")
     if filters['paved_only']:
         clauses.extend(["b.surface_class in ('paved','mostly_paved')",'b.unpaved_share<:unpaved_limit','b.unknown_share<:unknown_limit'])
     if filters['lanes_2plus']:clauses.append('b.lanes_min>=2')
@@ -158,12 +162,15 @@ def _serving_browse(conn,filters):
         return {'roads':[],'count':min(n,limit),'count_exact':n<=limit,'truncated':n>limit},n
     if low:
         candidates=2*limit+1
-        rows=conn.execute(text(f'''with c as materialized (select b.road_id from road_browse b
-            where {browse_where(filters,False)} order by b.peak_density desc,b.curvy_length_m desc,b.section_id limit :candidates)
+        # Candidates in twistiest order (rank_pos) from an index-only rank scan,
+        # or the box index for sparse views; then exact membership, then rows.
+        rows=conn.execute(text(f'''with c as materialized (select b.road_id,b.rank_pos,({INSIDE}) as inside from road_browse b
+            where {browse_where(filters,False)} order by b.rank_pos limit :candidates),
+          k as materialized (select c.road_id,c.rank_pos from c where c.inside or {INTERSECTS.format(id='c.road_id')}
+            order by c.rank_pos limit :take)
           select {_row_fields()},s.curvy_length_m,s.hairpin_count as rank_hairpins,(select count(*) from c) as candidates
-          from c join road_search s on s.road_id=c.road_id join roads r on r.id=c.road_id
-          where ST_Intersects(r.geom,{ENVELOPE})
-          order by s.peak_density desc,s.curvy_length_m desc,s.section_id limit :take'''),
+          from k join road_search s on s.road_id=k.road_id join roads r on r.id=k.road_id
+          order by k.rank_pos'''),
           {**params,'candidates':candidates,'take':limit+1}).all()
         truncated=len(rows)>limit or bool(rows and rows[0].candidates==candidates)
         rows=rows[:limit]
@@ -279,14 +286,15 @@ def _serving_search(conn,params,route_query,mode):
     aggregate only those stretches' matching sections."""
     normalized="regexp_replace(b.ref,'[ -]','','g')"
     literal='b.road_name ilike :pattern or b.ref ilike :pattern'
-    exact='lower(b.road_name)=lower(:q) or lower(b.ref)=lower(:q)'
+    exact=['lower(b.road_name)=lower(:q)','lower(b.ref)=lower(:q)']
     if route_query:
         literal+=f' or {normalized} ilike :compact_pattern'
-        exact+=f" or ({normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';')))"
-    # Exact names come twistiest-first straight from the (name, peak) index.
-    # Prefix/substring tiers stop at the cap in index order: ordering them
-    # would fetch every common-name match, which is the cost being removed.
-    tiers=[(0,exact,'order by b.peak_density desc'),
+        exact.append(f"{normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';'))")
+    # Exact names and refs come twistiest-first straight from the (name, rank)
+    # and (ref, rank) indexes. Prefix/substring tiers stop at the cap in index
+    # order: ordering them would fetch every common-name match, which is the
+    # cost being removed.
+    tiers=[*((0,clause,'order by b.rank_pos') for clause in exact),
            (1,'lower(b.road_name) like lower(:prefix) or lower(b.ref) like lower(:prefix)',''),
            (2,literal,'')]
     candidates=' union all '.join(f'(select b.parent_stretch_id,{rank} as rank,b.peak_density from road_browse b where {where} {order} limit :cap)'
