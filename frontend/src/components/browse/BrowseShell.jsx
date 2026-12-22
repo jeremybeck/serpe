@@ -40,6 +40,8 @@ export default function BrowseShell({ coverage }) {
     return()=>{window.removeEventListener('resize',resize);media.removeEventListener('change',resize);};
   },[]);
   const [view, setView] = useState(null), [roads, setRoads] = useState([]), [count, setCount] = useState(0);
+  // Low zoom (A2): the API returns only the top-ranked roads and no total.
+  const [capped, setCapped] = useState(false);
   const [sort,setSort] = useState('twistiest'), [displayedView,setDisplayedView] = useState(null);
   const appliedQuery=useRef(null),queryView=frozen?(displayedView||view):view;
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
@@ -68,7 +70,7 @@ export default function BrowseShell({ coverage }) {
       setLoading(true); setError('');
       try {
         const result = await getViewportRoads({ ...queryView, sort, min_step: minimum, paved_only: Number(paved) }, controller.signal);
-        if (!controller.signal.aborted && request === sequence.current) { setRoads(result.roads); setCount(result.count);setDisplayedView(queryView);appliedQuery.current=queryKey; }
+        if (!controller.signal.aborted && request === sequence.current) { setRoads(result.roads); setCount(result.count);setCapped(result.count_exact===false||(queryView.zoom<=7&&!!result.truncated));setDisplayedView(queryView);appliedQuery.current=queryKey; }
       } catch {
         if (!controller.signal.aborted && request === sequence.current) setError('Roads could not be refreshed.');
       } finally {
@@ -109,7 +111,7 @@ export default function BrowseShell({ coverage }) {
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
     data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':'half'} data-zoom={view?.zoom} aria-busy={loading}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
-    <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} minZoom={3} maxZoom={18}
+    <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
       <VectorBasemap onError={setBasemapError} />
       <Viewport onView={onView} mapRef={mapRef} />
@@ -136,7 +138,6 @@ export default function BrowseShell({ coverage }) {
       </div>
     </header>
     <div className="browse-notices" aria-live="polite">
-      {view?.zoom <= 7 && <p className="browse-notice">Zoom in to see more roads</p>}
       {error && <p className="browse-notice" role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       {basemapError && <p className="browse-notice">Basemap unavailable. Roads are still shown.</p>}
     </div>
@@ -151,7 +152,7 @@ export default function BrowseShell({ coverage }) {
       <button className="browse-glass" aria-label="Map attribution" aria-expanded={attribution} onClick={() => setAttribution(value => !value)}><Info size={19} /></button>
     </div>
     <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} bottomInset={bottomInset}
-      roads={visible} count={count} sort={sort} onSort={setSort} attributionFooter={frozen||desktop?attributionLinks:null}
+      roads={visible} count={count} capped={capped} sort={sort} onSort={setSort} attributionFooter={frozen||desktop?attributionLinks:null}
       loading={loading} error={error} locationNote={locationNote} empty={empty}/>
     {!frozen&&!desktop&&<div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>}
   </main>;

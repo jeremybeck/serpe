@@ -4,7 +4,7 @@ import { SCALE } from './roadStyle';
 
 const DETENTS = ['peek', .45, 1];
 
-export function RoadList({ roads, loading }) {
+export function RoadList({ roads, loading, capped }) {
   return <ul className="browse-road-list" aria-label="Roads in view" aria-busy={loading}>
     {roads.map(road => {
       const step = SCALE[road.label_step - 1];
@@ -17,23 +17,26 @@ export function RoadList({ roads, loading }) {
         <span className="browse-row-score"><b>{Number.isFinite(road.peak_density) ? Math.round(road.peak_density).toLocaleString() : '—'}</b><small>{step.label}</small></span>
       </li>;
     })}
+    {capped && !!roads.length && <li className="browse-road-row browse-row-zoom" aria-disabled="true">Zoom in to see every road</li>}
     {loading && !roads.length && Array.from({length:6},(_,i)=><li key={i} className="browse-road-row browse-row-skeleton" aria-hidden="true"><i/><span/><b/></li>)}
   </ul>;
 }
 
-export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, roads, count, sort, onSort, loading, error, locationNote, empty, attributionFooter }) {
+const inView = n => `${n.toLocaleString()} ${n===1?'road':'roads'} in view`;
+
+export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter }) {
   const [picker, setPicker] = useState(false), [draft, setDraft] = useState(sort);
   const points=useMemo(()=>[`${64+bottomInset}px`,.45,1],[bottomInset]);
   const body = <div className="browse-sheet-body" data-base-ui-swipe-ignore="">
     <div className="browse-sheet-heading">
-      <h1 aria-live="polite">{loading && !roads.length ? 'Finding roads…' : `${count.toLocaleString()} roads in view`}</h1>
+      <h1 aria-live="polite">{loading && !roads.length ? 'Finding roads…' : capped ? `Twistiest ${roads.length.toLocaleString()} in view` : inView(count)}</h1>
       <button aria-label="Sort roads" onClick={()=>{setDraft(sort);setPicker(true);}}>↕ {sort==='longest'?'Longest':'Twistiest'}</button>
     </div>
     {locationNote && <p className="browse-location">{locationNote}</p>}
-    {count>roads.length && <p className="browse-list-update">Showing {roads.length.toLocaleString()} of {count.toLocaleString()} roads</p>}
+    {!capped && count>roads.length && <p className="browse-list-update">Showing {roads.length.toLocaleString()} of {count.toLocaleString()} roads</p>}
     {loading && !!roads.length && <p className="browse-list-update" role="status">Updating roads…</p>}
     <div className="browse-sheet-scroll" data-base-ui-swipe-ignore="">
-      {!loading && !error && !roads.length ? empty : <RoadList roads={roads} loading={loading}/>}
+      {!loading && !error && !roads.length ? empty : <RoadList roads={roads} loading={loading} capped={capped}/>}
     </div>
     {attributionFooter && <footer className="browse-sheet-attribution" data-base-ui-swipe-ignore="">{attributionFooter}</footer>}
   </div>;
