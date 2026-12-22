@@ -1,14 +1,18 @@
 # F2 bottom sheet verification
 
-The browse shell uses Base UI Drawer1.10 with non-modal peek64px/half45%/full
+The browse shell uses Base UI Drawer1.10 with non-modal peek64px plus the bottom
+safe-area inset/half45%/full
 detents. Only the grabber resizes it; its button and arrow keys are alternatives.
 Content scrolls independently. Peek/half fetch the current viewport, full pauses
-requests and results, and collapsing fetches the latest bounds. Desktop uses the
+requests and results, and collapsing fetches the latest bounds. Explicit sorting
+at full fetches the frozen viewport rather than a background pan. Desktop uses the
 same list in a400px rail that always follows the map.
 
 Rows show the API's numbered step/colour, title, ref, length, estimated drive
-time, peak-density score and label. Sort is local to the returned roads:
-Twistiest by peak density, Longest by length, then title/id for stable ties.
+time, peak-density score and label. Sort is requested from the API, so Longest
+covers the full viewport even when only the top150roads are returned. API order
+is preserved, the header shows the total count, and partial results are labeled
+"Showing150of158roads".
 No fake road detail or selection state is added before F3. Missing score/time
 is not fabricated. A long ref can ellipsize while length/time remain visible.
 
@@ -26,6 +30,10 @@ finger-to-popup displacement at each delivered animation frame, comparing with
 the approved72479f3 prototype's fixed pickup offset. A fixed pickup dead zone
 is reported separately from growing trailing error. Touching list content must
 scroll it without resizing. Pixel/iPhone traces are in `touch-drag.json` outputs.
+
+Peek regressions use real clicks and hit testing at0/34px bottom insets, including
+trusted touch drags from the grabber. Attribution sits above the sheet at peek/
+half and in a reserved footer at full/desktop, never over interactive rows.
 
 The landscape test uses844×390 and emulated safe insets47px left/right,21px
 bottom. Cover mode is enabled only after the new API capability succeeds;

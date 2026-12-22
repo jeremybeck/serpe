@@ -13,7 +13,7 @@ async function setup(page,handler,location='denied'){
     CanvasRenderingContext2D.prototype.stroke=function(...args){window.painted.push(this.strokeStyle);return stroke.apply(this,args);};
   },location);
   await page.route('**/api/coverage',route=>route.fulfill({json:coverage}));
-  await page.route('**/api/roads?*',handler|| (route=>route.fulfill({json:{roads,count:roads.length,truncated:false}})));
+  await page.route('**/api/roads?*',handler|| (route=>{const sort=new URL(route.request().url()).searchParams.get('sort');const ordered=[...roads].sort((a,b)=>sort==='longest'?b.length_mi-a.length_mi:b.peak_density-a.peak_density);return route.fulfill({json:{roads:ordered,count:roads.length,truncated:false}});}));
 }
 async function ready(page){await page.goto('/');await expect(page.locator('.browse-shell')).toHaveAttribute('aria-busy','false');}
 async function resize(page,key){await page.getByRole('button',{name:'Resize road sheet',exact:true}).focus();await page.keyboard.press(key);await page.waitForTimeout(400);}
@@ -132,4 +132,46 @@ test('landscape rollout retains the original legacy viewport and gives the new s
   const rail=await page.getByRole('complementary',{name:'Road list'}).boundingBox();expect(rail.x).toBeGreaterThanOrEqual(47);
   expect((await page.locator('.browse-tools').boundingBox()).x+(await page.locator('.browse-tools').boundingBox()).width).toBeLessThanOrEqual(844-47);
   await page.screenshot({path:info.outputPath('browse-landscape.png')});
+});
+
+for(const inset of [0,34])test(`QA D1 peek hit targets and touch drag with ${inset}px bottom inset`,async({page},info)=>{
+  test.skip(info.project.name==='desktop','Rail has no peek');
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top:47,left:0,right:0,bottom:inset}});
+  await setup(page);await ready(page);await resize(page,'ArrowDown');
+  const popup=await page.locator('.browse-sheet').boundingBox(),height=page.viewportSize().height;
+  expect(height-popup.y).toBeCloseTo(64+inset,0);
+  const heading=await page.getByRole('heading',{name:'18 roads in view'}).boundingBox();expect(heading.y+heading.height).toBeLessThanOrEqual(height-inset+1);
+  const sort=page.getByRole('button',{name:'Sort roads',exact:true});
+  expect(await sort.evaluate(el=>{const r=el.getBoundingClientRect();return [r.x+10,r.x+r.width/2,r.right-10].every(x=>el.contains(document.elementFromPoint(x,r.y+r.height/2)));})).toBe(true);
+  await sort.click({timeout:1500});await expect(page.getByRole('button',{name:'Apply sort',exact:true})).toBeVisible();await page.getByRole('button',{name:'Cancel',exact:true}).click();await page.waitForTimeout(400);
+  const grab=page.getByRole('button',{name:'Resize road sheet',exact:true}),r=await grab.boundingBox(),x=r.x+r.width/2,y=r.y+14;
+  expect(await page.evaluate(([x,y])=>!!document.elementFromPoint(x,y)?.closest('.browse-grabber'),[x,y])).toBe(true);
+  await page.screenshot({path:info.outputPath(`peek-inset-${inset}.png`)});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  for(let i=1;i<=15;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-i*20}]});await page.evaluate(()=>new Promise(requestAnimationFrame));}
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect(page.locator('.browse-shell')).not.toHaveAttribute('data-detent','peek');
+  await resize(page,'ArrowUp');await expect(page.locator('.browse-shell')).toHaveAttribute('data-detent','full');
+  const footer=await page.locator('.browse-sheet-attribution').boundingBox(),scroll=await page.locator('.browse-sheet-scroll').boundingBox();
+  expect(scroll.y+scroll.height).toBeLessThanOrEqual(footer.y+1);
+});
+
+test('QA D2 count and global sorting honor a truncated API result, including a full-sheet sort',async({page},info)=>{
+  const requests=[],longest={...roads[0],id:'missing-longest',title:'Missing longest road',length_mi:35.2};
+  await setup(page,route=>{const params=new URL(route.request().url()).searchParams,sort=params.get('sort')||'twistiest';requests.push({sort,bbox:params.get('bbox')});const subset=sort==='longest'?[longest,roads[0]]:[roads[17],roads[16]];return route.fulfill({json:{roads:subset,count:158,truncated:true}});});
+  await ready(page);
+  await expect.soft(page.getByRole('heading',{name:'158 roads in view'})).toBeVisible();
+  await page.getByRole('button',{name:'Sort roads',exact:true}).click();await page.getByRole('radio',{name:'Longest',exact:true}).check();await page.getByRole('button',{name:'Apply sort',exact:true}).click();
+  await expect(page.locator('.browse-road-row').first()).toHaveAttribute('data-road-id','missing-longest');
+  await expect(page.getByText('Showing 2 of 158 roads',{exact:true})).toBeVisible();
+  expect(requests.at(-1).sort).toBe('longest');
+  if(info.project.name!=='desktop'){
+    await resize(page,'ArrowUp');const accepted=requests.at(-1),before=requests.length;
+    await pan(page);await page.waitForTimeout(650);expect(requests.length).toBe(before);
+    await page.getByRole('button',{name:'Sort roads',exact:true}).click();await page.getByRole('radio',{name:'Twistiest',exact:true}).check();await page.getByRole('button',{name:'Apply sort',exact:true}).click();
+    await expect(page.locator('.browse-road-row').first()).toHaveAttribute('data-road-id','r17');
+    expect(requests.at(-1)).toEqual({...accepted,sort:'twistiest'});
+  }
 });

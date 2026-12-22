@@ -23,6 +23,15 @@ export default function BrowseShell({ coverage }) {
   const [container,setContainer] = useState(null), [snap,setSnap] = useState(.45);
   const [desktop,setDesktop] = useState(()=>window.matchMedia('(min-width:768px)').matches);
   const [height,setHeight] = useState(window.innerHeight);
+  const [bottomInset,setBottomInset] = useState(0);
+  useEffect(()=>{
+    if(!container)return;
+    const probe=document.createElement('div');probe.setAttribute('aria-hidden','true');
+    Object.assign(probe.style,{position:'absolute',visibility:'hidden',pointerEvents:'none',width:'0px',height:'env(safe-area-inset-bottom)'});
+    container.appendChild(probe);const update=()=>setBottomInset(probe.getBoundingClientRect().height);
+    const observer=window.ResizeObserver?new ResizeObserver(update):null;observer?.observe(probe);update();window.addEventListener('resize',update);
+    return()=>{observer?.disconnect();window.removeEventListener('resize',update);probe.remove();};
+  },[container]);
   const frozen = !desktop && snap===1;
   useEffect(()=>{
     const media=window.matchMedia('(min-width:768px)');
@@ -31,6 +40,8 @@ export default function BrowseShell({ coverage }) {
     return()=>{window.removeEventListener('resize',resize);media.removeEventListener('change',resize);};
   },[]);
   const [view, setView] = useState(null), [roads, setRoads] = useState([]), [count, setCount] = useState(0);
+  const [sort,setSort] = useState('twistiest'), [displayedView,setDisplayedView] = useState(null);
+  const appliedQuery=useRef(null),queryView=frozen?(displayedView||view):view;
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
   const [paved, setPaved] = useState(true), [minimum, setMinimum] = useState(2);
   const [legend, setLegend] = useState(false), [attribution, setAttribution] = useState(false);
@@ -49,14 +60,15 @@ export default function BrowseShell({ coverage }) {
       Math.min(180, b.getEast()), Math.min(90, b.getNorth())].join(','), zoom: map.getZoom() });
   }, []);
   useEffect(() => {
-    if (!view) return;
-    if (frozen) { setLoading(false);return; }
+    if (!queryView) return;
+    const queryKey=`${sort}:${minimum}:${paved}`;
+    if (frozen && displayedView && appliedQuery.current===queryKey) { setLoading(false);return; }
     const controller = new AbortController(), request = ++sequence.current;
     const timer = setTimeout(async () => {
       setLoading(true); setError('');
       try {
-        const result = await getViewportRoads({ ...view, min_step: minimum, paved_only: Number(paved) }, controller.signal);
-        if (!controller.signal.aborted && request === sequence.current) { setRoads(result.roads); setCount(result.count); }
+        const result = await getViewportRoads({ ...queryView, sort, min_step: minimum, paved_only: Number(paved) }, controller.signal);
+        if (!controller.signal.aborted && request === sequence.current) { setRoads(result.roads); setCount(result.count);setDisplayedView(queryView);appliedQuery.current=queryKey; }
       } catch {
         if (!controller.signal.aborted && request === sequence.current) setError('Roads could not be refreshed.');
       } finally {
@@ -64,7 +76,7 @@ export default function BrowseShell({ coverage }) {
       }
     }, 400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [view, minimum, paved, retry, frozen]);
+  }, [queryView, sort, minimum, paved, retry, frozen]);
 
   const locate = useCallback(() => {
     const request=++locationSequence.current;
@@ -92,9 +104,10 @@ export default function BrowseShell({ coverage }) {
     {!outsideCoverage&&<button onClick={()=>{setPaved(false);setMinimum(1);}}>Show all surfaces and steps</button>}
     <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
   </div>;
-  const sheetHeight=snap==='64px'?64:snap===1?height-52:height*.45;
+  const sheetHeight=snap==='peek'?64+bottomInset:snap===1?height-52:height*.45;
+  const attributionLinks=<><a href="https://openfreemap.org">OpenFreeMap</a> · <a href="https://openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></>;
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
-    data-detent={desktop?'rail':snap===1?'full':snap==='64px'?'peek':'half'} data-zoom={view?.zoom} aria-busy={loading}
+    data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':'half'} data-zoom={view?.zoom} aria-busy={loading}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} minZoom={3} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
@@ -137,10 +150,9 @@ export default function BrowseShell({ coverage }) {
       <button className="browse-glass browse-locate" aria-label="Locate me" onClick={locate}><Navigation size={21} /></button>
       <button className="browse-glass" aria-label="Map attribution" aria-expanded={attribution} onClick={() => setAttribution(value => !value)}><Info size={19} /></button>
     </div>
-    <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} roads={visible}
+    <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} bottomInset={bottomInset}
+      roads={visible} count={count} sort={sort} onSort={setSort} attributionFooter={frozen||desktop?attributionLinks:null}
       loading={loading} error={error} locationNote={locationNote} empty={empty}/>
-    <div className="browse-attribution" data-expanded={attribution}>
-      <a href="https://openfreemap.org">OpenFreeMap</a> · <a href="https://openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
-    </div>
+    {!frozen&&!desktop&&<div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>}
   </main>;
 }
