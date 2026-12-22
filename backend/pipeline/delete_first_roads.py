@@ -32,7 +32,7 @@ def coverage_guard(conn, feature):
             raise ValueError('D9: legacy road extent exceeds candidate coverage')
 
 
-def copy_batch(conn, params):
+def copy_staging(conn, params):
     columns=list(params[0])
     with conn.connection.driver_connection.cursor() as cursor:
         with cursor.copy('COPY road_load_staging ('+','.join(columns)+') FROM STDIN') as stream:
@@ -46,6 +46,10 @@ def copy_batch(conn, params):
                         value=int(value)
                     values.append(value)
                 stream.write_row(values)
+
+
+def copy_batch(conn, params):
+    copy_staging(conn,params)
     conn.execute(loader.UPSERT_ROADS_FROM_STAGING_SQL)
     conn.execute(loader.UPSERT_DETAILS_FROM_STAGING_SQL)
 

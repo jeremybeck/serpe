@@ -384,3 +384,17 @@ stop and inspect it rather than repointing a running database. The profile uses
 1 GiB memory, equal memory+swap limit (no swap), and 0.5 CPU. Sample both `df`
 filesystem use and `du` PGDATA, including pg_wal and base/pgsql_tmp; keep all
 sampler timestamps and gaps. The local practice controller aborts above20GB.
+
+For the final local rehearsal, supply a real legacy payload with
+`--legacy-input` (for example the retained full Colorado artifact), rather than
+the default400synthetic checkpoint rows. The controller projects it into001–005,
+retaining full geometry, properties, metrics and heatmap. Before/after restore
+checks compare every stored field through bounded row fingerprints, avoiding a
+multi-GB JSON aggregation under1GiB. Sampling starts before schema/seed and runs
+through backup, restore rehearsal,006–010, load, post-checks and rollback.
+The saved source hash/count and actual backup bytes define what that recovery
+measurement represents; compare them with the owner's production inventory.
+
+```sh
+python backend/pipeline/verify_p4b_colorado.py --region us --capped --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --legacy-input backend/data/p4/colorado/sections.parquet --output-dir backend/data/p4b/us-practice --pg-bin /path/to/libpq/bin
+```

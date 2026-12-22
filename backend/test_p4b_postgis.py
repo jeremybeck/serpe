@@ -109,3 +109,25 @@ def test_delete_first_rejects_corrupt_backup_and_shrinking_coverage(data):
     with pytest.raises(ValueError,match='D9'):
         delete_first(engine,new,small,'test',manifest,'owner',pg_restore=BIN+'pg_restore')
     with engine.connect() as conn:assert conn.execute(text('select count(*) from roads')).scalar_one()==3
+
+
+def test_real_payload_seed_into_005_preserves_legacy_details(tmp_path):
+    if os.environ.get('SERPE_P4B_TESTS')!='1':pytest.skip('Use fixed local P4b integration runner')
+    name='serpe_p4b_seed_test'
+    psql('drop database if exists '+name+' with (force);',db='postgres',transaction=False)
+    subprocess.run(['docker','exec','serpe-postgis-p4b-int83','createdb','-U','serpe',name],check=True,capture_output=True)
+    for migration in sorted((ROOT/'backend/migrations').glob('00[1-5]_*.sql')):psql(migration.read_text(),db=name)
+    rows=fixture_rows()[3:7];rows[1]['lanes_min']=None
+    source=tmp_path/'legacy.parquet'
+    gpd.GeoDataFrame(rows,crs=4326).to_parquet(source,index=False)
+    from pipeline.seed_legacy_rehearsal import seed,fingerprints
+    db=loader.make_engine(URL.replace('serpe_p4b_test',name))
+    result=seed(db,source,batch_size=2)
+    assert result['rows']==4
+    assert all(row['rows']==4 for key,row in fingerprints(db).items() if key!='pipeline_runs')
+    with db.connect() as conn:
+        assert conn.execute(text('select bool_and(ST_Equals(r.geom,d.full_geom)) from roads r join road_details d on r.id=d.road_id')).scalar_one()
+        assert conn.execute(text('select bool_and(heatmap_segments is not null) from road_details')).scalar_one()
+        assert conn.execute(text('select status from pipeline_runs')).scalar_one()=='completed'
+    with pytest.raises(ValueError,match='empty'):seed(db,source)
+    db.dispose()
