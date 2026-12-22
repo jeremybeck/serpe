@@ -17,9 +17,22 @@ from pipeline.delete_first_roads import delete_first
 ROOT=Path(__file__).resolve().parents[2]
 CONTAINER='serpe-postgis-p4b-int83'
 BASE='postgresql://serpe:serpe_dev_password@127.0.0.1:55483/'
+DISK_CAP_BYTES=25_000_000_000
+
+
+def capped_disk_usage(output):
+    total,used,available=map(int,output.splitlines()[-1].split())
+    if not 24_000_000_000<=total<=DISK_CAP_BYTES or min(used,available)<0 or used+available>total:
+        raise ValueError('Expected the dedicated25GB capped filesystem')
+    # df used excludes formatting/reserved overhead. Budget against actual free
+    # bytes so the20GB stop always preserves5GB within the25GB image.
+    return {'filesystem_bytes':total,'filesystem_used_bytes':used,
+            'filesystem_available_bytes':available,'capacity_consumed_bytes':DISK_CAP_BYTES-available}
 
 def main():
     global CONTAINER,BASE
+    for key in list(os.environ):
+        if key.startswith('PG'):del os.environ[key]
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input',type=Path,required=True)
     parser.add_argument('--coverage',type=Path,required=True)
@@ -31,6 +44,15 @@ def main():
     args=parser.parse_args();out=args.output_dir.resolve()
     if args.capped:
         CONTAINER='serpe-postgis-p4b-cap-int83';BASE='postgresql://serpe:serpe_dev_password@127.0.0.1:55484/'
+    baseline_disk=None
+    if args.capped:
+        baseline_disk=capped_disk_usage(subprocess.check_output(['docker','exec',CONTAINER,'df','-B1','--output=size,used,avail','/var/lib/postgresql/data'],text=True))
+        if baseline_disk['capacity_consumed_bytes']>20_000_000_000:
+            raise ValueError('Practice already exceeds20GB budget before starting')
+        if args.region=='us':
+            databases=set(subprocess.check_output(['docker','exec',CONTAINER,'psql','-U','serpe','-d','serpe_p4b_cap','-tAc','select datname from pg_database'],text=True).split())
+            if databases-{'postgres','serpe_p4b_cap','template0','template1','template_postgis'}:
+                raise ValueError('Full-US practice requires a fresh capped environment; retain proof and remove only owned prior practice databases first')
     if out.exists():raise ValueError('Fresh output directory required')
     out.mkdir(parents=True)
     stem='serpe_p4b_'+('us' if args.region=='us' else 'co')+'_'+str(int(time.time()))
@@ -40,7 +62,7 @@ def main():
         subprocess.run(['docker','exec',CONTAINER,'createdb','-U','serpe',name],check=True,capture_output=True)
     engine=loader.make_engine(urls[0])
     report={'scope':args.region+' practice; '+('25GB ext4 hard cap' if args.capped else 'ordinary uncapped dedicated volume')+', DB1GiB/0.5CPU/no swap',
-            'databases':names,'steps_seconds':{}}
+            'databases':names,'steps_seconds':{},'baseline_disk':baseline_disk}
     samples=[];sampling_errors=[];stop=threading.Event();over_limit=threading.Event()
     def guard():
         if over_limit.is_set():raise ValueError('Peak exceeded20GB; stop and return measurements')
@@ -64,11 +86,11 @@ def main():
                 sample={'monotonic':start,'cluster_allocated_bytes':int(result.stdout.split()[0])}
                 if args.capped:
                     try:
-                        disk=subprocess.check_output(['docker','exec',CONTAINER,'df','-B1','--output=size,used,avail','/var/lib/postgresql/data'],text=True).splitlines()[-1].split()
+                        disk=capped_disk_usage(subprocess.check_output(['docker','exec',CONTAINER,'df','-B1','--output=size,used,avail','/var/lib/postgresql/data'],text=True))
                     except (subprocess.SubprocessError,ValueError,IndexError) as exc:
                         sampling_errors.append(str(exc));return
-                    sample.update(filesystem_bytes=int(disk[0]),filesystem_used_bytes=int(disk[1]))
-                    if int(disk[1])>20_000_000_000:
+                    sample.update(disk)
+                    if disk['capacity_consumed_bytes']>20_000_000_000:
                         over_limit.set()
                         with engine.begin() as conn:
                             conn.execute(text('select pg_cancel_backend(pid) from pg_stat_activity where datname=any(:names) and pid<>pg_backend_pid() and state=\'active\''),{'names':names})
@@ -165,6 +187,7 @@ def main():
         if samples:
             report['observed_peak_cluster_bytes']=max(row['cluster_allocated_bytes'] for row in samples)
             if args.capped:report['observed_peak_filesystem_bytes']=max(row['filesystem_used_bytes'] for row in samples)
+            if args.capped:report['observed_peak_capacity_consumed_bytes']=max(row['capacity_consumed_bytes'] for row in samples)
         (out/'checkpoint.json').write_text(json.dumps(report,indent=2)+'\n')
         engine.dispose()
     if sampling_errors or not samples:
@@ -176,6 +199,7 @@ def main():
     report['max_sample_gap_seconds']=max((b['monotonic']-a['monotonic'] for a,b in zip(samples,samples[1:])),default=0)
     report['disk_sampling']='du -s -B1 whole dedicated PGDATA, including pg_wal and temp, about1s plus Docker roundtrip; schema/seed/backup/restore/migrations/load/rollback all sampled. '+('Also df filesystemused on25GBext4, abort above20GB.' if args.capped else 'No disk quota at this checkpoint.')
     if args.capped:report['peak_filesystem_used_bytes']=max(s['filesystem_used_bytes'] for s in samples)
+    if args.capped:report['peak_capacity_consumed_bytes']=max(s['capacity_consumed_bytes'] for s in samples)
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps({k:v for k,v in report.items() if k!='run_manifest'},indent=2))
 

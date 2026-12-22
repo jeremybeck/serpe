@@ -111,6 +111,29 @@ def test_delete_first_rejects_corrupt_backup_and_shrinking_coverage(data):
     with engine.connect() as conn:assert conn.execute(text('select count(*) from roads')).scalar_one()==3
 
 
+def test_legacy_d9_checks_each_road_not_bounding_box(data):
+    engine,_,_,_=data
+    from shapely.geometry import box, mapping
+    from shapely.ops import unary_union
+    from pipeline.delete_first_roads import coverage_guard
+    feature=lambda g:{'type':'Feature','properties':{},'geometry':mapping(g)}
+    with engine.connect() as conn:
+        from shapely import wkt
+        lines=[wkt.loads(row[0]) for row in conn.execute(text('select ST_AsText(geom) from roads order by id'))]
+        assert len(lines)==3
+        # Coverage hugging each legacy road covers every road but not their joint
+        # bounding box: the national-extent case a box test wrongly refused.
+        around=[line.buffer(.0005) for line in lines]
+        hugging=unary_union(around)
+        assert not hugging.covers(box(*unary_union(lines).bounds))
+        conn.execute(text('delete from coverage_areas'))
+        coverage_guard(conn,feature(hugging))
+        missing=unary_union([a for a in around[1:] if not a.intersects(lines[0])])
+        assert not missing.is_empty and not missing.intersects(lines[0])
+        with pytest.raises(ValueError,match=r'D9: [12] legacy roads'):coverage_guard(conn,feature(missing))
+        conn.rollback()
+
+
 def test_real_payload_seed_into_005_preserves_legacy_details(tmp_path):
     if os.environ.get('SERPE_P4B_TESTS')!='1':pytest.skip('Use fixed local P4b integration runner')
     name='serpe_p4b_seed_test'

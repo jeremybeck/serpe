@@ -27,9 +27,14 @@ def coverage_guard(conn, feature):
     if previous and not geometry.covers(shape(json.loads(previous))):
         raise ValueError('D9: candidate shrinks existing coverage; owner scope decision required')
     if not previous:
-        extent=conn.execute(text('select ST_AsGeoJSON(ST_SetSRID(ST_Extent(geom)::geometry,4326)) from roads')).scalar_one()
-        if extent and not geometry.covers(shape(json.loads(extent))):
-            raise ValueError('D9: legacy road extent exceeds candidate coverage')
+        # Legacy 001-005 has no coverage table. Test each served road, not the
+        # bounding box: a multi-state extent spans Canada/Mexico/ocean corners
+        # that no national polygon covers, so a box test refuses non-shrinking loads.
+        outside=conn.execute(text('''with c as (select ST_Subdivide(ST_SetSRID(ST_GeomFromGeoJSON(:g),4326),256) g)
+          select count(*),(array_agg(distinct road_name))[1:5] from roads r
+          where not exists(select 1 from c where ST_Intersects(c.g,r.geom))'''),{'g':json.dumps(feature['geometry'])}).one()
+        if outside[0]:
+            raise ValueError(f'D9: {outside[0]} legacy roads lie outside candidate coverage (e.g. {outside[1]})')
 
 
 def copy_staging(conn, params):
