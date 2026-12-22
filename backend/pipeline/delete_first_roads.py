@@ -60,17 +60,27 @@ def copy_batch(conn, params):
 
 
 def validate_live(conn, run, expected):
+    # Full US under a 1 GiB server: the former single self-join ran as a parallel
+    # hash (unreclaimable shared memory with no swap) plus JIT, on unanalyzed
+    # tables, and was OOM-killed. Keep it serial and index-driven, with stats.
+    conn.execute(text('set local jit=off'))
+    conn.execute(text('set local max_parallel_workers_per_gather=0'))
+    for table in ('roads','road_details'):conn.execute(text('analyze '+table))
     counts=[conn.execute(text('select count(*) from '+table)).scalar_one() for table in ('roads','road_details','road_search')]
     if counts!=[expected]*3:
         raise ValueError('Delete-first count mismatch')
-    bad=conn.execute(text('''select count(*) from roads s left join roads n on n.stable_id=s.next_section_id
-      left join roads p on p.stable_id=s.prev_section_id where
-      s.pipeline_run_id<>cast(:run as uuid) or not ST_IsValid(s.geom) or ST_IsEmpty(s.geom) or
-      (s.next_section_id is not null and (n.id is null or n.prev_section_id is distinct from s.stable_id or n.path_id is distinct from s.path_id or n.section_index<>s.section_index+1)) or
-      (s.prev_section_id is not null and (p.id is null or p.next_section_id is distinct from s.stable_id or p.path_id is distinct from s.path_id or p.section_index<>s.section_index-1)) or
+    bad=conn.execute(text('''select count(*) from roads s where
+      s.pipeline_run_id<>cast(:run as uuid) or ST_IsEmpty(s.geom) or not ST_IsValid(s.geom) or
       (s.section_index=1)<>(s.prev_section_id is null) or (s.section_index=s.section_count)<>(s.next_section_id is null)'''),{'run':run}).scalar_one()
     if bad:
-        raise ValueError(f'Delete-first invalid geometry/run/section links: {bad}')
+        raise ValueError(f'Delete-first invalid geometry/run/section ends: {bad}')
+    broken=conn.execute(text('''select count(*) from roads s where
+      (s.next_section_id is not null and not exists(select 1 from roads n where n.stable_id=s.next_section_id
+        and n.prev_section_id=s.stable_id and n.path_id is not distinct from s.path_id and n.section_index=s.section_index+1)) or
+      (s.prev_section_id is not null and not exists(select 1 from roads p where p.stable_id=s.prev_section_id
+        and p.next_section_id=s.stable_id and p.path_id is not distinct from s.path_id and p.section_index=s.section_index-1))''')).scalar_one()
+    if broken:
+        raise ValueError(f'Delete-first broken section links: {broken}')
 
 
 def delete_first(engine, input_path, coverage_path, region, backup_path, approval_ref,
@@ -165,7 +175,7 @@ def delete_first(engine, input_path, coverage_path, region, backup_path, approva
                   values(:name,ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geom),4326)),cast(:props as jsonb),cast(:run as uuid))'''),
                   {'name':props.get('name') or 'coverage','geom':json.dumps(coverage['geometry']),'props':json.dumps(props),'run':run})
                 validate_live(conn,run,expected)
-                for table in ('roads','road_details','road_segments','coverage_areas'):conn.execute(text('analyze '+table))
+                for table in ('road_segments','coverage_areas'):conn.execute(text('analyze '+table))  # roads/details analyzed in validate_live
                 conn.execute(text("update pipeline_runs set status='completed',finished_at=now(),road_count=:n where id=cast(:run as uuid)"),{'run':run,'n':loaded})
                 refresh(conn)
                 counts=dict(conn.execute(text('select highway,count(*) from roads group by highway')).all())

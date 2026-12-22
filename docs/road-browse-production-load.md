@@ -307,9 +307,13 @@ python backend/pipeline/build_release_region.py --region us --snapshot 261220 --
 
 Before downtime, retain the source snapshot/header timestamp and artifact
 checksums; compare existing source/coverage with the new manifest for D9. The
-loader also refuses a polygon that does not cover existing coverage (or legacy
-road extent). Counts may shrink under the approved residential rule; geographic
-coverage may not shrink. Rehearse on the exact final artifact and schema.
+loader also refuses a polygon that does not cover existing coverage. On a
+legacy 001–005 database (no coverage table) it refuses if **any** served road
+fails to intersect the candidate polygon, naming examples; it does not compare
+bounding boxes, because a multi-state extent includes Canada/Mexico/ocean
+corners that no national polygon covers. Counts may shrink under the approved
+residential rule; geographic coverage may not shrink. Rehearse on the exact
+final artifact and schema.
 
 Keep the API unavailable to users and stop application writers throughout the
 destructive window. First take a Render restore point through the owner's

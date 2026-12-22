@@ -134,6 +134,27 @@ def test_legacy_d9_checks_each_road_not_bounding_box(data):
         conn.rollback()
 
 
+def test_live_validation_is_serial_and_catches_broken_links(data):
+    engine,_,_,_=data
+    from pipeline.delete_first_roads import validate_live
+    with engine.connect() as conn:
+        run=str(conn.execute(text('select distinct pipeline_run_id from roads')).scalar_one())
+        first,second=[r[0] for r in conn.execute(text('select stable_id from roads order by id limit 2'))]
+        conn.execute(text("""update roads set path_id='chain',section_count=2,
+          section_index=case when stable_id=:a then 1 else 2 end,
+          prev_section_id=case when stable_id=:b then :a end,next_section_id=case when stable_id=:a then :b end
+          where stable_id in (:a,:b)"""),{'a':first,'b':second})
+        validate_live(conn,run,3)
+        assert conn.execute(text('show max_parallel_workers_per_gather')).scalar_one()=='0'
+        assert conn.execute(text('show jit')).scalar_one()=='off'
+        conn.execute(text("update roads set prev_section_id='elsewhere' where stable_id=:b"),{'b':second})
+        with pytest.raises(ValueError,match='broken section links: 2'):validate_live(conn,run,3)
+        conn.rollback()
+        conn.execute(text("update roads set next_section_id='dangling' where stable_id=:a"),{'a':first})
+        with pytest.raises(ValueError,match='section ends: 1'):validate_live(conn,run,3)
+        conn.rollback()
+
+
 def test_real_payload_seed_into_005_preserves_legacy_details(tmp_path):
     if os.environ.get('SERPE_P4B_TESTS')!='1':pytest.skip('Use fixed local P4b integration runner')
     name='serpe_p4b_seed_test'

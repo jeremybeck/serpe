@@ -54,6 +54,10 @@ def main():
             if databases-{'postgres','serpe_p4b_cap','template0','template1','template_postgis'}:
                 raise ValueError('Full-US practice requires a fresh capped environment; retain proof and remove only owned prior practice databases first')
     if out.exists():raise ValueError('Fresh output directory required')
+    def oom_kills():
+        events=subprocess.check_output(['docker','exec',CONTAINER,'cat','/sys/fs/cgroup/memory.events'],text=True)
+        return int(next(line.split()[1] for line in events.splitlines() if line.startswith('oom_kill ')))
+    oom_before=oom_kills()
     out.mkdir(parents=True)
     stem='serpe_p4b_'+('us' if args.region=='us' else 'co')+'_'+str(int(time.time()))
     names=[stem,stem+'_restore',stem+'_rollback']
@@ -62,7 +66,7 @@ def main():
         subprocess.run(['docker','exec',CONTAINER,'createdb','-U','serpe',name],check=True,capture_output=True)
     engine=loader.make_engine(urls[0])
     report={'scope':args.region+' practice; '+('25GB ext4 hard cap' if args.capped else 'ordinary uncapped dedicated volume')+', DB1GiB/0.5CPU/no swap',
-            'databases':names,'steps_seconds':{},'baseline_disk':baseline_disk}
+            'databases':names,'steps_seconds':{},'baseline_disk':baseline_disk,'db_oom_kills_before':oom_before}
     samples=[];sampling_errors=[];stop=threading.Event();over_limit=threading.Event()
     def guard():
         if over_limit.is_set():raise ValueError('Peak exceeded20GB; stop and return measurements')
@@ -190,6 +194,10 @@ def main():
             if args.capped:report['observed_peak_capacity_consumed_bytes']=max(row['capacity_consumed_bytes'] for row in samples)
         (out/'checkpoint.json').write_text(json.dumps(report,indent=2)+'\n')
         engine.dispose()
+    report['db_oom_kills_during_practice']=oom_kills()-oom_before
+    (out/'checkpoint.json').write_text(json.dumps(report,indent=2)+'\n')
+    if report['db_oom_kills_during_practice']:
+        raise RuntimeError('Database was OOM-killed during the practice under the 1GiB cap')
     if sampling_errors or not samples:
         raise RuntimeError('Incomplete disk sampling; inspect sampling-errors.json')
     if over_limit.is_set():
