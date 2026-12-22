@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Fixed-local Colorado rehearsal; not the final full-US/25GB proof."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import time
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from sqlalchemy import text
+from pipeline import load_roads_to_postgis as loader
+from pipeline import backup_manifest
+from pipeline.delete_first_roads import delete_first
+
+ROOT=Path(__file__).resolve().parents[2]
+CONTAINER='serpe-postgis-p4b-int83'
+BASE='postgresql://serpe:serpe_dev_password@127.0.0.1:55483/'
+
+def main():
+    global CONTAINER,BASE
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input',type=Path,required=True)
+    parser.add_argument('--coverage',type=Path,required=True)
+    parser.add_argument('--output-dir',type=Path,required=True)
+    parser.add_argument('--pg-bin',type=Path,required=True)
+    parser.add_argument('--capped',action='store_true',help='Use the dedicated 25GB ext4 disk on55484.')
+    parser.add_argument('--region',default='colorado')
+    args=parser.parse_args();out=args.output_dir.resolve()
+    if args.capped:
+        CONTAINER='serpe-postgis-p4b-cap-int83';BASE='postgresql://serpe:serpe_dev_password@127.0.0.1:55484/'
+    if out.exists():raise ValueError('Fresh output directory required')
+    out.mkdir(parents=True)
+    stem='serpe_p4b_co_'+str(int(time.time()))
+    names=[stem,stem+'_restore',stem+'_rollback']
+    urls=[BASE+name for name in names]
+    for name in names:
+        subprocess.run(['docker','exec',CONTAINER,'createdb','-U','serpe',name],check=True,capture_output=True)
+    engine=loader.make_engine(urls[0])
+    report={'scope':args.region+' practice; '+('25GB ext4 hard cap' if args.capped else 'ordinary uncapped dedicated volume')+', DB1GiB/0.5CPU/no swap',
+            'databases':names,'steps_seconds':{}}
+    def step(name,call):
+        start=time.monotonic();result=call();report['steps_seconds'][name]=time.monotonic()-start
+        (out/'checkpoint.json').write_text(json.dumps(report,indent=2)+'\n')
+        print('PASS '+name,flush=True);return result
+    def migrate(path):
+        env=backup_manifest.pg_environment(engine)
+        process=subprocess.run([str(args.pg_bin/'psql'),'-v','ON_ERROR_STOP=1','-1','-f',str(path)],env=env,text=True,capture_output=True)
+        if process.returncode:raise RuntimeError(process.stderr)
+    for migration in sorted((ROOT/'backend/migrations').glob('00[1-5]_*.sql')):
+        step(migration.stem,lambda m=migration:migrate(m))
+    with engine.begin() as conn:
+        run=conn.execute(text("""insert into pipeline_runs(source_name,highway_classes,pipeline_version,status,road_count,finished_at)
+          values('legacy-rehearsal',array['primary'],'legacy-v1','completed',400,now()) returning id""")).scalar_one()
+        conn.execute(text("""insert into roads(stable_id,pipeline_run_id,road_name,highway,region,length_m,length_mi,
+          avg_speed_kph,fd_overall,fd_peak,curvature_avg,curvature_peak,score,geom,geom_simplified,bbox,center)
+          select 'legacy-'||i,:run,'Legacy Road '||i,'primary','CO',10000,6.2,70,1.1,1.3,.004,.02,1.3,
+          g,g,ST_Envelope(g),ST_Centroid(g) from generate_series(1,400) i cross join lateral
+          (select ST_GeomFromText('LINESTRING(-105.4 39.7,-105.35 39.72,-105.3 39.7)',4326) g) x"""),{'run':run})
+        conn.execute(text("insert into road_details(road_id,full_geom,metrics) select id,geom,jsonb_build_object('legacy',stable_id) from roads"))
+        conn.execute(text("""insert into road_search(road_id,road_name,highway,region,length_mi,avg_speed_kph,fd_overall,fd_peak,
+          curvature_avg,curvature_peak,score,bbox,center) select id,road_name,highway,region,length_mi,avg_speed_kph,fd_overall,fd_peak,
+          curvature_avg,curvature_peak,score,bbox,center from roads"""))
+    def content(db):
+        with db.connect() as conn:
+            return {table:conn.execute(text(f'select jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text) from {table} t')).scalar_one()
+                    for table in ('roads','road_details','road_search','pipeline_runs')}
+    original=content(engine)
+    manifest=step('backup',lambda:backup_manifest.create(engine,out/'legacy.dump',str(args.pg_bin/'pg_dump'),str(args.pg_bin/'pg_restore')))
+    def restore(url):
+        db=loader.make_engine(url)
+        result=subprocess.run([str(args.pg_bin/'pg_restore'),'--dbname',db.url.database,'--no-owner','--no-privileges','--exit-on-error','--single-transaction',str(out/'legacy.dump')],
+                              env=backup_manifest.pg_environment(db),capture_output=True)
+        if result.returncode:raise RuntimeError(result.stderr.decode())
+        assert content(db)==original
+        db.dispose()
+    step('restore_rehearsal',lambda:restore(urls[1]))
+    for migration in sorted((ROOT/'backend/migrations').glob('00[6-9]_*.sql'))+list((ROOT/'backend/migrations').glob('010_*.sql')):
+        step(migration.stem,lambda m=migration:migrate(m))
+    samples=[];sampling_errors=[];stop=threading.Event();over_limit=threading.Event()
+    def sample():
+        while not stop.is_set():
+            start=time.monotonic()
+            result=subprocess.run(['docker','exec',CONTAINER,'du','-s','-B1','/var/lib/postgresql/data'],capture_output=True,text=True)
+            if result.returncode:
+                sampling_errors.append('PGDATA sampling failed: '+result.stderr);return
+            if result.returncode==0:
+                sample={'monotonic':start,'cluster_allocated_bytes':int(result.stdout.split()[0])}
+                if args.capped:
+                    try:
+                        disk=subprocess.check_output(['docker','exec',CONTAINER,'df','-B1','--output=size,used,avail','/var/lib/postgresql/data'],text=True).splitlines()[-1].split()
+                    except (subprocess.SubprocessError,ValueError,IndexError) as exc:
+                        sampling_errors.append(str(exc));return
+                    sample.update(filesystem_bytes=int(disk[0]),filesystem_used_bytes=int(disk[1]))
+                    if int(disk[1])>20_000_000_000:
+                        over_limit.set()
+                        with engine.begin() as conn:
+                            conn.execute(text('select pg_cancel_backend(pid) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid() and state=\'active\''))
+                samples.append(sample)
+            stop.wait(1)
+    thread=threading.Thread(target=sample,daemon=True);thread.start()
+    try:
+        def limit_guard(phase,count):
+            if over_limit.is_set():raise ValueError('Measured disk exceeded20GB; stop and return to owner')
+        run,count=step('delete_first_including_preflight',lambda:delete_first(engine,args.input,args.coverage,args.region,manifest,
+             'qitem-20261222020654-06be6f7f989f7187 owner2026-12-22 strict delete-first',batch_size=1000,pg_restore=str(args.pg_bin/'pg_restore'),failpoint=limit_guard))
+        report.update(run_id=run,roads=count)
+        with engine.connect() as conn:
+            report['final_database_bytes']=conn.execute(text('select pg_database_size(current_database())')).scalar_one()
+            report['downtime_loader_seconds']=conn.execute(text('select seconds from road_delete_runs where run_id=cast(:run as uuid)'),{'run':run}).scalar_one()
+            report['run_manifest']=conn.execute(text('select manifest from road_delete_runs where run_id=cast(:run as uuid)'),{'run':run}).scalar_one()
+            report['relation_bytes']={r[0]:r[1] for r in conn.execute(text("select relname,pg_total_relation_size(relid) from pg_stat_user_tables where schemaname=current_schema()"))}
+        os.environ.update(DATABASE_URL=urls[0],SERPE_DATA_SOURCE='postgis',SERPE_ENABLE_PARQUET_FALLBACK='false',MPLCONFIGDIR=str(out/'mplconfig'))
+        from core import road_repository
+        from api.main import app
+        client=app.test_client();road_repository.reset_engine_cache()
+        paths=['/api/status','/api/coverage','/api/roads?bbox=-106.4,38.5,-104,41.1&zoom=8','/api/search?q=Lookout%20Mountain']
+        def postchecks():
+            responses={path:client.get(path) for path in paths}
+            assert all(r.status_code==200 for r in responses.values())
+            roads=responses[paths[2]].get_json()['roads'];assert roads
+            selected=client.get('/api/roads/'+roads[0]['id']);assert selected.status_code==200 and selected.get_json()['display_runs']
+            return {'http_statuses':{p:r.status_code for p,r in responses.items()},'viewport_roads':len(roads),'detail_id':roads[0]['id']}
+        report['postchecks']=step('api_postchecks',postchecks)
+        with engine.connect() as conn:
+            truncated=conn.execute(text('select truncated_at from road_delete_runs where run_id=cast(:run as uuid)'),{'run':run}).scalar_one()
+        report['downtime_to_passing_postchecks_seconds']=time.time()-truncated.timestamp()
+    finally:
+        stop.set();thread.join(timeout=5)
+        (out/'disk-samples.json').write_text(json.dumps(samples,indent=2)+'\n')
+        (out/'sampling-errors.json').write_text(json.dumps(sampling_errors)+'\n')
+    if sampling_errors or not samples:
+        raise RuntimeError('Incomplete disk sampling; inspect sampling-errors.json')
+    if over_limit.is_set():
+        raise ValueError('Peak exceeded20GB; return measured samples to Director, do not proceed')
+    report['peak_cluster_allocated_bytes']=max(s['cluster_allocated_bytes'] for s in samples)
+    report['disk_sample_count']=len(samples)
+    report['max_sample_gap_seconds']=max((b['monotonic']-a['monotonic'] for a,b in zip(samples,samples[1:])),default=0)
+    report['disk_sampling']='du -s -B1 whole dedicated PGDATA, including pg_wal and temp, about1s plus Docker roundtrip; includes all DBs. '+('Also df filesystemused on25GBext4, abort above20GB.' if args.capped else 'No disk quota at this checkpoint.')
+    if args.capped:report['peak_filesystem_used_bytes']=max(s['filesystem_used_bytes'] for s in samples)
+    step('rollback_rehearsal',lambda:restore(urls[2]))
+    os.environ['DATABASE_URL']=urls[2];road_repository.reset_engine_cache()
+    from core import geocoding_service
+    geocoding_service._cache_put(geocoding_service.normalize_place('Golden, CO, USA'),(-105.6,39.55,-105.05,40.18))
+    assert client.post('/api/load-roads',json={'place':'Golden, CO, USA'}).status_code==200
+    discovery=client.post('/api/discover-roads',json=dict(bbox=[-105.6,39.55,-105.05,40.18],min_len=0,min_speed=0,max_roads=10))
+    assert discovery.status_code==200 and discovery.get_json()['roads']
+    old=discovery.get_json()['roads'][0]
+    assert client.post('/api/road-details',json={'road_id':old['id']}).status_code==200
+    assert client.get('/api/coverage').status_code==503
+    report['rollback_legacy_http_pass']=True
+    (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+    print(json.dumps({k:v for k,v in report.items() if k!='run_manifest'},indent=2))
+    engine.dispose()
+
+if __name__=='__main__':main()

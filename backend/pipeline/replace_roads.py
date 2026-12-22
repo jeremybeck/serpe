@@ -125,12 +125,12 @@ def publish(conn, run_id, expected, coverage, base_runs, failpoint=None):
     conn.execute(text(str(loader.UPSERT_DETAILS_FROM_STAGING_SQL).replace('from road_load_staging', 'from '+source)), {'run':run_id})
     if failpoint:
         failpoint('after_live_upsert', expected)
-    conn.execute(text('delete from road_search where road_id in (select id from roads where pipeline_run_id is distinct from cast(:run as uuid))'), {'run':run_id})
+    if not loader.search_is_view(conn):
+        conn.execute(text('delete from road_search where road_id in (select id from roads where pipeline_run_id is distinct from cast(:run as uuid))'), {'run':run_id})
     # Routing scaffolding can reference old roads without an ON DELETE CASCADE.
     conn.execute(text('delete from road_segments where pipeline_run_id is distinct from cast(:run as uuid) or road_id in (select id from roads where pipeline_run_id is distinct from cast(:run as uuid))'), {'run':run_id})
     conn.execute(text('delete from roads where pipeline_run_id is distinct from cast(:run as uuid)'), {'run':run_id})
-    conn.execute(loader.REFRESH_ROAD_SEARCH_SQL)
-    conn.execute(loader.DELETE_STALE_ROAD_SEARCH_SQL)
+    loader.refresh_search_rows(conn)
     conn.execute(text('delete from coverage_areas'))
     conn.execute(text('''insert into coverage_areas(name,geom,properties,pipeline_run_id)
       values(:name,ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geometry),4326)),cast(:properties as jsonb),cast(:run as uuid))'''),
@@ -144,6 +144,8 @@ def publish(conn, run_id, expected, coverage, base_runs, failpoint=None):
     conn.execute(text("update pipeline_runs set status='completed',finished_at=now(),road_count=:count where id=cast(:run as uuid)"), {'run':run_id,'count':expected})
     refresh_census(conn)
     for table in ('roads','road_details','road_search'):
+        if table == 'road_search' and loader.search_is_view(conn):
+            continue
         conn.execute(text(f'analyze {table}'))
 
 

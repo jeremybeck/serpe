@@ -28,6 +28,9 @@ def prepare(conn):
         return null;
       end $$'''))
     for table in tables:
+        kind = conn.execute(text('select relkind from pg_class where oid=to_regclass(:table)'), {'table':table}).scalar_one()
+        if kind == 'v':
+            continue  # A compatibility view is invalidated by its base roads table.
         conn.execute(text(f'''create or replace trigger invalidate_dataset_census
           after insert or update or delete or truncate on {table}
           for each statement execute function invalidate_road_dataset_census()'''))

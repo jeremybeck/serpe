@@ -26,7 +26,33 @@ def score_schema(original):
         + [pa.field(k, pa.string()) for k in JSON_FIELDS], metadata=original.metadata)
 
 
-def enrich(input_path, output_path, index_path):
+def prepare_reference(conn, path, artifact=None):
+    conn.execute('create table reference_scores (path_id text primary key,peak real,curvy real,percentile real)')
+    from contextlib import nullcontext
+    source=pq.ParquetFile(path);columns=['path_id','peak_density','curvy_length_m','score_0_100']
+    schema=pa.schema([source.schema_arrow.field(name) for name in columns])
+    with (pq.ParquetWriter(artifact,schema) if artifact else nullcontext()) as writer:
+        for batch in source.iter_batches(batch_size=1000,columns=columns):
+            rows=batch.to_pylist()
+            conn.executemany('insert into reference_scores values (?,?,?,?)',
+                [(r['path_id'],r['peak_density'],r['curvy_length_m'],r['score_0_100']) for r in rows])
+            if writer:writer.write_table(pa.Table.from_pylist(rows,schema=schema))
+    conn.execute('create index reference_rank_idx on reference_scores(peak,curvy)')
+    conn.commit()
+
+
+def reference_percentile(conn, row):
+    # Unsplit paths retain their original display score exactly. New sections
+    # use the original population's lower-bound rank, never a retained-set rank.
+    original=conn.execute('select percentile from reference_scores where path_id=?',
+                         (row.get('section_id') or row['path_id'],)).fetchone()
+    if original is not None:return original[0]
+    rank=conn.execute('select percentile from reference_scores where (peak,curvy)>=(?,?) order by peak,curvy limit 1',
+                     (row['peak_density'],row['curvy_length_m'])).fetchone()
+    return rank[0] if rank else 100.
+
+
+def enrich(input_path, output_path, index_path, percentile_reference=None):
     if output_path.exists() or input_path.resolve() == output_path.resolve():
         raise ValueError('Refusing to overwrite input or an existing scored output')
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -40,6 +66,8 @@ def enrich(input_path, output_path, index_path):
     rows_written = 0
     try:
         with sqlite3.connect(ranks_path) as ranks, pq.ParquetWriter(staged, schema) as writer:
+            if percentile_reference:
+                prepare_reference(ranks,percentile_reference,output_path.with_suffix('.percentiles.parquet'))
             ranks.execute('create table scores (path_id text primary key, peak real, curvy real)')
             for batch in source.iter_batches(batch_size=1000):
                 rows = batch.to_pylist()
@@ -64,8 +92,9 @@ def enrich(input_path, output_path, index_path):
             for batch in pq.ParquetFile(staged).iter_batches(batch_size=1000):
                 rows = batch.to_pylist()
                 for row in rows:
-                    row['score_0_100'] = ranks.execute('select percentile from percentiles where path_id=?',
-                                                      (row.get('section_id') or row['path_id'],)).fetchone()[0]
+                    row['score_0_100'] = reference_percentile(ranks,row) if percentile_reference else ranks.execute(
+                        'select percentile from percentiles where path_id=?',
+                        (row.get('section_id') or row['path_id'],)).fetchone()[0]
                 writer.write_table(pa.Table.from_pydict({key: [r.get(key) for r in rows] for key in schema.names}, schema=schema))
     finally:
         index.close()

@@ -28,9 +28,12 @@ def engine():
             del os.environ[key]
     command=['docker','exec','-i','serpe-postgis-p4-int74','psql','-U','serpe','-v','ON_ERROR_STOP=1']
     subprocess.run([*command,'-d','postgres'],input="SELECT 'CREATE DATABASE serpe_p4_test' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='serpe_p4_test')\\gexec\n",text=True,check=True,capture_output=True)
-    for migration in sorted((ROOT/'backend/migrations').glob('[0-9][0-9][0-9]_*.sql')):
-        subprocess.run([*command,'-d','serpe_p4_test'],input=migration.read_text(),text=True,check=True,capture_output=True)
     db=loader.make_engine(URL)
+    with db.connect() as conn:
+        already_lean=bool(conn.execute(text("select to_regclass('road_storage_version')")).scalar_one())
+    migrations=sorted((ROOT/'backend/migrations').glob('010_*.sql' if already_lean else '[0-9][0-9][0-9]_*.sql'))
+    for migration in migrations:
+        subprocess.run([*command,'-d','serpe_p4_test'],input=migration.read_text(),text=True,check=True,capture_output=True)
     yield db
     db.dispose()
 
@@ -38,7 +41,9 @@ def engine():
 @pytest.fixture
 def data(engine,tmp_path):
     with engine.begin() as conn:
-        conn.execute(text('truncate roads,road_details,road_search,road_segments,coverage_areas,pipeline_runs cascade'))
+        tables=['roads','road_details','road_segments','coverage_areas','pipeline_runs']
+        if not loader.search_is_view(conn):tables.append('road_search')
+        conn.execute(text('truncate '+','.join(tables)+' cascade'))
         # These tables may not exist until the first replacement attempt.
         if conn.execute(text("select to_regclass('road_replace_staging')")).scalar_one():
             conn.execute(text('truncate road_replace_staging,road_replace_runs'))

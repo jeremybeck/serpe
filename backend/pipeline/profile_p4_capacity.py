@@ -12,6 +12,7 @@ import threading
 import time
 import psutil
 import requests
+import re
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'backend'))
@@ -23,9 +24,18 @@ ORIGIN='http://127.0.0.1:5057'
 
 
 def main():
+    global URL,ORIGIN
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir',type=Path,required=True)
+    parser.add_argument('--p4b-database',help='Fixed-local P4b practice database name; never an arbitrary URL.')
+    parser.add_argument('--p4b-capped',action='store_true')
     args=parser.parse_args();out=args.output_dir.resolve()
+    container='serpe-postgis-p4-int74'
+    if args.p4b_database:
+        if not re.fullmatch(r'serpe_p4b_(?:co|us)_[0-9]+',args.p4b_database):parser.error('Expected own P4b practice database name')
+        URL='postgresql://serpe:serpe_dev_password@127.0.0.1:'+('55484' if args.p4b_capped else '55483')+'/'+args.p4b_database
+        ORIGIN='http://127.0.0.1:5059'
+        container='serpe-postgis-p4b-cap-int83' if args.p4b_capped else 'serpe-postgis-p4b-int83'
     if out.exists():raise ValueError('Choose a fresh evidence directory')
     out.mkdir(parents=True)
     for key in list(os.environ):
@@ -37,7 +47,7 @@ def main():
     env.pop('WEB_CONCURRENCY',None)
     stop=threading.Event();memory=[];memory_errors=[]
     with (out/'gunicorn.log').open('w') as log:
-        process=subprocess.Popen([sys.executable,'-m','gunicorn','wsgi:app','--bind','127.0.0.1:5057',
+        process=subprocess.Popen([sys.executable,'-m','gunicorn','wsgi:app','--bind',ORIGIN.removeprefix('http://'),
              '--workers','1','--threads','1','--timeout','60'],cwd=ROOT/'backend',env=env,stdout=log,stderr=subprocess.STDOUT)
         def sample():
             parent=psutil.Process(process.pid)
@@ -88,8 +98,8 @@ def main():
               'below_starter_512MiB':peak<512*1024**2,'front_range_roads':len(roads),
               'front_range_wire_bytes':len(raw),'content_encoding':encoding,
               'front_range_within_2MiB':len(raw)<=2*1024**2,
-              'database_cgroup':subprocess.check_output(['docker','exec','serpe-postgis-p4-int74','sh','-c','cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events'],text=True),
-              'database_stats':json.loads(subprocess.check_output(['docker','stats','--no-stream','--format','{{json .}}','serpe-postgis-p4-int74'],text=True)),
+              'database_cgroup':subprocess.check_output(['docker','exec',container,'sh','-c','cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events'],text=True),
+              'database_stats':json.loads(subprocess.check_output(['docker','stats','--no-stream','--format','{{json .}}',container],text=True)),
               'limits':'Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA.'}
             (out/'capacity.json').write_text(json.dumps(result,indent=2)+'\n')
             (out/'memory-samples.json').write_text(json.dumps(memory)+'\n')

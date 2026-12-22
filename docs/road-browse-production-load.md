@@ -1,5 +1,10 @@
 # Road Browse production data load (owner-operated)
 
+**P4b checkpoint:** the delete-first procedure below is being verified for the
+owner's 25 GB plan. Full-US measurements and independent acceptance are pending.
+Colorado numbers are measured local checkpoints, not production estimates or
+authorization to run against Render.
+
 This replaces the **entire road dataset**, not one region. Run it from a trusted
 machine after reviewing the exact P4 candidate. Only the owner performs the
 production steps. Engineering tested the sequence against an isolated local
@@ -276,3 +281,106 @@ the old run, counts, coverage and legacy API. The new capability endpoint may co
 after restoring001–005. Reload the static app so its startup capability check
 returns F1 to Load Roads. Do not blindly rerun migrations
 or partially delete newly published rows as a substitute for the recovery plan.
+
+## 8. P4b: lower-storage full-US delete-first procedure
+
+**Checkpoint, not release-ready:** full-US build, load and performance numbers
+are still pending. Do not substitute the Colorado checkpoint for that evidence.
+The owner accepts downtime and deleting existing roads, with a verified backup;
+the 25 GB plan is a hard limit. A measured peak over 20 GB is a stop, preserving
+5 GB margin. Return the measurements to the Director; do not relax strict scope.
+
+The strict rule keeps every non-residential path and residential paths with
+original unfiltered `score_0_100 >= 50` and **physical** length >= 0.5 mi. The
+pre-section P1 `length_mi` is projected, so the predicate uses P2
+`scored_length_m / 1609.344`. Apply the predicate before county sections/links.
+Per the Director's percentile ruling, never renormalize over the retained set.
+Keep `sections.percentiles.parquet`, `sections.report.json` and
+`strict-scoped.scope.json` beside `sections.parquet`; the run manifest binds the
+reference checksum, scope counts, owner approval, backup and input hashes.
+
+Build locally (raw OSM and generated artifacts stay outside Git):
+
+```sh
+python backend/pipeline/build_release_region.py --region us --snapshot 261220 --output-dir backend/data/p4b/us --counties backend/data/p4b/tl_2024_us_county.zip --strict-scope
+```
+
+Before downtime, retain the source snapshot/header timestamp and artifact
+checksums; compare existing source/coverage with the new manifest for D9. The
+loader also refuses a polygon that does not cover existing coverage (or legacy
+road extent). Counts may shrink under the approved residential rule; geographic
+coverage may not shrink. Rehearse on the exact final artifact and schema.
+
+Keep the API unavailable to users and stop application writers throughout the
+destructive window. First take a Render restore point through the owner's
+controls. On the trusted off-box machine, create a custom-format dump and its
+manifest; this helper verifies the hash and `pg_restore --list`:
+
+```sh
+python backend/pipeline/backup_manifest.py --output backend/data/production-load/before.dump
+```
+
+The helper reads the privately configured DATABASE_URL. Keep both the dump and
+its `.manifest.json` off the 25 GB database disk. Restore the dump into a fresh
+local recovery database using section 7, compare actual contents, and exercise
+the legacy app before trusting the backup. A successful listing alone is not
+a restore rehearsal. Preserve both backup copies through the retention window.
+
+Apply 006–010 once, in order, using section 3's psql commands and then:
+
+```sh
+psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f backend/migrations/010_lean_road_storage.sql
+```
+
+010 stores full geometry once, compresses small JSON fields, replaces duplicated
+search rows/IDs with an indexed view, stores bounds as box2d, and removes unused
+indexes. Legacy and new HTTP DTOs remain compatible. Do not replay 004–009's
+table/index DDL over the new view. 010 itself can be reapplied. Rollback restores
+the old schema from backup; it does not undo 010 in place.
+
+After reviewing full-US peak/downtime/recovery measurements and all go/no-go
+checks, the owner may run the explicit mode:
+
+```sh
+python backend/pipeline/load_roads_to_postgis.py --delete-first --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --region us --backup-manifest backend/data/production-load/before.dump.manifest.json --owner-approval-ref owner-2026-12-22-strict-delete-first --batch-size 1000
+```
+
+This verifies the archive again and checks database/dataset identity before
+TRUNCATE. It drops secondary indexes, COPYs committed batches through temporary
+staging, recreates indexes, validates links/counts, refreshes the search serving
+view, ANALYZEs and writes census/run completion. The existing atomic `--replace`
+mode remains available; do not combine the two modes.
+
+If interrupted, users must remain in maintenance. Inspect `road_delete_runs`
+and rerun the same command with `--resume-run` and the recorded run UUID. This
+mode restarts **from TRUNCATE**, retaining no partially loaded rows. It refuses
+changed input/options/backup or a different dataset. Changing scope requires a
+new reviewed build, not editing a partial run. If recovery is preferable, restore
+the verified off-box dump into a fresh recovery database and switch/restart the
+API as in section 7; test the legacy app before reopening traffic. The full-US
+practice must measure restore time on a representative legacy dataset; the
+400-row checkpoint's seconds are not a production recovery estimate.
+
+Go/no-go before reopening: full-US artifact/source verified; scope and global
+reference bound; backup restored successfully; correct local 25 GB hard cap,
+1 GiB RAM/0.5 CPU/no swap rehearsal; peak <=20 GB including WAL/temp; completed
+run/census/coverage agree; all API post-checks and legacy compatibility pass;
+latency/RSS/payload evidence reviewed; measured downtime/restore window accepted
+by the owner; independent QA and review judge the exact PR SHA. Until those
+full-US results exist, the production action remains **no-go**.
+
+Local capped-disk setup uses only the named P4b Docker resources:
+
+```sh
+python backend/pipeline/prepare_p4b_capped_disk.py
+docker compose -f backend/pipeline/p4b-capped.compose.yml up -d --wait
+```
+
+The helper creates a dedicated 25,000,000,000-byte ext4 image, attaches a loop
+device in Docker's Linux VM and mounts it as the entire PGDATA filesystem.
+It never formats an existing image or changes Docker's global disk. Reattach
+after a Docker VM restart; if a pre-existing volume points at a different device,
+stop and inspect it rather than repointing a running database. The profile uses
+1 GiB memory, equal memory+swap limit (no swap), and 0.5 CPU. Sample both `df`
+filesystem use and `du` PGDATA, including pg_wal and base/pgsql_tmp; keep all
+sampler timestamps and gaps. The local practice controller aborts above20GB.

@@ -27,6 +27,11 @@ from core.surface import classify_path
 MERCATOR = Transformer.from_crs(4326,3857,always_xy=True).transform
 
 
+def digest(path):
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
 def subpath(coords, distances, start, end):
     positions = np.concatenate(([start],distances[(distances>start)&(distances<end)],[end]))
     keep = np.concatenate(([True],np.diff(distances)>1e-9))
@@ -61,7 +66,7 @@ def clipped_attributes(row, coords, distances, start, end):
     return source, raw
 
 
-def build(input_path, output, counties_path, poly_path, index_path):
+def build(input_path, output, counties_path, poly_path, index_path, percentile_reference=None):
     if output.exists():
         raise ValueError('Refusing to overwrite output')
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -116,10 +121,19 @@ def build(input_path, output, counties_path, poly_path, index_path):
     coverage=coverage_from_poly(poly_path,output.parent/'coverage.geojson')
     report={'input_paths':paths,'split_paths':split,'sections':total,'longest':longest,
             'cuts':decisions,'named_examples':examples,
-            'sources':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in (input_path,counties_path,poly_path)},
+            'sources':{str(p):digest(p) for p in (input_path,counties_path,poly_path)},
             'coverage':coverage['properties']}
     output.with_suffix('.report.json').write_text(json.dumps(report,indent=2)+'\n')
-    enrich(staged,output,index_path)
+    if percentile_reference:
+        report['score_percentile_reference']={'population':'unfiltered scored paths',
+          'sha256':digest(percentile_reference),
+          'path':str(percentile_reference),'renormalized':False}
+        output.with_suffix('.report.json').write_text(json.dumps(report,indent=2)+'\n')
+    enrich(staged,output,index_path,percentile_reference)
+    if percentile_reference:
+        reference=output.with_suffix('.percentiles.parquet')
+        report['score_percentile_reference'].update(artifact=reference.name,artifact_sha256=digest(reference))
+        output.with_suffix('.report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps({k:v for k,v in report.items() if k not in ('cuts','named_examples')},indent=2))
 
 
@@ -127,5 +141,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('input','output','counties','poly','junction-index'):
         parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--score-reference',type=Path,help='Retain unfiltered percentile context after strict scoping.')
     args=parser.parse_args()
-    build(args.input,args.output,args.counties,args.poly,args.junction_index)
+    build(args.input,args.output,args.counties,args.poly,args.junction_index,args.score_reference)
