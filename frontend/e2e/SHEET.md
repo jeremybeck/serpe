@@ -13,6 +13,12 @@ time, peak-density score and label. Sort is requested from the API, so Longest
 covers the full viewport even when only the top150roads are returned. API order
 is preserved, the header shows the total count, and partial results are labeled
 "Showing150of158roads".
+At z≤7 (A2, Designer ruling 2026-12-22) the API returns only the top-ranked
+roads with `count_exact:false`; the header then reads "Twistiest {n} in view"
+(n = roads shown), the last list row is a muted, non-interactive "Zoom in to see
+every road", and sort re-orders those same roads. An uncapped low-zoom result
+keeps "{n} roads in view" ("1 road in view"). The browse map's minimum zoom is 4.
+The `A2` tests save 390×844 screenshots of each state.
 No fake road detail or selection state is added before F3. Missing score/time
 is not fabricated. A long ref can ellipsize while length/time remain visible.
 

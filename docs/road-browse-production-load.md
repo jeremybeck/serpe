@@ -357,29 +357,51 @@ local recovery database using section 7, compare actual contents, and exercise
 the legacy app before trusting the backup. A successful listing alone is not
 a restore rehearsal. Preserve both backup copies through the retention window.
 
-Apply 006–010 once, in order, using section 3's psql commands and then:
-
-```sh
-psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f backend/migrations/010_lean_road_storage.sql
-```
+**Order (A2): only 006–009 touch the legacy rows.** Apply 006–009 once, in order,
+using section 3's psql commands. They are cheap (seconds on the Colorado
+legacy rehearsal). **Do not run 010 or 011 by hand on a delete-first reload**:
+the loader applies them itself right after its committed TRUNCATE, on empty
+tables, so 010's geometry/JSON rewrite never touches legacy rows and downtime
+and disk headroom do not scale with the size of the legacy dataset.
 
 010 stores full geometry once, compresses small JSON fields, replaces duplicated
 search rows/IDs with an indexed view, stores bounds as box2d, and removes unused
-indexes. Legacy and new HTTP DTOs remain compatible. Do not replay 004–009's
-table/index DDL over the new view. 010 itself can be reapplied. Rollback restores
-the old schema from backup; it does not undo 010 in place.
+indexes. 011 adds `road_browse`, a narrow serving table (READY rows only: filter,
+rank and name columns) that the census refresh rebuilds by build-and-swap in
+every publication; readers use it only while that census is valid and fall back
+to the 010 view otherwise. Legacy and new HTTP DTOs remain compatible. Do not
+replay 004–009's table/index DDL over the new view. 010 and 011 can be
+reapplied. Rollback restores the old schema from backup; it does not undo
+010/011 in place.
 
 After reviewing full-US peak/downtime/recovery measurements and all go/no-go
 checks, the owner may run the explicit mode:
 
 ```sh
-python backend/pipeline/load_roads_to_postgis.py --delete-first --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --region us --backup-manifest backend/data/production-load/before.dump.manifest.json --owner-approval-ref owner-2026-12-22-strict-delete-first --batch-size 1000
+python backend/pipeline/load_roads_to_postgis.py --delete-first --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --region us --backup-manifest backend/data/production-load/before.dump.manifest.json --owner-approval-ref owner-2026-12-22-strict-delete-first --batch-size 1000 --migrations-after-truncate backend/migrations/010_lean_road_storage.sql backend/migrations/011_browse_serving.sql
 ```
 
+The migration files' checksums are recorded in the run manifest; a resume must
+pass the same files. If a database already has 010 (for example a P4b-era
+reload), passing it again is a no-op.
+
+**Not reloading (011 on an already-loaded 010 database):** apply 011 with psql,
+then build the serving table offline with the census helper, which takes writer
+locks briefly and never runs in the API:
+
+```sh
+psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f backend/migrations/011_browse_serving.sql
+python backend/pipeline/dataset_census.py
+```
+
+Until that census refresh runs, the API keeps using the 010 view (correct,
+slower).
+
 This verifies the archive again and checks database/dataset identity before
-TRUNCATE. It drops secondary indexes, COPYs committed batches through temporary
-staging, recreates indexes, validates links/counts, refreshes the search serving
-view, ANALYZEs and writes census/run completion. The existing atomic `--replace`
+TRUNCATE. It TRUNCATEs, applies the given migrations on the empty tables, drops
+secondary indexes, COPYs committed batches through temporary staging, recreates
+indexes, validates links/counts, ANALYZEs, rebuilds `road_browse` and writes
+census/run completion. The existing atomic `--replace`
 mode remains available; do not combine the two modes.
 
 If interrupted, users must remain in maintenance. Inspect `road_delete_runs`
