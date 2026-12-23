@@ -25,7 +25,13 @@ try {
     await page.evaluate(() => {
       window.frames_ = []; window.lag = []; window.framesOn = true; let previous;
       const tick = now => {
-        if (previous !== undefined) window.frames_.push(now - previous); previous = now;
+        if (previous !== undefined) {
+          const root = document.querySelector('.browse-shell'), t = document.querySelector('.browse-track');
+          const phase = document.querySelector('.browse-carousel')?.dataset.dragging === 'true' ? 'dragging' : t?.dataset.settling === 'true' ? 'settling'
+            : root?.dataset.arrival !== 'ready' ? `arrival:${root.dataset.arrival}` : root?.dataset.arrived !== root?.dataset.selected ? 'loading' : 'idle';
+          window.frames_.push(now - previous); window.phases = window.phases || []; window.phases.push(phase);
+        }
+        previous = now;
         const track = document.querySelector('.browse-track');
         if (window.finger !== undefined && track) window.lag.push(Math.abs(Number(track.dataset.offset) - window.finger));
         if (window.framesOn) requestAnimationFrame(tick);
@@ -43,18 +49,20 @@ try {
       await page.evaluate(() => { window.finger = undefined; });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await page.waitForFunction(() => { const d = document.querySelector('.browse-shell').dataset; return document.querySelector('.browse-track').dataset.settling === 'false' && d.arrived === d.selected; }, null, { timeout: 20000 });
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(Number(process.env.REST_MS || 300)); // REST_MS: idle time before the next gesture
     }
     await drag(-180, 30, 16);   // slow drag, commits
     await drag(-70, 4, 8);      // flick, commits
     await drag(-50, 12, 16);    // short drag, springs back
     await drag(160, 30, 16);    // back to the previous road
-    const data = await page.evaluate(() => { window.framesOn = false; return { frames: window.frames_, lag: window.lag }; });
+    const data = await page.evaluate(() => { window.framesOn = false; return { frames: window.frames_, lag: window.lag, phases: window.phases }; });
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const f = [...data.frames].sort((a, b) => a - b), l = [...data.lag].sort((a, b) => a - b);
     const run = { throttle, frames: f.length, medianMs: f[f.length >> 1], p95Ms: f[Math.floor(f.length * .95)], maxMs: f.at(-1), over50: f.filter(x => x > 50).length,
       dragFrames: l.length, fingerErrorP95Px: l[Math.floor(l.length * .95)] ?? null, fingerErrorMaxPx: l.at(-1) ?? null,
-      counter: await page.locator('.browse-counter').textContent() };
+      counter: await page.locator('.browse-counter').textContent(),
+      over50ByPhase: data.frames.reduce((m, ms, i) => { if (ms > 50) m[data.phases[i]] = (m[data.phases[i]] || 0) + 1; return m; }, {}),
+      over50WhileDragging: data.frames.filter((ms, i) => ms > 50 && data.phases[i] === 'dragging').length };
     results.runs.push(run); console.log(JSON.stringify(run));
     await context.close();
   }
