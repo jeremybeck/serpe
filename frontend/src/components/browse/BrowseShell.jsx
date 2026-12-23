@@ -377,8 +377,14 @@ export default function BrowseShell({ coverage }) {
       </div>
       {bestView && <button className="serpe-whole-pill browse-glass" onClick={() => fitRoad(selectedRoad)}>Whole road</button>}
     </>}
-    {endPills.map(label => <span key={label.text} className="serpe-end-pill" data-end={label.text} data-offset={label.offset} data-fallback={label.fallback||undefined}
-      style={{ left:label.rect.left, top:label.rect.top }} aria-hidden="true">{label.text}</span>)}
+    {endPills.map(label => {
+      // A last-resort pill may sit on the road casing, but never on the chevron: it steps
+      // aside (stays laid out, invisible) while the chevron passes under it.
+      const under = label.fallback==='overlap' && marker && !markerHidden && marker.x+20>label.rect.left && marker.x-20<label.rect.left+52
+        && marker.y+20>label.rect.top && marker.y-20<label.rect.top+24;
+      return <span key={label.text} className="serpe-end-pill" data-end={label.text} data-offset={label.offset} data-fallback={label.fallback===true?'ring':label.fallback||undefined}
+        data-yielding={under||undefined} style={{ left:label.rect.left, top:label.rect.top, visibility:under?'hidden':undefined }} aria-hidden="true">{label.text}</span>;
+    })}
     {chooser && <div className="browse-chooser" role="dialog" aria-modal="false" aria-labelledby="browse-chooser-title">
       <h2 id="browse-chooser-title">Which road?</h2>
       <ul>{chooser.map(road => <li key={road.id}><button onClick={() => openSummary(road)}><Step step={road.label_step} small />

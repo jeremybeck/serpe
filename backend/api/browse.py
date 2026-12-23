@@ -1,5 +1,6 @@
 """Validated GET API for the section-based mobile browser."""
 import logging
+import re
 import math
 import os
 import gzip
@@ -10,6 +11,27 @@ from core import browse_repository as repository, road_repository,geocoding_serv
 
 api=Blueprint('browse',__name__)
 LOGGER=logging.getLogger(__name__)
+
+
+class CoarseOriginFilter(logging.Filter):
+    """Request logs never carry a finer location than ~1 km: any origin=lon,lat in a log
+    record (Werkzeug's dev server logs the full query string; gunicorn's access log would
+    if enabled) is rounded to 2 decimals before it is written."""
+    PATTERN=re.compile(r'(origin=)(-?\d+(?:\.\d+)?)(%2C|,)(-?\d+(?:\.\d+)?)',re.I)
+
+    @classmethod
+    def coarse(cls,text):
+        return cls.PATTERN.sub(lambda m:f'{m.group(1)}{float(m.group(2)):.2f}{m.group(3)}{float(m.group(4)):.2f}',text)
+
+    def filter(self,record):
+        message=record.getMessage()
+        coarse=self.coarse(message)
+        if coarse!=message:record.msg,record.args=coarse,()
+        return True
+
+
+for _name in ('werkzeug','gunicorn.access'):
+    logging.getLogger(_name).addFilter(CoarseOriginFilter())
 HIGHWAYS={'motorway','trunk','primary','secondary','tertiary','residential','unclassified',
           'motorway_link','trunk_link','primary_link','secondary_link','tertiary_link'}
 
@@ -55,7 +77,9 @@ def parse_filters(args):
     if any(v not in HIGHWAYS for v in road_types):raise ValueError('Invalid road_type')
     sort=args.get('sort','twistiest')
     if sort not in repository.ORDER or sort=='hairpins' and not score_config.SHOW_HAIRPINS:raise ValueError('Invalid or unavailable sort')
-    origin=coordinates(args['origin'],'origin',2) if 'origin' in args else None
+    # Privacy (v1 polish): an origin is a user's location; keep ~1 km (2 decimals) server-side
+    # too, whatever a client sends. The app already rounds before sending.
+    origin=[round(v,2) for v in coordinates(args['origin'],'origin',2)] if 'origin' in args else None
     if sort=='closest' and origin is None:raise ValueError('Closest sort requires origin')
     max_away=number(args.get('max_away_min',0),'max_away_min',0,600,True)
     if max_away and origin is None:raise ValueError('max_away_min requires origin')

@@ -11,7 +11,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 const pwa = VitePWA({
   registerType: 'prompt',
   injectRegister: false, // src/pwa.js registers it in production builds only
-  includeAssets: ['icons/favicon.svg', 'icons/favicon-32.png', 'icons/apple-touch-icon.png'],
+  // v1 polish (F6 QA N4): the glob below already precaches the icons, and only woff2 fonts
+  // (every target browser supports woff2), so nothing is listed twice.
   manifest: {
     id: '/',
     name: 'Serpe',
@@ -30,7 +31,7 @@ const pwa = VitePWA({
     ],
   },
   workbox: {
-    globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
+    globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
     maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // the lazy browse chunk (map + MapLibre) is ~1.1 MB
     navigateFallback: '/index.html',                 // /road/<id> deep links get the shell
     navigateFallbackDenylist: [/^\/api\//],

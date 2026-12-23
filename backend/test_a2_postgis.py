@@ -199,13 +199,15 @@ def test_slow_suggestion_probe_is_skipped_within_budget(database, monkeypatch):
     import time
     original = repo._serving_count
     def slow(conn, f, low):
-        if f['min_len_mi'] == 0:conn.execute(text('select pg_sleep(5)'))
+        if f['min_len_mi'] == 2:conn.execute(text('select pg_sleep(5)'))  # the length suggestion probe
         return original(conn, f, low)
     monkeypatch.setattr(repo, '_serving_count', slow)
     monkeypatch.setattr(repo, 'SUGGESTION_BUDGET_MS', 200)
     start = time.monotonic()
     result = repo.browse(filters(zoom=7, bbox='-140,10,-139.9,10.1'))  # open ocean: zero results
-    assert result['count'] == 0 and result['suggestion'] is None
+    # v1 polish (F5 QA N3): the slow length probe is skipped, yet a one-tap fix still appears
+    # (that unanswered filter, without a count); the probes that did answer found 0 in the ocean.
+    assert result['count'] == 0 and result['suggestion'] == {'filter':'min_len_mi','value':2.,'count':None,'label':'2 mi or longer'}
     assert time.monotonic()-start < 2
 
 
@@ -248,3 +250,14 @@ def test_drive_time_filter_matches_straight_line_distance(database):
     assert {r['id'] for r in near['roads']} == expected and near['count'] == len(expected)
     far = repo.browse(filters(zoom=10, bbox='-88,41,-87,42', min_len_mi=0, origin=origin, max_away_min=30))
     assert far['count'] == 0 and far['suggestion']['filter'] == 'max_away_min'
+
+
+def test_cold_suggestion_still_offers_a_fix_when_every_probe_runs_out(database, monkeypatch):
+    """v1 polish (F5 QA N3): with no probe answering in budget, the fix is the first relaxable filter."""
+    def slow(conn, f, low):
+        conn.execute(text('select pg_sleep(5)'))
+    monkeypatch.setattr(repo, '_serving_count', slow)
+    monkeypatch.setattr(repo, 'SUGGESTION_BUDGET_MS', 150)
+    with database.connect() as conn:
+        suggestion = repo._serving_suggestion(conn, filters(zoom=7, min_step=4))
+    assert suggestion == {'filter': 'min_len_mi', 'value': 2., 'count': None, 'label': '2 mi or longer'}

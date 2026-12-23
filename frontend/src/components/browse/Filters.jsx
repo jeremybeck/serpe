@@ -71,9 +71,9 @@ function MoreSheet({ container, open, filters, onApply, onClose, countFor }) {
 }
 
 export function FilterButton({ filters, onOpen }) {
-  const active = activeFilterCount(filters);
-  return <button className="browse-filter-button" aria-label={`More filters, ${active} active`} onClick={onOpen}>
-    <SlidersHorizontal size={21} aria-hidden="true" />{active > 0 && <b aria-hidden="true">{active}</b>}
+  const changed = activeFilterCount(filters);
+  return <button className="browse-filter-button" aria-label={changed ? `More filters, ${changed} changed` : 'More filters'} onClick={onOpen}>
+    <SlidersHorizontal size={21} aria-hidden="true" />{changed > 0 && <b aria-hidden="true">{changed}</b>}
   </button>;
 }
 

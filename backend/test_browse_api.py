@@ -101,3 +101,17 @@ def test_autocomplete_cache_bias_and_failure(monkeypatch):
     assert geo.suggest_places('Golden',bounds)[0]['label']=='Golden'
     monkeypatch.setattr(geo.requests,'get',lambda *a,**k:SimpleNamespace(status_code=429))
     with pytest.raises(geo.GeocodingRateLimitError):geo.suggest_places('Denver',bounds)
+
+
+def test_origin_is_rounded_server_side_and_coarse_in_request_logs():
+    """v1 polish privacy: ~1 km (2 decimals) everywhere the API keeps or logs a location."""
+    import logging
+    from api.browse import CoarseOriginFilter, parse_filters
+    f = parse_filters({'bbox': '-106,39,-105,40', 'origin': '-105.221104,39.755512', 'max_away_min': '30'})
+    assert f['origin'] == [-105.22, 39.76]
+    line = '127.0.0.1 - - "GET /api/roads?bbox=1,2,3,4&origin=-105.221104%2C39.755512&max_away_min=30 HTTP/1.1" 200 -'
+    record = logging.LogRecord('werkzeug', logging.INFO, __file__, 1, '%s', (line,), None)
+    assert CoarseOriginFilter().filter(record)
+    assert record.getMessage().endswith('origin=-105.22%2C39.76&max_away_min=30 HTTP/1.1" 200 -')
+    assert '221104' not in record.getMessage()
+    assert CoarseOriginFilter in [type(f) for f in logging.getLogger('werkzeug').filters]

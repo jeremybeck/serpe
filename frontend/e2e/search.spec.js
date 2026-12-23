@@ -85,11 +85,17 @@ test('S2 a road result opens its detail and the map shows the whole road', async
 test('a split road is one grouped result with its sections in road order; the second section opens', async ({ page }, info) => {
   await setup(page);
   await page.getByRole('searchbox', { name: 'Search places or roads' }).fill('Trail Ridge Road');
-  const group = SEARCH.trail.roads[0];
+  const raw = SEARCH.trail.roads[0], shown = raw.sections.filter(section => section.length_mi >= 0.05); // v1 polish: no 0.0 mi rows
+  expect(shown.length).toBeLessThan(raw.sections.length);
+  const group = { ...raw, sections: shown };
   const result = page.getByRole('listitem', { name: `Trail Ridge Road, ${group.sections.length} sections` });
   await expect(result).toBeVisible();
   const sections = result.locator('.browse-search-section');
   await expect(sections).toHaveCount(group.sections.length);
+  await expect(sections.filter({ hasText: /^.*0\.0 mi$/ })).toHaveCount(0);
+  // v1 polish (F5 QA N4): the panel is opaque and the chips don't show through it.
+  await expect(page.locator('.browse-chips')).toBeHidden();
+  expect(await page.locator('.browse-search-results').evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
   await expect(sections.nth(0)).toContainText('US-34 · Larimer Co., CO');
   await expect(sections.nth(1)).toContainText('· Grand Co., CO');
   await page.screenshot({ path: info.outputPath('search-split.png') });
@@ -103,7 +109,8 @@ test('S3 sensible defaults: Paved on, Flowing+; Any twistiness shows Relaxed roa
   await expect(page.getByRole('button', { name: 'Paved ✓' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Choose twistiness' })).toHaveText('Flowing+ ⌄');
   expect(last(requests)).toMatchObject({ paved_only: '1', min_step: '2', min_len_mi: '5' });
-  await expect(page.getByRole('button', { name: /More filters, 2 active/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More filters', exact: true })).toBeVisible(); // no badge at defaults (ruling 6499101)
+  await expect(page.locator('.browse-filter-button b')).toHaveCount(0);
   await choose(page, 'Choose twistiness', 'Any twistiness');
   await expect.poll(() => last(requests).min_step).toBe('1');
   await expect(page.getByRole('button', { name: 'Choose twistiness' })).toHaveText('Any twistiness ⌄');
@@ -118,7 +125,7 @@ test('S4 Very twisty+ and 10 mi+: only roads meeting both are drawn and listed; 
   await expect(page.locator('.browse-road-row[data-road-id]')).toHaveCount(expected.length);
   for (const row of await page.locator('.browse-road-row[data-road-id]').all()) expect(Number(await row.getAttribute('data-step'))).toBeGreaterThanOrEqual(4);
   await expect(shell(page)).toHaveAttribute('data-road-count', String(expected.length)); // drawn = listed
-  await expect(page.getByRole('button', { name: /More filters, 3 active/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More filters, 2 changed' })).toBeVisible(); // ruling: S4 reads 2
   await page.screenshot({ path: info.outputPath('filters-s4.png') });
 });
 
@@ -134,7 +141,7 @@ test('More sheet: road type, lanes 2+ and hide urban, with a live count and the 
   await page.screenshot({ path: info.outputPath('more-sheet.png') });
   await page.getByRole('button', { name: /^Show \d+ roads?$/ }).click();
   await expect.poll(() => last(requests)).toMatchObject({ road_type: 'tertiary,unclassified', lanes_2plus: '1' });
-  await expect(page.getByRole('button', { name: /More filters, 5 active/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More filters, 2 changed' })).toBeVisible(); // County + lanes; Hide urban is a no-op with County
 });
 
 test('S5 no roads match: the message and a single one-tap fix', async ({ page }, info) => {
@@ -162,6 +169,21 @@ test('S7 location denied: Drive time is locked and explains; with location it fi
 test('drive time from me: with location, 1 h sends max_away_min and the origin', async ({ page }) => {
   const requests = await setup(page, { location: 'near' });
   await choose(page, 'Choose drive time', 'Within 1 h');
-  await expect.poll(() => last(requests)).toMatchObject({ max_away_min: '60', origin: '-105.35000,39.78000' });
+  await expect.poll(() => last(requests)).toMatchObject({ max_away_min: '60', origin: '-105.35,39.78' });
   await expect(page.getByRole('button', { name: 'Choose drive time' })).toHaveText('≤ 1 h ⌄');
+});
+
+test('S5 on a cold cache: a suggestion without a count still offers its one-tap fix', async ({ page }) => {
+  const requests = await setup(page);
+  await page.unroute('**/api/roads?*');
+  await page.route('**/api/roads?*', route => {
+    const q = new URL(route.request().url()).searchParams; requests.push(Object.fromEntries(q));
+    if (q.get('min_step') === '5') return route.fulfill({ json: { roads: [], count: 0, count_exact: true, truncated: false,
+      suggestion: { filter: 'min_step', value: 1, count: null, label: 'Any twistiness' } } });
+    return route.fulfill({ json: { roads: list.roads, count: list.roads.length, count_exact: true, truncated: false, suggestion: null } });
+  });
+  await choose(page, 'Choose twistiness', 'Technical');
+  await expect(page.getByRole('heading', { name: 'No roads match these filters' })).toBeVisible();
+  await page.getByRole('button', { name: 'Any twistiness', exact: true }).click();
+  await expect.poll(() => last(requests).min_step).toBe('1');
 });
