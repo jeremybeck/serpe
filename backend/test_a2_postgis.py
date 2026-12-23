@@ -178,3 +178,32 @@ def test_default_filter_index_matches_the_app_defaults(database):
     assert f"length_mi >= ({f['min_len_mi']:g})" in definition or f"length_mi >= {f['min_len_mi']:g}" in definition
     assert f['paved_only'] and f'unpaved_share < ({PAVED_ONLY_UNPAVED_LIMIT})' in definition
     assert f'unknown_share < ({PAVED_ONLY_UNKNOWN_LIMIT})' in definition
+
+
+def test_low_zoom_count_only_is_exact_when_reported_exact(database):
+    """QA D2: a view crossing a road's box but missing the road itself."""
+    with database.connect() as conn:
+        view = conn.execute(text('''select b.box_w+(b.box_e-b.box_w)*.02 as w,b.box_n-(b.box_n-b.box_s)*.12 as s,
+            b.box_w+(b.box_e-b.box_w)*.12 as e,b.box_n-(b.box_n-b.box_s)*.02 as n from road_browse b join roads r on r.id=b.road_id
+          where not ST_Intersects(r.geom,ST_MakeEnvelope(b.box_w+(b.box_e-b.box_w)*.02,b.box_n-(b.box_n-b.box_s)*.12,
+            b.box_w+(b.box_e-b.box_w)*.12,b.box_n-(b.box_n-b.box_s)*.02,4326)) limit 1''')).one()
+    f = filters(zoom=7, bbox=f'{view.w},{view.s},{view.e},{view.n}', min_len_mi=0, paved_only=0, min_step=1)
+    with database.connect() as conn:
+        expected = len(view_ids(conn, f))
+    counted = repo.browse({**f, 'count_only':True})
+    listed = repo.browse(f)
+    assert counted['count_exact'] and counted['count'] == listed['count'] == expected
+
+
+def test_slow_suggestion_probe_is_skipped_within_budget(database, monkeypatch):
+    import time
+    original = repo._serving_count
+    def slow(conn, f, low):
+        if f['min_len_mi'] == 0:conn.execute(text('select pg_sleep(5)'))
+        return original(conn, f, low)
+    monkeypatch.setattr(repo, '_serving_count', slow)
+    monkeypatch.setattr(repo, 'SUGGESTION_BUDGET_MS', 200)
+    start = time.monotonic()
+    result = repo.browse(filters(zoom=7, bbox='-140,10,-139.9,10.1'))  # open ocean: zero results
+    assert result['count'] == 0 and result['suggestion'] is None
+    assert time.monotonic()-start < 2

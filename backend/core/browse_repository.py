@@ -4,7 +4,7 @@ import time
 import weakref
 import re
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from . import road_repository as legacy, score_config as cfg
 from .section_config import SECTION_FIELDS
@@ -147,9 +147,11 @@ def _row_fields():
 
 def _serving_count(conn,filters,low):
     params=parameters(filters)
-    if low:  # Existence-capped: low zoom never reports an exact total.
-        return int(conn.execute(text(f'select count(*) from (select 1 from road_browse b where {browse_where(filters,False)} '
-                                     f'limit :cap) t'),{**params,'cap':params['limit']+1}).scalar_one())
+    if low:  # Existence-capped: low zoom never reports an exact total above the cap.
+        capped=lambda exact:int(conn.execute(text(f'select count(*) from (select 1 from road_browse b where '
+            f'{browse_where(filters,exact)} limit :cap) t'),{**params,'cap':params['limit']+1}).scalar_one())
+        n=capped(False)  # box prefilter: a superset
+        return capped(True) if n<=params['limit'] else n  # at most cap rows: make a reported total exact
     return int(conn.execute(text(f'select count(*) from road_browse b where {browse_where(filters,True)}'),params).scalar_one())
 
 
@@ -189,12 +191,31 @@ def _serving_browse(conn,filters):
             'truncated':not filters['count_only'] and count>len(roads)},count
 
 
+# Zero-result suggestions are a hint. Relaxing to "Any length" leaves the
+# long-road indexes, so probes share a time budget; a probe that runs out is
+# skipped rather than holding the single API worker for seconds.
+SUGGESTION_BUDGET_MS = 300
+
+
 def _serving_suggestion(conn,filters):
-    low=filters['zoom']<=LOW_ZOOM;candidates=[]
+    low=filters['zoom']<=LOW_ZOOM;candidates=[];start=time.monotonic()
     for key,value,label in SUGGESTIONS:
-        if filters[key]!=value:
+        if filters[key]==value:continue
+        remaining=int(SUGGESTION_BUDGET_MS-(time.monotonic()-start)*1000)
+        if remaining<20:break
+        savepoint=conn.begin_nested()
+        try:
+            # Serial plain index scans honour the timeout promptly; a parallel GiST bitmap
+            # build does not (measured: a 300 ms timeout took ~1.8 s to cancel).
+            conn.execute(text(f"set local statement_timeout={remaining}; set local enable_bitmapscan=off; set local max_parallel_workers_per_gather=0"))
             n=_serving_count(conn,{**filters,key:value},low)
-            if n:candidates.append((n,{'filter':key,'value':value,'count':n,'label':label}))
+            savepoint.commit()
+        except DBAPIError as exc:
+            savepoint.rollback()
+            if '57014' not in (getattr(exc.orig,'sqlstate',None),getattr(exc.orig,'pgcode',None)):raise  # only a cancelled probe is skipped
+            continue
+        if n:candidates.append((n,{'filter':key,'value':value,'count':n,'label':label}))
+    conn.execute(text('set local statement_timeout to default; set local enable_bitmapscan to default; set local max_parallel_workers_per_gather to default'))
     return max(candidates,key=lambda r:r[0])[1] if candidates else None
 
 

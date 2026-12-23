@@ -55,6 +55,17 @@ create index if not exists road_browse_rank_idx on road_browse(rank_pos)
 create index if not exists road_browse_rank_default_idx on road_browse(rank_pos)
   include (road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant)
   where label_step>=2 and length_mi>=5 and surface_class in ('paved','mostly_paved') and unpaved_share<0.1 and unknown_share<0.2;
+-- Every UI filter state keeps min_len_mi 5 (122k US rows, about 7%), so a
+-- rank walk and a box walk over just those rows serve the header toggles
+-- ("Any surface", "Any twistiness"): the planner walks rank order where the
+-- view is dense and the long-road box index where it is sparse, both
+-- index-only.
+create index if not exists road_browse_rank_long_idx on road_browse(rank_pos)
+  include (road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant)
+  where length_mi>=5;
+create index if not exists road_browse_box_long_gix on road_browse using gist(ST_MakeEnvelope(box_w,box_s,box_e,box_n,4326))
+  include (rank_pos,road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant)
+  where length_mi>=5;
 create index if not exists road_browse_stretch_idx on road_browse(parent_stretch_id);
 create index if not exists road_browse_name_idx on road_browse(lower(road_name) text_pattern_ops,rank_pos);
 create index if not exists road_browse_ref_idx on road_browse(lower(ref) text_pattern_ops,rank_pos);
