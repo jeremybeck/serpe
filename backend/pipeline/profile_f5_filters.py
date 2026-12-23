@@ -43,7 +43,9 @@ STATES = {
     'api_only_loosest_length_any': {'min_len_mi': '0', 'min_step': '1', 'paved_only': '0'},
 }
 COUNT_STATES = ['defaults', 'length_2', 'twist_any', 'type_county', 'hide_urban', 'lanes_2plus', 'loosest', 'loosest_county', 'drive_60', 'api_only_loosest_length_any']
-SEARCHES = ['CO-72', 'CO 72', 'US 550', 'US-34', 'I-70', 'Main Street', 'Route 66', 'Lookout Mountain', 'Trail Ridge Road', 'Peak to Peak']
+SEARCHES = ['CO-72', 'CO 72', 'US 550', 'US-34', 'I-70', 'Main Street', 'Route 66', 'Lookout Mountain', 'Trail Ridge Road', 'Peak to Peak',
+            # no-match / fuzzy fallback (v1 polish, orch ruling on QA N1)
+            'WA-20', 'Lokout Moutain Road', 'Main Stret', 'zzzq road']
 
 
 def viewport(lon, lat, z):

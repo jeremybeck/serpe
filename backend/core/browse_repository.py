@@ -401,9 +401,35 @@ def _serving_search(conn,params,route_query,mode):
         group by b.parent_stretch_id order by min(top.rank),max(top.ref_length) desc nulls last,max(top.peak) desc,min(b.title),b.parent_stretch_id'''),
         {**params,'cap':SEARCH_CAP}).all()
     if not rows and mode:
-        similarity="greatest(similarity(b.road_name,:q),similarity(coalesce(b.ref,''),:q))"
-        rows=conn.execute(text(f'''{aggregate} from road_browse b where (b.road_name % :q or b.ref % :q)
-          group by b.parent_stretch_id order by max({similarity}) desc,min(b.title),b.parent_stretch_id limit 20'''),params).all()
+        rows=_fuzzy_fallback(conn,f'''{aggregate} from road_browse b where :q <% b.road_name
+          group by b.parent_stretch_id order by max(similarity(:q,b.road_name)) desc,max(word_similarity(:q,b.road_name)) desc,min(b.title),b.parent_stretch_id limit 20''',params)
+    return rows
+
+
+# v1 polish (orch ruling on QA N1): a query no tier matches falls back to fuzzy names.
+# On the capped full-US DB that scan took 2.6-4.5 s ("WA-20"), holding the API's one
+# worker. It is now index-bound (name trigram GIN only, word similarity >= 0.7, which
+# keeps typos such as "Lokout Moutain Road" (0.71) and partial names such as "Peak to
+# Peak" -> "Peak-to-Peak Highway" (1.0)), ranked by whole-name similarity so the
+# closest name leads, and budgeted; a fallback that runs out returns
+# no roads, and the search response still carries places.
+FUZZY_FLOOR = 0.7
+FUZZY_BUDGET_MS = 400
+
+
+def _fuzzy_fallback(conn,sql,params):
+    savepoint=conn.begin_nested()
+    try:
+        conn.execute(text(f'set local statement_timeout={FUZZY_BUDGET_MS}; set local pg_trgm.word_similarity_threshold={FUZZY_FLOOR};'
+                          ' set local max_parallel_workers_per_gather=0'))
+        rows=conn.execute(text(sql),params).all()
+        savepoint.commit()
+    except DBAPIError as exc:
+        savepoint.rollback()
+        if '57014' not in (getattr(exc.orig,'sqlstate',None),getattr(exc.orig,'pgcode',None)):raise
+        rows=[]
+    conn.execute(text('set local statement_timeout to default; set local pg_trgm.word_similarity_threshold to default;'
+                      ' set local max_parallel_workers_per_gather to default'))
     return rows
 
 
@@ -442,9 +468,7 @@ def search_roads(query):
             statement=text(select+'('+literal+') group by s.parent_stretch_id order by min('+rank+'),min(s.title),s.parent_stretch_id limit 20')
             rows=conn.execute(statement,params).all()
         if not rows and mode and not serving(conn):
-            similarity="greatest(similarity(s.road_name,:q),similarity(coalesce(s.ref,''),:q))"
-            statement=text(select+'(s.road_name % :q or s.ref % :q) group by s.parent_stretch_id order by max('+similarity+') desc,min(s.title),s.parent_stretch_id limit 20')
-            rows=conn.execute(statement,params).all()
+            rows=_fuzzy_fallback(conn,select+':q <% s.road_name group by s.parent_stretch_id order by max(similarity(:q,s.road_name)) desc,max(word_similarity(:q,s.road_name)) desc,min(s.title),s.parent_stretch_id limit 20',params)
         results=[]
         for r in rows:
             for section in r.sections:

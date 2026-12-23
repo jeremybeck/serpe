@@ -261,3 +261,18 @@ def test_cold_suggestion_still_offers_a_fix_when_every_probe_runs_out(database, 
     with database.connect() as conn:
         suggestion = repo._serving_suggestion(conn, filters(zoom=7, min_step=4))
     assert suggestion == {'filter': 'min_len_mi', 'value': 2., 'count': None, 'label': '2 mi or longer'}
+
+
+def test_fuzzy_fallback_is_budgeted_and_index_bound(database, monkeypatch):
+    """v1 polish (orch ruling, QA N1): a query no tier matches can't hold the worker."""
+    import time
+    results, _ = repo.search_roads('Tst Road 012')  # a typo still finds its road
+    assert results and results[0]['title'] == 'Test Road 012'
+    monkeypatch.setattr(repo, 'FUZZY_BUDGET_MS', 50)
+    original = repo._fuzzy_fallback
+    def slow(conn, sql, params):  # make the fallback itself slower than its budget
+        return original(conn, sql.replace(' where ', ' where pg_sleep(0.2) is not null and ', 1), params)
+    monkeypatch.setattr(repo, '_fuzzy_fallback', slow)
+    start = time.monotonic()
+    results, _ = repo.search_roads('Tst Road 012')
+    assert results == [] and time.monotonic() - start < 2
