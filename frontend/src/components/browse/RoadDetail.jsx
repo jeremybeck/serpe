@@ -97,7 +97,7 @@ function Missing({ missing, onOpen, onBack }) {
 function NeighborCard({ road }) {
   if (!road) return <article className="browse-detail-card browse-card-neighbor browse-card-empty" aria-hidden="true" />;
   const best = road.display_runs ? bestStretch(road) : null;
-  return <article className="browse-detail-card browse-card-neighbor" aria-hidden="true" inert="" data-road-id={road.id}>
+  return <article className="browse-detail-card browse-card-neighbor" aria-hidden="true" inert data-road-id={road.id}>
     <h1 title={road.title}>{road.title || 'Unnamed road'}</h1>
     <p className="browse-detail-sub">{road.subtitle || '\u00a0'}</p>
     <div className="browse-score-row"><Step step={road.label_step} /><span>{SCALE[road.label_step - 1]?.label || ''}</span><b className="browse-big-score">{score(road.peak_density)}</b></div>

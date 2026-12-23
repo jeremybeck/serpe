@@ -5,19 +5,23 @@ import { readFileSync } from 'node:fs';
 const fixture = name => JSON.parse(readFileSync(`e2e/fixtures/f3/${name}.json`, 'utf8')); // run from frontend/
 const list = fixture('golden-z10');
 // Real detail payloads for the first seven roads of the Golden z10 list (Lookout first).
-const DETAILS = Object.fromEntries([fixture('lookout'), ...[1, 2, 3, 4, 5, 6].map(i => fixture(`golden-${i}`))].map(road => [road.id, road]));
+const trail = fixture('trail-ridge-1'); // not in the Golden list
+const DETAILS = Object.fromEntries([fixture('lookout'), ...[1, 2, 3, 4, 5, 6].map(i => fixture(`golden-${i}`)), trail].map(road => [road.id, road]));
 const coverage = { available: true, type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'US' },
   geometry: { type: 'Polygon', coordinates: [[[-125, 24], [-66, 24], [-66, 50], [-125, 50], [-125, 24]]] } }] };
 
-async function open(page, { reduced = false } = {}) {
-  if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+async function routes(page, { listDelayMs = 0 } = {}) {
   await page.addInitScript(() => { navigator.geolocation.getCurrentPosition = (ok, fail) => fail({ code: 1 }); });
   await page.route('**/api/coverage', route => route.fulfill({ json: coverage }));
-  await page.route('**/api/roads?*', route => route.fulfill({ json: list }));
+  await page.route('**/api/roads?*', async route => { if (listDelayMs) await new Promise(done => setTimeout(done, listDelayMs)); return route.fulfill({ json: list }); });
   await page.route('**/api/roads/*', route => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop());
     return DETAILS[id] ? route.fulfill({ json: DETAILS[id] }) : route.fulfill({ status: 404, json: { error: 'road_not_found', hint: null } });
   });
+}
+async function open(page, { reduced = false } = {}) {
+  if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await routes(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Lookout Mountain Road, Technical' }).click();
   await settled(page, list.roads[0].id);
@@ -185,4 +189,29 @@ test('no page errors through a full swipe session', async ({ page }) => {
   for (let i = 0; i < 3; i++) { await page.getByRole('button', { name: 'Next road' }).click(); await settled(page, list.roads[i + 1].id); }
   await mouseDrag(page, 150, { steps: 10, holdMs: 100 }); await settled(page);
   expect(errors).toEqual([]);
+});
+
+// F4b QA D1: a cold shared/deep link gets its detail before the area list arrives.
+for (const [name, road, counter, nextId] of [
+  ['a road in the area list walks that list from its own place', fixture('lookout'), '1 of 24', list.roads[1].id],
+  ['a road outside the list joins its front', trail, '1 of 25', list.roads[0].id]]) {
+  test(`deep link, list arriving after the detail: ${name}`, async ({ page }) => {
+    await routes(page, { listDelayMs: 1800 });
+    await page.goto(`/road/${road.id}`);
+    await settled(page, road.id);
+    await expect(page.locator('.browse-counter')).toHaveText(counter, { timeout: 10000 });
+    await expect(page.locator(`.browse-card-neighbor[data-road-id="${nextId}"]`)).toHaveCount(1);
+    await page.getByRole('button', { name: 'Next road' }).click();
+    await settled(page, nextId);
+    await expect(page.locator('.browse-counter')).toHaveText(counter.replace(/^1/, '2'));
+  });
+}
+
+test('neighbour cards are inert, with no React attribute warnings (F4b QA D2)', async ({ page }) => {
+  const errors = []; page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  await open(page);
+  const neighbours = page.locator('.browse-card-neighbor[data-road-id]');
+  await expect(neighbours).toHaveCount(1);
+  expect(await neighbours.evaluateAll(cards => cards.map(card => card.inert))).toEqual([true]);
+  expect(errors.filter(text => /inert|boolean attribute/i.test(text))).toEqual([]);
 });

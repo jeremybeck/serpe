@@ -232,11 +232,17 @@ export default function BrowseShell({ coverage }) {
     {!outsideCoverage&&<button onClick={()=>{setPaved(false);setMinimum(1);}}>Show all surfaces and steps</button>}
     <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
   </div>;
-  // Roads opened from a deep link, Continues or a hint join the front of the visible list.
+  // What a swipe walks. Opening from the list snapshots that list. A road opened from a
+  // deep link, Continues or a hint walks the visible list from its own place there, or
+  // joins its front when it isn't in view. A walk of one road is rebuilt as soon as more
+  // roads are visible: a cold deep link's detail usually arrives before the area list
+  // (F4b QA D1).
   useEffect(() => {
     const road = selection?.road;
-    if (!road || nav.some(item => item.id===road.id)) return;
-    setNav([road, ...visible.filter(item => item.id!==road.id)]);
+    if (!road) return;
+    const inNav = nav.some(item => item.id===road.id), others = visible.filter(item => item.id!==road.id);
+    if (inNav && !(nav.length <= 1 && others.length)) return;
+    setNav(visible.some(item => item.id===road.id) ? visible : [road, ...others]);
   }, [selection?.road, visible, nav]);
   const navIndex = selection ? nav.findIndex(item => item.id===selection.id) : -1;
   const neighbour = offset => { const item = navIndex>=0 ? nav[navIndex+offset] : null; return item ? detailCache.current.get(item.id) || item : null; };
