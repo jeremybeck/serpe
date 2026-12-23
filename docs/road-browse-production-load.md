@@ -284,23 +284,23 @@ or partially delete newly published rows as a substitute for the recovery plan.
 
 ## 8. P4b: lower-storage full-US delete-first procedure
 
-**Measured full-US local practice, A2 order (2026-12-22, code 5d5e65c; local, not Render).**
+**Measured full-US local practice, A2 order (2026-12-23, code 3f2ed31; local, not Render).**
 25 GB ext4 hard cap, PostGIS 1 GiB RAM / 0.5 CPU / no swap, starting from a
 real 145,039-row Colorado legacy dataset in 001–005 (859 MB database, 214 MB
 custom dump). Strict build of the 261220 snapshot: 1,700,872 sections. 006–009
 on the legacy rows; 010 and 011 applied by the loader after its TRUNCATE.
 
-| What | A2 (5d5e65c) | P4b (b853f57, 010 before TRUNCATE) |
+| What | A2 (3f2ed31) | P4b (b853f57, 010 before TRUNCATE) |
 |---|---|---|
 | Peak disk (25 GB minus free bytes; includes WAL, temp, the restore and rollback rehearsal copies, ext4 overhead) | **15.9 GB** (max sample gap 2.6 s) | 14.6 GB |
-| Final database | **12.2 GB** (road_browse and its indexes 1.25 GB) | 10.9 GB |
-| Downtime, TRUNCATE → API post-checks passing | **45.8 min** (loader 45.5 min) | 39.1 min |
+| Final database | **12.2 GB** (road_browse and its indexes 1.35 GB) | 10.9 GB |
+| Downtime, TRUNCATE → API post-checks passing | **46.3 min** (loader 46.0 min) | 39.1 min |
 | of which publication transaction (validate, census, road_browse rebuild) | 10.7 min | — |
-| Restore rehearsal / rollback restore (859 MB legacy) | 306 s / 265 s | 307 s / 328 s |
+| Restore rehearsal / rollback restore (859 MB legacy) | 328 s / 263 s | 307 s / 328 s |
 | DB OOM kills during practice | 0 | 0 |
 
-The extra ~6 minutes over P4b is the ordered road_browse rebuild (spatial
-order and precomputed rank), paid once per load. With 010 after the
+The extra ~7 minutes over P4b is the ordered road_browse rebuild (spatial
+order, precomputed rank and the long-road indexes), paid once per load. With 010 after the
 TRUNCATE, downtime no longer grows with the size of the legacy data; this
 practice's legacy set is small, so that saving does not show here.
 
@@ -310,21 +310,22 @@ Restore ran at roughly 2.8 MB of database per second here (amd64 emulation,
 window on the larger of that and a Render restore-point recovery.
 
 **Latency on that database (p95, local loopback; not an SLA).** Same DB, P4b
-code 649b283 → A2 code 5d5e65c:
+code 649b283 → A2 code 3f2ed31:
 
 | Request | Before warm / cold | A2 warm / cold |
 |---|---|---|
-| Lower-48 z5 browse | 9.0 s / 8.9 s | 94 / 124 ms |
-| z5 count_only | 5.2 s | 8 ms |
-| West z4 browse | 9.5 s / 9.4 s | 30 / 187 ms |
-| Front Range z8 browse | 715 / 404 ms | 28 / 76 ms |
-| 30 random phone viewports per zoom, z4–z12 (worst zoom) | 11.6 s | 120 ms |
-| `q=Main Street` | 5.1 s / 6.8 s | 78 / 83 ms |
-| 30 common names | 6.9 s | 189 ms |
-| Detail / literal search / status (warm) | 16 / 28 / 6 ms | 13 / 26 / 10 ms |
-| 4-way mixed concurrency | 7.1 s | 197 ms |
+| Lower-48 z5 browse | 9.4 s / 8.1 s | 28 / 86 ms |
+| z5 count_only | 5.4 s | 9 ms |
+| West z4 browse | 9.7 s / 8.1 s | 101 / 117 ms |
+| Front Range z8 browse | 1.1 s / 1.2 s | 47 / 86 ms |
+| 30 random phone viewports per zoom, z4–z12 (worst zoom) | 11.8 s | 122 ms |
+| Same, every filter state the UI can reach (worst zoom and state) | 1.2–2.2 s at c25feda | 354 ms |
+| `q=Main Street` | 5.5 s / 7.3 s | 111 / 107 ms |
+| 30 common names | 6.7 s | 207 ms |
+| Detail / literal search / status (warm median, 200 interleaved) | 11.9 / 9.2 / 2.9 ms | 11.8 / 10.8 / 2.8 ms |
+| 4-way mixed concurrency | 7.2 s | 172 ms |
 
-API RSS 391 MB. **Go/no-go:** the A2 latency targets (browse z4–12 and
+API RSS 394 MB. **Go/no-go:** the A2 latency targets (browse z4–12 and
 common-name search ≤ 800 ms, concurrency ≤ 1.5 s) pass locally. Real Render
 basic-1gb latency is unmeasured; check the section 6 post-checks there before
 reopening traffic. See slice 16 PROOF.
@@ -384,7 +385,8 @@ and disk headroom do not scale with the size of the legacy dataset.
 search rows/IDs with an indexed view, stores bounds as box2d, and removes unused
 indexes. 011 adds `road_browse`, a serving table (READY rows only: filter, rank
 and name columns, stored in spatial order with a precomputed twistiest rank and
-covering rank indexes) that the census refresh rebuilds by build-and-swap in
+covering rank indexes, plus long-road indexes for the UI's filter toggles)
+that the census refresh rebuilds by build-and-swap in
 every publication; the loader then VACUUMs it so low zoom stays index-only.
 Readers use it only while that census is valid and fall back to the 010 view
 otherwise. Legacy and new HTTP DTOs remain compatible. Do not
