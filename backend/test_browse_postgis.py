@@ -68,7 +68,7 @@ def test_z7_truncation_and_empty_suggestion(client):
         assert result['count']>150 and result['count_exact'] is True
     result=browse(client,min_len_mi=99)
     assert result['count']==0 and result['suggestion']['filter']=='min_len_mi'
-    assert result['suggestion']['count']>0 and result['suggestion']['value']==0
+    assert result['suggestion']['count']>0 and result['suggestion']['value']==2  # F5: the shortest Length the app offers
     outside=browse(client,bbox='-88,41,-87,42')
     assert outside['count']==0 and outside['suggestion'] is None
 

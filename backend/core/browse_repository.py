@@ -1,5 +1,6 @@
 """Section-only browse contract. Legacy repository retains its old DTOs."""
 import json
+import math
 import time
 import weakref
 import re
@@ -49,6 +50,23 @@ def require_ready(conn):
         raise BrowseUnavailable('section_dataset_not_available')
 
 
+# F5 "Drive time from me": a straight-line estimate at 45 mph from the origin (the same
+# speed as estimated_time_away_min). The view is clipped to the radius's bounding box,
+# so the spatial indexes only see the reachable area; ST_DWithin decides the rest.
+DRIVE_MPH = 45
+NEAR = 'ST_DWithin({center}::geography,ST_SetSRID(ST_MakePoint(:origin_lon,:origin_lat),4326)::geography,:radius_m)'
+
+
+def drive_bbox(filters):
+    """The view clipped to the drive radius's bounding box; None when they don't overlap."""
+    west,south,east,north=filters['bbox']
+    if not filters.get('max_away_min'):return west,south,east,north
+    lon,lat=filters['origin'];radius=filters['max_away_min']/60*DRIVE_MPH*1609.344
+    dlat=radius/111320;dlon=radius/(111320*max(.05,math.cos(math.radians(lat))))
+    clipped=(max(west,lon-dlon),max(south,lat-dlat),min(east,lon+dlon),min(north,lat+dlat))
+    return clipped if clipped[0]<clipped[2] and clipped[1]<clipped[3] else None
+
+
 def where(filters):
     clauses=[READY,'s.bbox && ST_MakeEnvelope(:west,:south,:east,:north,4326)',
              'ST_Intersects(r.geom,ST_MakeEnvelope(:west,:south,:east,:north,4326))',
@@ -57,14 +75,16 @@ def where(filters):
         clauses.extend(["s.surface_class in ('paved','mostly_paved')",'s.unpaved_share<:unpaved_limit','s.unknown_share<:unknown_limit'])
     if filters['lanes_2plus']:clauses.append('s.lanes_min>=2')
     if filters['road_types']:clauses.append('s.highway_dominant=any(:road_types)')
+    if filters.get('max_away_min'):clauses.append(NEAR.format(center='r.center'))
     return ' and '.join(clauses)
 
 
 def parameters(filters):
-    west,south,east,north=filters['bbox']
+    west,south,east,north=drive_bbox(filters) or filters['bbox']
     origin=filters.get('origin')
     return {**filters,'west':west,'south':south,'east':east,'north':north,
             'origin_lon':origin[0] if origin else None,'origin_lat':origin[1] if origin else None,
+            'radius_m':(filters.get('max_away_min') or 0)/60*DRIVE_MPH*1609.344,
             'unpaved_limit':PAVED_ONLY_UNPAVED_LIMIT,'unknown_limit':PAVED_ONLY_UNKNOWN_LIMIT,
             'tolerance':.02 if filters['zoom']<=7 else .003 if filters['zoom']<=8 else .001 if filters['zoom']<=9 else 0.,
             'limit':150 if filters['zoom']<=7 else filters['limit']}
@@ -109,7 +129,11 @@ B_DISTANCE = DISTANCE.replace('r.center','b.center')
 # intersects it; any other candidate is decided by ST_Intersects on roads.geom.
 BOX = 'ST_MakeEnvelope(b.box_w,b.box_s,b.box_e,b.box_n,4326)'
 INSIDE = 'b.box_w>=:west and b.box_s>=:south and b.box_e<=:east and b.box_n<=:north'
-INTERSECTS = 'exists(select 1 from roads x where x.id={id} and ST_Intersects(x.geom,'+ENVELOPE+'))'
+# A scalar subquery, not EXISTS: Postgres may turn an OR'ed EXISTS into a hashed
+# subplan that runs ST_Intersects on every road in the view (A2 QA: 12-14 s at z8 for
+# "Any length"). A scalar subquery is always per row, and OR short-circuits, so only
+# boxes crossing the view edge pay for the geometry test.
+INTERSECTS = 'coalesce((select ST_Intersects(x.geom,'+ENVELOPE+') from roads x where x.id={id}),false)'
 B_ORDER = {'twistiest':'b.rank_pos',
            'longest':'b.length_mi desc,b.peak_density desc',
            'closest':'b_distance asc,b.peak_density desc',
@@ -134,6 +158,7 @@ def browse_where(filters,exact):
         clauses.extend(["b.surface_class in ('paved','mostly_paved')",'b.unpaved_share<:unpaved_limit','b.unknown_share<:unknown_limit'])
     if filters['lanes_2plus']:clauses.append('b.lanes_min>=2')
     if filters['road_types']:clauses.append('b.highway_dominant=any(:road_types)')
+    if filters.get('max_away_min'):clauses.append(NEAR.format(center='b.center'))
     return ' and '.join(clauses)
 
 
@@ -191,7 +216,7 @@ def _serving_browse(conn,filters):
             'truncated':not filters['count_only'] and count>len(roads)},count
 
 
-# Zero-result suggestions are a hint. Relaxing to "Any length" leaves the
+# Zero-result suggestions are a hint. Relaxing the length leaves the
 # long-road indexes, so probes share a time budget; a probe that runs out is
 # skipped rather than holding the single API worker for seconds.
 SUGGESTION_BUDGET_MS = 300
@@ -200,7 +225,7 @@ SUGGESTION_BUDGET_MS = 300
 def _serving_suggestion(conn,filters):
     low=filters['zoom']<=LOW_ZOOM;candidates=[];start=time.monotonic()
     for key,value,label in SUGGESTIONS:
-        if filters[key]==value:continue
+        if filters.get(key,value)==value:continue
         remaining=int(SUGGESTION_BUDGET_MS-(time.monotonic()-start)*1000)
         if remaining<20:break
         savepoint=conn.begin_nested()
@@ -219,14 +244,24 @@ def _serving_suggestion(conn,filters):
     return max(candidates,key=lambda r:r[0])[1] if candidates else None
 
 
-SUGGESTIONS=[('min_len_mi',0.,'Any length'),('min_step',1,'Any twistiness'),
+# F5: the loosest length suggestion is 2 mi, the shortest Length the app offers. "Any
+# length" stays an API-only value: at z5-7 it walks all 1.7M roads (1-2.6 s p95 under
+# the P4b cap), so the UI never asks for it (README Length chip: 2 / 5 / 10 / 20 mi).
+SUGGESTIONS=[('max_away_min',0,'Any distance'),('min_len_mi',2.,'2 mi or longer'),('min_step',1,'Any twistiness'),
              ('lanes_2plus',False,'Any width'),('road_types',[],'Any road type'),('paved_only',False,'Any surface')]
 
 
 def browse(filters):
     with legacy.get_engine().connect() as conn:
         require_ready(conn)
+        if drive_bbox(filters) is None:  # the view and the drive radius don't overlap
+            return {'roads':[],'count':0,'count_exact':True,'truncated':False,'count_only':filters['count_only'],
+                    'suggestion':{'filter':'max_away_min','value':0,'count':None,'label':'Any distance'}}
         if serving(conn):
+            if filters.get('max_away_min'):
+                # Drive time: the covering 2 mi indexes carry the centre, so the radius test can stay
+                # index-only. A bitmap scan would visit ~7k heap rows per view (0.9-1.3 s cold, P4b cap).
+                conn.execute(text('set local enable_bitmapscan=off'))
             result,count=_serving_browse(conn,filters)
             result.update(suggestion=_serving_suggestion(conn,filters) if count==0 else None,count_only=filters['count_only'])
             return result
@@ -235,7 +270,7 @@ def browse(filters):
         if count==0:
             candidates=[]
             for key,value,label in SUGGESTIONS:
-                if filters[key]!=value:
+                if filters.get(key,value)!=value:
                     n=_count(conn,{**filters,key:value})
                     if n:candidates.append((n,{'filter':key,'value':value,'count':n,'label':label}))
             if candidates:suggestion=max(candidates,key=lambda r:r[0])[1]

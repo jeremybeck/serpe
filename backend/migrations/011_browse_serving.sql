@@ -66,6 +66,21 @@ create index if not exists road_browse_rank_long_idx on road_browse(rank_pos)
 create index if not exists road_browse_box_long_gix on road_browse using gist(ST_MakeEnvelope(box_w,box_s,box_e,box_n,4326))
   include (rank_pos,road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant)
   where length_mi>=5;
+-- F5: the Length chip goes down to 2 mi (359k US rows) and the More sheet adds
+-- lanes and road types. The same rank/box pair over roads of 2 mi or more keeps
+-- every reachable state index-only; the default filters at 2 mi get their own
+-- small rank index (about 11k rows). "Any length" (all 1.7M rows) is API-only.
+-- These two also carry the centre, so "Drive time from me" (ST_DWithin on it) stays
+-- index-only once the app turns bitmap scans off for that query.
+create index if not exists road_browse_rank_mid_idx on road_browse(rank_pos)
+  include (road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant,center)
+  where length_mi>=2;
+create index if not exists road_browse_box_mid_gix on road_browse using gist(ST_MakeEnvelope(box_w,box_s,box_e,box_n,4326))
+  include (rank_pos,road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant,center)
+  where length_mi>=2;
+create index if not exists road_browse_rank_default_mid_idx on road_browse(rank_pos)
+  include (road_id,box_w,box_s,box_e,box_n,label_step,length_mi,surface_class,unpaved_share,unknown_share,lanes_min,highway_dominant)
+  where label_step>=2 and length_mi>=2 and surface_class in ('paved','mostly_paved') and unpaved_share<0.1 and unknown_share<0.2;
 create index if not exists road_browse_stretch_idx on road_browse(parent_stretch_id);
 create index if not exists road_browse_name_idx on road_browse(lower(road_name) text_pattern_ops,rank_pos);
 create index if not exists road_browse_ref_idx on road_browse(lower(ref) text_pattern_ops,rank_pos);

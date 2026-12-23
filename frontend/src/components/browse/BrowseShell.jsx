@@ -11,6 +11,9 @@ import { FRONT_RANGE, READOUT_BAND_HEIGHT, SCALE, roadPositions, roadStyle } fro
 import { SerpeMark, Switchback } from './Brand';
 import RoadSheet from './RoadSheet';
 import { Step } from './RoadDetail';
+import SearchBox from './SearchBox';
+import { FilterButton, FilterChips, FilterSheets } from './Filters';
+import { DEFAULT_FILTERS, applySuggestion, filterParams } from './filtersModel';
 import { TOOL_CLEARANCE, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
   pointAt, readoutText, roadPath, roadTrack, roadsNear, segmentAt } from './detailModel';
 import { RoadViewport, useGlidingDistance, useReadoutSpring, useReducedMotion } from './heroMotion';
@@ -70,7 +73,10 @@ export default function BrowseShell({ coverage }) {
   const [sort,setSort] = useState('twistiest'), [displayedView,setDisplayedView] = useState(null);
   const appliedQuery=useRef(null),queryView=frozen?(displayedView||view):view;
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [retry, setRetry] = useState(0);
-  const [paved, setPaved] = useState(true), [minimum, setMinimum] = useState(2);
+  // F5: one filter state for the chips and the More sheet; origin enables "Drive time from me".
+  const [filters, setFilters] = useState(DEFAULT_FILTERS), { paved, minimum } = filters;
+  const [userLocation, setUserLocation] = useState(null), [picker, setPicker] = useState(null), [suggestion, setSuggestion] = useState(null);
+  const [filterNote, setFilterNote] = useState(''), [searchOpen, setSearchOpen] = useState(false);
   const [legend, setLegend] = useState(false), [attribution, setAttribution] = useState(false);
   const [locationNote, setLocationNote] = useState(''), [basemapError, setBasemapError] = useState(false);
   const [outsideCoverage, setOutsideCoverage] = useState(false);
@@ -92,14 +98,14 @@ export default function BrowseShell({ coverage }) {
   }, []);
   useEffect(() => {
     if (!queryView) return;
-    const queryKey=`${sort}:${minimum}:${paved}`;
+    const params = filterParams(filters, userLocation), queryKey=`${sort}:${JSON.stringify(params)}`;
     if (frozen && displayedView && appliedQuery.current===queryKey) { setLoading(false);return; }
     const controller = new AbortController(), request = ++sequence.current;
     const timer = setTimeout(async () => {
       setLoading(true); setError('');
       try {
-        const result = await getViewportRoads({ ...queryView, sort, min_step: minimum, paved_only: Number(paved) }, controller.signal);
-        if (!controller.signal.aborted && request === sequence.current) { setRoads(result.roads); setCount(result.count);setCapped(result.count_exact===false||(queryView.zoom<=7&&!!result.truncated));setDisplayedView(queryView);appliedQuery.current=queryKey; }
+        const result = await getViewportRoads({ ...queryView, sort, ...params }, controller.signal);
+        if (!controller.signal.aborted && request === sequence.current) { setRoads(result.roads); setSuggestion(result.suggestion || null); setCount(result.count);setCapped(result.count_exact===false||(queryView.zoom<=7&&!!result.truncated));setDisplayedView(queryView);appliedQuery.current=queryKey; }
       } catch {
         if (!controller.signal.aborted && request === sequence.current) setError('Roads could not be refreshed.');
       } finally {
@@ -107,7 +113,7 @@ export default function BrowseShell({ coverage }) {
       }
     }, 400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [queryView, sort, minimum, paved, retry, frozen]);
+  }, [queryView, sort, filters, userLocation, retry, frozen]);
 
   const locate = useCallback(() => {
     const request=++locationSequence.current;
@@ -124,6 +130,7 @@ export default function BrowseShell({ coverage }) {
     // Browsers can leave an ignored permission prompt pending indefinitely.
     locationTimer.current=setTimeout(fallback,8000);
     navigator.geolocation.getCurrentPosition(position => {
+      setUserLocation([position.coords.longitude,position.coords.latitude]);
       settle([position.coords.latitude,position.coords.longitude],'Showing roads near you.');
     }, fallback, { timeout: 8000, maximumAge: 60000 });
   }, []);
@@ -226,10 +233,12 @@ export default function BrowseShell({ coverage }) {
     else setChooser(null);
   }, [openSummary]);
 
-  const visible = useMemo(()=>roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class))),[roads,minimum,paved]);
-  const empty=<div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':'No roads in this view'}</h2>
-    <p>{outsideCoverage?'Explore the outlined coverage area to find roads.':'Explore another area or show more roads.'}</p>
-    {!outsideCoverage&&<button onClick={()=>{setPaved(false);setMinimum(1);}}>Show all surfaces and steps</button>}
+  const visible = useMemo(()=>roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class))
+    && !(Number.isFinite(road.length_mi) && road.length_mi < filters.minLen)),[roads,minimum,paved,filters.minLen]);
+  // S5: when the filters exclude every road in view, offer the API's single loosest-chip fix.
+  const empty=<div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':suggestion?'No roads match these filters':'No roads in this view'}</h2>
+    <p>{outsideCoverage?'Explore the outlined coverage area to find roads.':suggestion?'Open up the filters to find your next stretch.':'Explore another area or show more roads.'}</p>
+    {!outsideCoverage&&suggestion&&<button onClick={()=>setFilters(current=>applySuggestion(current,suggestion))}>{suggestion.label}{Number.isFinite(suggestion.count)?` · show ${suggestion.count.toLocaleString()} ${suggestion.count===1?'road':'roads'}`:''}</button>}
     <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
   </div>;
   // What a swipe walks. Opening from the list snapshots that list. A road opened from a
@@ -289,7 +298,7 @@ export default function BrowseShell({ coverage }) {
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
     data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
     data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
-    data-map-mode={bestView?'best':'whole'} data-distance={Math.round(glidingDistance)}
+    data-map-mode={bestView?'best':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
@@ -328,17 +337,21 @@ export default function BrowseShell({ coverage }) {
     <header className="browse-top">
       <div className="browse-capsule browse-glass" ref={capsuleRef}>
         <button className="browse-brand" aria-label="Serpe" onClick={() => mapRef.current?.setView(FRONT_RANGE, 10, moveOptions())}><SerpeMark /></button>
-        <span className="browse-placeholder">Roads near you</span>
+        <SearchBox onOpenChange={setSearchOpen} onRoad={(section, group) => { arrivalMs.current = 700; openRoad({ id:section.id, name:group.title, center:group.center },
+            { id:section.id, title:section.title||group.title, subtitle:section.subtitle, label_step:section.label_step, length_mi:section.length_mi }); }}
+          onPlace={place => { closeRoad(); const map = mapRef.current; if (!map) return;
+            const [w,s2,e,n] = place.bbox || []; if (place.bbox && e > w && n > s2 && (e-w) < 20) map.fitBounds([[s2,w],[n,e]], { ...moveOptions(), maxZoom:11 });
+            else map.setView([place.center[1], place.center[0]], 11, moveOptions()); }} />
+        <FilterButton filters={filters} onOpen={() => setPicker('more')} />
       </div>
       <div className="browse-readout-band" aria-hidden="true" />
-      {!selection && <div className="browse-chips" aria-label="Road visibility">
-        <button aria-pressed={paved} onClick={() => setPaved(value => !value)}>{paved ? 'Paved ✓' : 'Any surface'}</button>
-        <button aria-pressed={minimum === 2} onClick={() => setMinimum(value => value === 2 ? 1 : 2)}>{minimum === 2 ? 'Flowing+' : 'Any twistiness'}</button>
-      </div>}
+      {!selection && <FilterChips filters={filters} onChange={setFilters} onPicker={setPicker} locationKnown={!!userLocation}
+        onLocked={() => setFilterNote('Drive time needs your location. Allow location for this site in your browser settings, then tap Locate me.')} />}
     </header>
     <div className="browse-notices" aria-live="polite">
       {error && <p className="browse-notice" role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       {basemapError && <p className="browse-notice">Basemap unavailable. Roads are still shown.</p>}
+      {filterNote && <p className="browse-notice" role="status">{filterNote} <button onClick={() => setFilterNote('')}>OK</button></p>}
     </div>
     {legend && <section className="browse-legend browse-glass" aria-label="Twistiness scale">
       {SCALE.map((step, i) => <div key={step.label}><span className="browse-step" style={{ background: step.color, color: i < 2 ? '#111114' : '#fff' }}>{i + 1}</span>{step.label}</div>)}
@@ -372,6 +385,9 @@ export default function BrowseShell({ coverage }) {
         <span><b>{road.title || road.road_name || road.ref || 'Unnamed road'}</b><small>{road.subtitle}</small></span></button></li>)}</ul>
       <button className="browse-chooser-cancel" onClick={() => setChooser(null)}>Cancel</button>
     </div>}
+    <FilterSheets container={container} picker={picker} filters={filters} onApply={setFilters} onClose={() => setPicker(null)}
+      countFor={async (draft, signal) => { const result = await getViewportRoads({ ...(displayedView || view), sort, ...filterParams(draft, userLocation), count_only:1 }, signal);
+        return { n:result.count, capped:result.count_exact===false }; }} />
     <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} bottomInset={bottomInset}
       roads={visible} count={count} capped={capped} sort={sort} onSort={setSort} attributionFooter={frozen||desktop?attributionLinks:null}
       loading={loading} error={error} locationNote={locationNote} empty={empty} detailPx={detailPx}
