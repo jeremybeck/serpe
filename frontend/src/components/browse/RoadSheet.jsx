@@ -26,12 +26,12 @@ export function RoadList({ roads, loading, capped, onSelect, lastSelected }) {
 
 const inView = n => `${n.toLocaleString()} ${n===1?'road':'roads'} in view`;
 
-export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, detailPx, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter, selection, onSelect, onBack, onOpen, onRetryDetail, lastSelected }) {
+export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, detailPx, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter, selection, onSelect, onBack, onOpen, onRetryDetail, lastSelected, scrub }) {
   const [picker, setPicker] = useState(false), [draft, setDraft] = useState(sort);
   const detents=selection?['peek','detail',1]:['peek',.45,1];
   const points=useMemo(()=>[`${64+bottomInset}px`,selection?`${detailPx}px`:.45,1],[bottomInset,selection,detailPx]);
   const detailBody = selection && <div className="browse-sheet-body browse-detail-body" data-base-ui-swipe-ignore="">
-    <div className="browse-sheet-scroll" data-base-ui-swipe-ignore=""><RoadDetailBody selection={selection} onBack={onBack} onOpen={onOpen} onRetry={onRetryDetail}/></div>
+    <div className="browse-sheet-scroll" data-base-ui-swipe-ignore=""><RoadDetailBody selection={selection} onBack={onBack} onOpen={onOpen} onRetry={onRetryDetail} scrub={scrub}/></div>
     <RoadDetailActions road={selection.road} container={container}/>
   </div>;
   const body = detailBody || <div className="browse-sheet-body" data-base-ui-swipe-ignore="">

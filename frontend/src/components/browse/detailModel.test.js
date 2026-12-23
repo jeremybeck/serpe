@@ -9,7 +9,7 @@ function memoryStorage() { const data = {}; return { getItem: k => data[k] ?? nu
 describe('detail payload helpers (real /api/roads/<id> fixtures)', () => {
   it('detail detent is 376 px at 844 and never shorter than the bracket needs', () => {
     expect(detailHeight(844)).toBe(376);
-    expect(detailHeight(740)).toBe(340);
+    expect(detailHeight(740)).toBe(360);
     expect(detailHeight(932)).toBe(415);
   });
   it('reads lines as Leaflet lat/lng and starts navigation at the first vertex', () => {
@@ -82,6 +82,15 @@ describe('map hit testing and end pills', () => {
     expect(roadsNear([a, b], { x: 50, y: 3 }, project).map(r => r.id)).toEqual(['a', 'b']);
     expect(roadsNear([a, b], { x: 50, y: -8 }, project).map(r => r.id)).toEqual(['a']);
     expect(roadsNear([a, b], { x: 50, y: 40 }, project)).toEqual([]);
+  });
+  it('falls back to a ring placement when no perpendicular spot fits (F3 QA N2)', () => {
+    // A vertical road in a strip too narrow for a pill either side: only above the start fits.
+    const points = Array.from({ length: 40 }, (_, i) => ({ x: 100, y: 100 + i * 8 }));
+    const [start] = placeEndPills(points, { left: 60, right: 170, top: 0, bottom: 500 });
+    expect(start).toMatchObject({ text: 'Start', fallback: true });
+    const { rect } = start;
+    expect(rect.left).toBeGreaterThanOrEqual(60); expect(rect.right).toBeLessThanOrEqual(170); expect(rect.top).toBeGreaterThanOrEqual(0);
+    for (const p of points) expect(p.x > rect.left - 21 && p.x < rect.right + 21 && p.y > rect.top - 21 && p.y < rect.bottom + 21).toBe(false);
   });
   it('places Start and End pills inside the area and off the road', () => {
     const points = Array.from({ length: 50 }, (_, i) => ({ x: 100 + i * 4, y: 300 + 40 * Math.sin(i / 5) }));
