@@ -4,7 +4,7 @@
 import { SCALE } from './roadStyle';
 
 export const DETAIL_FRACTION = .445; // 376 px at 844 (VISUAL.md §7, restyle 1.2)
-export const DETAIL_MIN_PX = 360;    // keeps the ribbon, bracket and Best row above the footer at 360×740 (F4a 48 px scrub zone)
+export const DETAIL_MIN_PX = 376;    // the prototype's fixed Detail height; keeps the carousel card's ribbon, bracket and Best row above the footer at 360×740
 export const SHEET_FOOTER = 80;
 export const TOOL_CLEARANCE = 64 + 16; // locate/scale controls and Start/End pill clearance (prototype fit)
 export const detailHeight = viewport => Math.round(Math.max(DETAIL_MIN_PX, viewport * DETAIL_FRACTION));

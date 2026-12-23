@@ -1,7 +1,7 @@
 # F3 road detail verification
 
 Tapping a list row or a road line opens the road in the same sheet at the
-**Detail** detent. The Detail detent is 44.5% of the screen height: 376 px at 844, never less than 340 px.
+**Detail** detent. The Detail detent is 44.5% of the screen height: 376 px at 844, never less than 376 px (the prototype's fixed height).
 The whole road is fitted above the sheet. The top padding covers the search
 capsule plus the reserved 44 px readout band; the bottom padding clears the map
 controls and the Start/End pills. A 700 ms draw-in follows, with the ribbon filling

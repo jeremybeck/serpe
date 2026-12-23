@@ -72,6 +72,8 @@ capped full-US DB):
 
 ## Two-minute owner device check — owner device check pending
 
+> **One combined check now covers this slice, F2's sheet, F4a's scrub and F4b's swipe: see [OWNER-CHECK.md](OWNER-CHECK.md).** The steps below still apply.
+
 **Setup.** Use an iPhone with Safari and an Android phone with Chrome, on the
 Mac's Wi-Fi. This checks feel, the haptic tick and the screen reader only; it
 doesn't authorize a merge or deploy.

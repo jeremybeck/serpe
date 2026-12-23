@@ -49,6 +49,8 @@ of the owner check below.
 
 ## Two-minute owner check — owner device check pending
 
+> **One combined check now covers this slice, F2's sheet, F4a's scrub and F4b's swipe: see [OWNER-CHECK.md](OWNER-CHECK.md).** The steps below still apply.
+
 Use an iPhone with Safari and an Android phone with Chrome on the Mac's Wi-Fi.
 This checks physical feel only; it does not authorize a merge or deployment.
 Use this feature checkout and the retained local PostGIS container

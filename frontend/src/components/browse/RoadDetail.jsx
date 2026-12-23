@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
 import { Navigation, Share, Heart, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SCALE } from './roadStyle';
+import { useCardCarousel } from './carousel';
+import { useReducedMotion } from './heroMotion';
 import { attributeLine, bestStretch, navigationLinks, readSaved, ribbonGradient, roadPath, toggleSaved } from './detailModel';
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
@@ -91,37 +93,75 @@ function Missing({ missing, onOpen, onBack }) {
  * The detail face: header (title, subtitle, score row, ribbon) above the fold,
  * stats, attributes, Continues and "Why this score" below it.
  */
-export function RoadDetailBody({ selection, onBack, onOpen, onRetry, scrub }) {
+/** A neighbour's real road face, read-only, so the card that slides in is the actual next road. */
+function NeighborCard({ road }) {
+  if (!road) return <article className="browse-detail-card browse-card-neighbor browse-card-empty" aria-hidden="true" />;
+  const best = road.display_runs ? bestStretch(road) : null;
+  return <article className="browse-detail-card browse-card-neighbor" aria-hidden="true" inert="" data-road-id={road.id}>
+    <h1 title={road.title}>{road.title || 'Unnamed road'}</h1>
+    <p className="browse-detail-sub">{road.subtitle || '\u00a0'}</p>
+    <div className="browse-score-row"><Step step={road.label_step} /><span>{SCALE[road.label_step - 1]?.label || ''}</span><b className="browse-big-score">{score(road.peak_density)}</b></div>
+    <div className="browse-ribbon-block"><div className="browse-ribbon browse-ribbon-static">
+      {road.display_runs ? <div className="browse-ribbon-paint" style={{ background: ribbonGradient(road) }} /> : <div className="browse-ribbon-paint browse-ribbon-pending" />}
+      {best && <i className="browse-best-bracket" style={{ left: `${best.left}%`, width: `${best.width}%` }} />}
+    </div>{best && <p className="browse-best-static">⌜ {best.label} mi</p>}</div>
+  </article>;
+}
+
+export function RoadDetailBody({ selection, onBack, onOpen, onRetry, scrub, carousel }) {
   const { road, summary, status, missing } = selection;
   const face = road || summary;
+  const reduced = useReducedMotion(), trackRef = useRef(null), carouselRef = useRef(null);
+  const nav = carousel || { index: -1, total: 0, prev: null, next: null, onCommit: () => {} };
+  const canPrev = !!nav.prev, canNext = !!nav.next;
+  const motion = useCardCarousel({ trackRef, carouselRef, canPrev, canNext, reduced, onCommit: nav.onCommit, resetKey: selection.id });
+  function carouselKey(event) {
+    if (event.target.closest('[data-ribbon]')) return;
+    if (event.key === 'ArrowLeft') { event.preventDefault(); motion.page(-1); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); motion.page(1); }
+  }
   return <div className="browse-detail" data-status={status}>
     <div className="browse-detail-nav">
       <button className="browse-list-button" aria-label="Back to road list" onClick={onBack}><ChevronDown size={18} aria-hidden="true" />List</button>
+      {nav.total > 1 && nav.index >= 0 && <div className="browse-paging">
+        <button aria-label="Previous road" disabled={!canPrev} onClick={() => motion.page(-1)}><ChevronLeft size={22} aria-hidden="true" /></button>
+        <span className="browse-counter">{nav.index + 1} of {nav.total}</span>
+        <button aria-label="Next road" disabled={!canNext} onClick={() => motion.page(1)}><ChevronRight size={22} aria-hidden="true" /></button>
+      </div>}
     </div>
     {status === 'missing' ? <Missing missing={missing} onOpen={onOpen} onBack={onBack} /> :
-    <article className="browse-detail-card" data-road-id={face?.id} aria-busy={status === 'loading'}>
-      <h1 title={face?.title}>{face?.title || (status === 'loading' ? 'Loading road…' : 'Unnamed road')}</h1>
-      <p className="browse-detail-sub" title={face?.subtitle}>{face?.subtitle || ' '}</p>
-      <div className="browse-score-row">
-        {face && <Step step={face.label_step} />}
-        <span>{SCALE[face?.label_step - 1]?.label || ''}</span>
-        <b className="browse-big-score">{score(face?.peak_density)}</b>
+    <div className="browse-carousel" ref={carouselRef} data-base-ui-swipe-ignore="" data-dragging="false" tabIndex={-1}
+      aria-roledescription="carousel" aria-label="Roads" onKeyDown={carouselKey}
+      onPointerDown={motion.onPointerDown} onPointerMove={motion.onPointerMove} onPointerUp={motion.onPointerUp} onPointerCancel={motion.onPointerCancel}>
+      <div className="browse-track" ref={trackRef} data-settling="false" data-offset="0">
+        <NeighborCard road={nav.prev} />
+        <article key={selection.id} className="browse-detail-card browse-card-current" data-road-id={face?.id} aria-busy={status === 'loading'}
+          aria-roledescription="slide" aria-label={nav.index >= 0 ? `${nav.index + 1} of ${nav.total}` : face?.title}>
+          <h1 title={face?.title}>{face?.title || (status === 'loading' ? 'Loading road…' : 'Unnamed road')}</h1>
+          <p className="browse-detail-sub" title={face?.subtitle}>{face?.subtitle || '\u00a0'}</p>
+          <div className="browse-score-row">
+            {face && <Step step={face.label_step} />}
+            <span>{SCALE[face?.label_step - 1]?.label || ''}</span>
+            <b className="browse-big-score">{score(face?.peak_density)}</b>
+          </div>
+          {road ? <Ribbon road={road} scrub={scrub} /> : <div className="browse-ribbon-block browse-ribbon-pending" aria-hidden="true" />}
+          {status === 'error' && <p className="browse-notice-inline" role="alert">Road details could not be loaded. <button onClick={onRetry}>Retry</button></p>}
+          {road && <div className="browse-detail-more">
+            <div className="browse-stats">
+              <div><b>{road.length_mi.toFixed(1)} mi</b><small>length</small></div>
+              <div><b>{Number.isFinite(road.estimated_drive_time_min) ? `~${Math.round(road.estimated_drive_time_min)} min` : '—'}</b><small>est. time</small></div>
+              <div><b>{Number.isFinite(road.twisty_plus_share) ? `${Math.round(road.twisty_plus_share * 100)}%` : '—'}</b><small>twisty+</small></div>
+              {Number.isFinite(road.hairpin_count) && <div><b>{road.hairpin_count}</b><small>hairpins</small></div>}
+            </div>
+            {attributeLine(road) && <p className="browse-attributes">{attributeLine(road)}</p>}
+            {!!road.attributes?.seasonal_notes?.length && <p className="browse-attributes">Seasonal: {road.attributes.seasonal_notes.join('; ')}</p>}
+            <Continues continues={road.continues} onOpen={onOpen} />
+            <WhyScore road={road} />
+          </div>}
+        </article>
+        <NeighborCard road={nav.next} />
       </div>
-      {road ? <Ribbon road={road} scrub={scrub} /> : <div className="browse-ribbon-block browse-ribbon-pending" aria-hidden="true" />}
-      {status === 'error' && <p className="browse-notice-inline" role="alert">Road details could not be loaded. <button onClick={onRetry}>Retry</button></p>}
-      {road && <div className="browse-detail-more">
-        <div className="browse-stats">
-          <div><b>{road.length_mi.toFixed(1)} mi</b><small>length</small></div>
-          <div><b>{Number.isFinite(road.estimated_drive_time_min) ? `~${Math.round(road.estimated_drive_time_min)} min` : '—'}</b><small>est. time</small></div>
-          <div><b>{Number.isFinite(road.twisty_plus_share) ? `${Math.round(road.twisty_plus_share * 100)}%` : '—'}</b><small>twisty+</small></div>
-          {Number.isFinite(road.hairpin_count) && <div><b>{road.hairpin_count}</b><small>hairpins</small></div>}
-        </div>
-        {attributeLine(road) && <p className="browse-attributes">{attributeLine(road)}</p>}
-        {!!road.attributes?.seasonal_notes?.length && <p className="browse-attributes">Seasonal: {road.attributes.seasonal_notes.join('; ')}</p>}
-        <Continues continues={road.continues} onOpen={onOpen} />
-        <WhyScore road={road} />
-      </div>}
-    </article>}
+    </div>}
   </div>;
 }
 
