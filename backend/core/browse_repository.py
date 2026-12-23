@@ -371,19 +371,22 @@ def _serving_search(conn,params,route_query,mode):
     aggregate only those stretches' matching sections."""
     normalized="regexp_replace(b.ref,'[ -]','','g')"
     literal='b.road_name ilike :pattern or b.ref ilike :pattern'
-    exact_ref=['lower(b.ref)=lower(:q)']
+    # Rank 0: the road's ref IS the query ("US 34" for "US-34"); rank 1: its ref list
+    # carries it ("IA 27;…;US 34"). Both are ordered by matched length, below.
+    exact_ref=[(0,'lower(b.ref)=lower(:q)')]
     if route_query:
         literal+=f' or {normalized} ilike :compact_pattern'
-        exact_ref.append(f"{normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';'))")
+        exact_ref+=[(0,f"{normalized} ilike :compact_pattern and lower({normalized})=lower(:compact)"),
+                    (1,f"{normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';'))")]
     # v1 polish (F5 QA N1): an exact route ref ("CO-72", "US 550") names a road, so
     # its tier comes first and is ordered by the stretch's matched length: the
     # highway itself before in-town fragments that carry the same ref. Exact names
     # follow, twistiest first. All exact tiers read the (ref, rank) and (name, rank)
     # indexes; prefix/substring tiers stop at the cap in index order, as in A2.
-    tiers=[*((0,clause,'order by b.rank_pos') for clause in exact_ref),
-           (1,'lower(b.road_name)=lower(:q)','order by b.rank_pos'),
-           (2,'lower(b.road_name) like lower(:prefix) or lower(b.ref) like lower(:prefix)',''),
-           (3,literal,'')]
+    tiers=[*((rank,clause,'order by b.rank_pos') for rank,clause in exact_ref),
+           (2,'lower(b.road_name)=lower(:q)','order by b.rank_pos'),
+           (3,'lower(b.road_name) like lower(:prefix) or lower(b.ref) like lower(:prefix)',''),
+           (4,literal,'')]
     candidates=' union all '.join(f'(select b.parent_stretch_id,{rank} as rank,b.peak_density,b.length_mi from road_browse b where {where} {order} limit :cap)'
                                   for rank,where,order in tiers)
     aggregate='''select b.parent_stretch_id as id,min(b.title) as title,
@@ -392,7 +395,7 @@ def _serving_search(conn,params,route_query,mode):
           'length_mi',b.length_mi,'label_step',b.label_step) order by b.path_index,b.section_index) as sections'''
     rows=conn.execute(text(f'''with c as ({candidates}),
         top as (select parent_stretch_id,min(rank) as rank,max(peak_density) as peak,
-            case when min(rank)=0 then sum(length_mi) filter (where rank=0) end as ref_length from c group by parent_stretch_id
+            case when min(rank)<=1 then sum(length_mi) filter (where rank<=1) end as ref_length from c group by parent_stretch_id
           order by min(rank),ref_length desc nulls last,max(peak_density) desc,parent_stretch_id limit 20)
         {aggregate} from top join road_browse b on b.parent_stretch_id=top.parent_stretch_id where ({literal})
         group by b.parent_stretch_id order by min(top.rank),max(top.ref_length) desc nulls last,max(top.peak) desc,min(b.title),b.parent_stretch_id'''),
