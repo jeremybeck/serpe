@@ -32,7 +32,7 @@ function Offline({ onRetry }) {
   return <main role="main" aria-label="Serpe offline" style={{ minHeight:'100dvh', display:'grid', placeItems:'center', padding:'24px', background:'#FAF9F6', color:'#111114',
     font:'17px/22px -apple-system,"SF Pro Text",system-ui,sans-serif', textAlign:'center' }}>
     <div style={{ maxWidth:320 }}>
-      <svg aria-hidden="true" width="36" height="52" viewBox="0 0 24 32" fill="none" style={{ color:'#14532D' }}><path d="M20 4C3-1 1 12 12 15S25 31 4 27" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /><path d="M20 4C3-1 1 12 12 15S25 31 4 27" stroke="#fff" strokeWidth="1" strokeDasharray="3 4" /></svg>
+      <svg aria-hidden="true" width="36" height="52" viewBox="0 0 24 32" fill="none" style={{ color:'#14532D', display:'block', margin:'0 auto' }}><path d="M20 4C3-1 1 12 12 15S25 31 4 27" stroke="currentColor" strokeWidth="5" strokeLinecap="round" /><path d="M20 4C3-1 1 12 12 15S25 31 4 27" stroke="#fff" strokeWidth="1" strokeDasharray="3 4" /></svg>
       <h1 style={{ margin:'12px 0 8px', font:'600 24px/28px "Barlow Semi Condensed",system-ui,sans-serif' }}>You're offline</h1>
       <p style={{ margin:'0 0 16px', color:'#62666B', fontSize:15, lineHeight:'20px' }}>Serpe needs a connection for roads.</p>
       <button onClick={onRetry} style={{ minHeight:44, padding:'0 20px', border:0, borderRadius:999, background:'#14532D', color:'#fff', font:'600 15px/20px inherit' }}>Try again</button>
