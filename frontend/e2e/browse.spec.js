@@ -25,7 +25,7 @@ test('B1/B2: available API opens the map and paints fixed step colours; surface 
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await setup(page, route => {
     const params=new URL(route.request().url()).searchParams;
-    expect(params.get('min_len_mi')).toBeNull(); // Preserve A1's five-mile default.
+    expect(params.get('min_len_mi')).toBe('5'); // A1's five-mile default, sent explicitly since F5's Length chip.
     const result = params.get('paved_only')==='0' ? [...roads,
       {...roads[2], id:'dirt',surface_class:'unpaved'}, {...roads[3],id:'unknown',surface_class:'unknown'}] : roads;
     return route.fulfill({json:response(result)});
