@@ -254,6 +254,24 @@ def browse(filters):
             'suggestion':suggestion,'count_only':filters['count_only']}
 
 
+def _serving_hint(conn,name,center):
+    """The stale-id hint from road_browse's name/ref/compact-ref indexes (F3).
+
+    Same match and order as the view query below (READY rows only, nearest by
+    geography, then section id), without scanning every road: at full-US
+    scale the view version took ~21 s and held the API worker."""
+    compact=re.sub('[ -]','',name.lower())
+    pattern='%'+re.sub(r'([\\%_])',r'\\\1',compact)+'%'
+    normalized="regexp_replace(b.ref,'[ -]','','g')"
+    matches=' union '.join(f'(select b.road_id from road_browse b where {clause})' for clause in (
+        'lower(b.road_name)=lower(:name)','lower(b.ref)=lower(:name)',
+        f"{normalized} ilike :pattern and :compact=any(string_to_array(lower({normalized}),';'))"))
+    return conn.execute(text(f'''with m as ({matches})
+      select b.section_id,b.title,b.subtitle,b.ref,ST_AsGeoJSON(b.center)::json as center from m join road_browse b on b.road_id=m.road_id
+      order by ST_Distance(b.center::geography,ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography),b.section_id limit 1'''),
+      {'name':name,'compact':compact,'pattern':pattern,'lon':center[0],'lat':center[1]}).first()
+
+
 def detail(identifier,name=None,center=None):
     with legacy.get_engine().connect() as conn:
         require_ready(conn)
@@ -261,16 +279,18 @@ def detail(identifier,name=None,center=None):
         match=conn.execute(text('select s.section_id,('+READY+') as ready from road_search s where s.road_id=cast(:road_uuid as uuid)'),
                            {'road_uuid':road_uuid}).first() if road_uuid else None
         if match is None:
-            hint=None
-            if name and center:
+            hint=candidate=None
+            if name and center and serving(conn):
+                candidate=_serving_hint(conn,name,center)
+            elif name and center:
                 candidate=conn.execute(text('''select s.section_id,s.title,s.subtitle,s.ref,ST_AsGeoJSON(r.center)::json as center
                   from road_search s join roads r on r.id=s.road_id where '''+READY+'''
                   and (lower(s.road_name)=lower(:name) or lower(s.ref)=lower(:name)
                     or regexp_replace(lower(:name),'[ -]','','g')=any(string_to_array(regexp_replace(lower(s.ref),'[ -]','','g'),';')))
                   order by ST_Distance(r.center::geography,ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography),s.section_id limit 1'''),
                   {'name':name,'lon':center[0],'lat':center[1]}).first()
-                if candidate:hint={'id':candidate.section_id,'name':candidate.title,'subtitle':formatted_subtitle(candidate.ref,candidate.subtitle),
-                                   'center':legacy._as_dict(candidate.center)['coordinates']}
+            if candidate:hint={'id':candidate.section_id,'name':candidate.title,'subtitle':formatted_subtitle(candidate.ref,candidate.subtitle),
+                               'center':legacy._as_dict(candidate.center)['coordinates']}
             return None,{'error':'road_not_found','hint':hint,'reason':'nearest_same_name_match' if hint else 'supply_saved_name_and_center' if not(name and center) else 'no_same_name_match'}
         if not match.ready:raise BrowseUnavailable('section_scores_not_available')
         row=conn.execute(text('select '+','.join('s.'+k for k in SUMMARY_FIELDS)+

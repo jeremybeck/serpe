@@ -1,19 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, GeoJSON, Polyline, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import { MapContainer, GeoJSON, Polyline, CircleMarker, useMapEvents } from 'react-leaflet';
 import { Navigation, Info } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import '@fontsource/barlow-semi-condensed/600.css';
 import '@fontsource/barlow-semi-condensed/700.css';
-import { getViewportRoads } from '../../services/api';
+import { getRoadDetail, getViewportRoads } from '../../services/api';
 import VectorBasemap from './VectorBasemap';
 import { FRONT_RANGE, READOUT_BAND_HEIGHT, SCALE, roadPositions, roadStyle } from './roadStyle';
 import { SerpeMark, Switchback } from './Brand';
 import RoadSheet from './RoadSheet';
+import { Step } from './RoadDetail';
+import { TOOL_CLEARANCE, detailHeight, detailLines, detailRuns, drawRoad, parseRoadLocation, placeEndPills, roadPath, roadsNear } from './detailModel';
 import './browse.css';
 
-function Viewport({ onView, mapRef }) {
-  const map = useMapEvents({ moveend: () => onView(map) });
-  useEffect(() => { mapRef.current = map; onView(map); return () => { mapRef.current = null; }; }, [map, mapRef, onView]);
+// The selected road is drawn in SVG so its runs can draw in with dash offsets;
+// browse roads stay on the shared canvas.
+const svgRenderer = L.svg({ padding: .5 });
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function Viewport({ onView, mapRef, onTap }) {
+  const map = useMapEvents({ moveend: () => onView(map), click: event => onTap(map, event.containerPoint) });
+  useEffect(() => {
+    mapRef.current = map; onView(map);
+    if (import.meta.env.DEV) window.__serpeMap = map; // e2e geometry checks only
+    return () => { mapRef.current = null; };
+  }, [map, mapRef, onView]);
   return null;
 }
 
@@ -24,6 +36,11 @@ export default function BrowseShell({ coverage }) {
   const [desktop,setDesktop] = useState(()=>window.matchMedia('(min-width:768px)').matches);
   const [height,setHeight] = useState(window.innerHeight);
   const [bottomInset,setBottomInset] = useState(0);
+  // F3 selection: {id, request:{id,name,center}, summary, road, status:'loading'|'ready'|'error'|'missing', missing}.
+  const initialLink = useRef(parseRoadLocation(window.location));
+  const [selection,setSelection] = useState(null), [chooser,setChooser] = useState(null), [lastSelected,setLastSelected] = useState(null);
+  const [arrival,setArrival] = useState('ready'), [viewTick,setViewTick] = useState(0);
+  const capsuleRef = useRef(null), arrivedRoad = useRef(null), drawCleanup = useRef(()=>{}), layout = useRef({});
   useEffect(()=>{
     if(!container)return;
     const probe=document.createElement('div');probe.setAttribute('aria-hidden','true');
@@ -49,8 +66,9 @@ export default function BrowseShell({ coverage }) {
   const [legend, setLegend] = useState(false), [attribution, setAttribution] = useState(false);
   const [locationNote, setLocationNote] = useState(''), [basemapError, setBasemapError] = useState(false);
   const [outsideCoverage, setOutsideCoverage] = useState(false);
-  const moveOptions = () => ({ animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
+  const moveOptions = () => ({ animate: !reducedMotion() });
   const onView = useCallback(map => {
+    setViewTick(value => value + 1);
     const b = map.getBounds();
     const coverageBounds = coverageRef.current?.getBounds();
     if (coverageBounds?.isValid()) setOutsideCoverage(!coverageBounds.intersects(b));
@@ -59,7 +77,10 @@ export default function BrowseShell({ coverage }) {
       setLocationNote(map.distance(map.getCenter(),anchor.point)<100 ? anchor.note : 'Showing roads in this area.');
     }
     setView({ bbox: [Math.max(-180, b.getWest()), Math.max(-90, b.getSouth()),
-      Math.min(180, b.getEast()), Math.min(90, b.getNorth())].join(','), zoom: map.getZoom() });
+      Math.min(180, b.getEast()), Math.min(90, b.getNorth())].join(','),
+      // Fractional zoom (zoomSnap .1, as in the prototype) lets the whole-road fit fill the space; the API
+      // and the low-zoom wording keep whole zoom levels, rounded down so a wide view stays on the cheap path.
+      zoom: Math.floor(map.getZoom() + 1e-6) });
   }, []);
   useEffect(() => {
     if (!queryView) return;
@@ -98,7 +119,82 @@ export default function BrowseShell({ coverage }) {
       settle([position.coords.latitude,position.coords.longitude],'Showing roads near you.');
     }, fallback, { timeout: 8000, maximumAge: 60000 });
   }, []);
-  useEffect(() => { locate();return()=>{++locationSequence.current;clearTimeout(locationTimer.current);}; }, [locate]);
+  useEffect(() => { if(!initialLink.current)locate();return()=>{++locationSequence.current;clearTimeout(locationTimer.current);}; }, [locate]);
+
+  // ----- F3: selection, deep links and the whole-road arrival -----
+  const openRoad = useCallback((request, summary=null, history='push') => {
+    setChooser(null);
+    setSelection(current => current?.id===request.id&&current.status!=='error' ? current : { id:request.id, request, summary, road:null, status:'loading' });
+    setSnap('detail');
+    // Re-opening the road already shown (a second tap, the chooser) must not stack a duplicate history entry.
+    if (history!=='none' && parseRoadLocation(window.location)?.id!==request.id) window.history[history==='replace'?'replaceState':'pushState']({ serpeRoad:request.id }, '',
+      roadPath({ id:request.id, title:request.name, center:request.center }));
+  }, []);
+  const openSummary = useCallback(road => openRoad({ id:road.id, name:road.title, center:road.center }, road), [openRoad]);
+  const closeRoad = useCallback((history='push') => {
+    setSelection(null);setChooser(null);setSnap(.45);
+    if (history==='push') window.history.pushState({}, '', '/');
+  }, []);
+  useEffect(() => {
+    if (initialLink.current) openRoad(initialLink.current, null, 'none');
+    const pop = () => { const link=parseRoadLocation(window.location); if (link) openRoad(link, null, 'none'); else closeRoad('none'); };
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, [openRoad, closeRoad]);
+  useEffect(() => {
+    if (!selection || selection.status!=='loading') return;
+    const controller = new AbortController(), id = selection.id;
+    getRoadDetail(selection.request, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setSelection(current => current?.id!==id ? current : result.missing ? { ...current, status:'missing', missing:result } : { ...current, status:'ready', road:result.road });
+      if (result.road) {
+        setLastSelected(result.road.id);
+        // A bare stretch id resolves to its first section; keep the link canonical and self-describing.
+        if (parseRoadLocation(window.location)?.id===id) window.history.replaceState({ serpeRoad:result.road.id }, '', roadPath(result.road));
+      }
+    }).catch(() => { if (!controller.signal.aborted) setSelection(current => current?.id===id ? { ...current, status:'error' } : current); });
+    return () => controller.abort();
+  }, [selection?.id, selection?.status]);
+
+  const detailPx = detailHeight(height);
+  const mapTop = useCallback(() => {
+    const capsule = capsuleRef.current?.getBoundingClientRect(), shell = container?.getBoundingClientRect();
+    return (capsule && shell ? capsule.bottom - shell.top : 68) + READOUT_BAND_HEIGHT + 16;
+  }, [container]);
+  const fitRoad = useCallback((road, after) => {
+    const map = mapRef.current, lines = detailLines(road.geometry);
+    if (!map || !lines.length) { after?.(); return () => {}; }
+    map.stop();
+    let timeout, finished = false;
+    const finish = () => { if (finished) return; finished = true; clearTimeout(timeout); map.off('moveend', finish); after?.(); };
+    if (after) map.once('moveend', finish);
+    const reduced = reducedMotion(), { desktop:wide, sheetPx } = layout.current;
+    const options = { paddingTopLeft:[24, mapTop()], paddingBottomRight:[24, (wide ? 0 : sheetPx) + 24 + TOOL_CLEARANCE], maxZoom:15, animate:!reduced, duration:.55 };
+    const bounds = L.latLngBounds(lines.flat());
+    if (reduced) map.fitBounds(bounds, options); else map.flyToBounds(bounds, options);
+    if (after) timeout = setTimeout(finish, reduced ? 0 : 900);
+    return () => { finished = true; clearTimeout(timeout); map.off('moveend', finish); };
+  }, [mapTop]);
+  const selectedRoad = selection?.road || null;
+  useEffect(() => {
+    drawCleanup.current();
+    if (!selectedRoad || !container) { arrivedRoad.current = null; setArrival('ready'); return; }
+    if (!desktop && snap!=='detail') { setArrival('ready'); return; }
+    const isNew = arrivedRoad.current!==selectedRoad.id; arrivedRoad.current = selectedRoad.id;
+    if (!isNew || reducedMotion()) {
+      container.style.setProperty('--serpe-reveal','100%'); container.dataset.reveal='1'; setArrival('ready');
+      return fitRoad(selectedRoad);
+    }
+    container.style.setProperty('--serpe-reveal','0%'); container.dataset.reveal='0'; setArrival('fitting');
+    const cleanup = fitRoad(selectedRoad, () => { setArrival('drawing'); drawCleanup.current = drawRoad(container, 700, () => setArrival('ready')); });
+    return () => { cleanup(); drawCleanup.current(); };
+  }, [selectedRoad, snap, desktop, container, fitRoad]);
+  const onTap = useCallback((map, point) => {
+    const near = roadsNear(layout.current.visible || [], point, latLng => map.latLngToContainerPoint(latLng));
+    if (near.length===1) { if (near[0].id!==layout.current.selectedId) openSummary(near[0]); }
+    else if (near.length>1) setChooser(near.slice(0, 6));
+    else setChooser(null);
+  }, [openSummary]);
 
   const visible = useMemo(()=>roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class))),[roads,minimum,paved]);
   const empty=<div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':'No roads in this view'}</h2>
@@ -106,36 +202,59 @@ export default function BrowseShell({ coverage }) {
     {!outsideCoverage&&<button onClick={()=>{setPaved(false);setMinimum(1);}}>Show all surfaces and steps</button>}
     <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
   </div>;
-  const sheetHeight=snap==='peek'?64+bottomInset:snap===1?height-52:height*.45;
+  const sheetHeight=snap==='peek'?64+bottomInset:snap===1?height-52:snap==='detail'?detailPx:height*.45;
+  layout.current={ desktop, sheetPx:sheetHeight, visible, selectedId:selection?.id };
+  const endPills = useMemo(() => {
+    const map = mapRef.current;
+    if (!selectedRoad || !map || arrival==='fitting' || (!desktop && snap!=='detail')) return [];
+    const points = detailLines(selectedRoad.geometry).flat().map(point => map.latLngToContainerPoint(point));
+    const size = map.getSize(), offset = map.getContainer().getBoundingClientRect().left - (container?.getBoundingClientRect().left || 0);
+    return placeEndPills(points, { left:12, right:size.x-12, top:mapTop()-20, bottom:size.y-(desktop?0:sheetHeight)-84 })
+      .map(label => ({ ...label, rect:{ ...label.rect, left:label.rect.left+offset } }));
+  // viewTick: recompute after every settled map move.
+  }, [selectedRoad, viewTick, snap, desktop, arrival, sheetHeight, container, mapTop]);
   const attributionLinks=<><a href="https://openfreemap.org">OpenFreeMap</a> · <a href="https://openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></>;
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
-    data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':'half'} data-zoom={view?.zoom} aria-busy={loading}
+    data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
+    data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
-    <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} minZoom={4} maxZoom={18}
+    <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
       <VectorBasemap onError={setBasemapError} />
-      <Viewport onView={onView} mapRef={mapRef} />
+      <Viewport onView={onView} mapRef={mapRef} onTap={onTap} />
       <GeoJSON ref={coverageRef} data={coverage} interactive={false} style={{ color: '#62666B', weight: 1.5, dashArray: '6 6', fill: false }} />
       {visible.map(road => {
         const style = roadStyle(road);
-        if (!style) return null;
+        if (!style || road.id===selectedRoad?.id) return null;
+        const dim = selection ? .2 : 1;
         return <React.Fragment key={road.id}>
           <Polyline positions={roadPositions(road.geometry)} interactive={false}
-            pathOptions={{ ...style, color: '#1F2328', weight: style.weight + 3, opacity: .4 * style.opacity }} />
-          <Polyline positions={roadPositions(road.geometry)} interactive={false} pathOptions={style} />
+            pathOptions={{ ...style, color: '#1F2328', weight: style.weight + 3, opacity: .4 * style.opacity * dim }} />
+          <Polyline positions={roadPositions(road.geometry)} interactive={false} pathOptions={{ ...style, opacity: style.opacity * dim }} />
         </React.Fragment>;
       })}
+      {selectedRoad && (() => {
+        const style = roadStyle(selectedRoad) || {}, lines = detailLines(selectedRoad.geometry);
+        const common = { renderer:svgRenderer, dashArray:style.dashArray, opacity:style.opacity ?? 1, lineCap:'butt' };
+        return <React.Fragment key={`selected-${selectedRoad.id}`}>
+          <Polyline positions={lines} interactive={false} pathOptions={{ ...common, className:'serpe-draw-casing', color:'#1F2328', weight:(style.weight||4)+3, opacity:.4*(style.opacity ?? 1) }} />
+          {detailRuns(selectedRoad).map((run, i) => <Polyline key={i} positions={run.points} interactive={false}
+            pathOptions={{ ...common, className:'serpe-draw-run', color:SCALE[run.step-1].color, weight:SCALE[run.step-1].weight }} />)}
+          <CircleMarker center={lines[0][0]} radius={3} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-road-start', color:'#333', weight:1, fillColor:'#fff', fillOpacity:1 }} />
+          <CircleMarker center={lines.at(-1).at(-1)} radius={3} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-road-end', color:'#333', weight:1, fillColor:'#fff', fillOpacity:1 }} />
+        </React.Fragment>;
+      })()}
     </MapContainer>
     <header className="browse-top">
-      <div className="browse-capsule browse-glass">
+      <div className="browse-capsule browse-glass" ref={capsuleRef}>
         <button className="browse-brand" aria-label="Serpe" onClick={() => mapRef.current?.setView(FRONT_RANGE, 10, moveOptions())}><SerpeMark /></button>
         <span className="browse-placeholder">Roads near you</span>
       </div>
       <div className="browse-readout-band" aria-hidden="true" />
-      <div className="browse-chips" aria-label="Road visibility">
+      {!selection && <div className="browse-chips" aria-label="Road visibility">
         <button aria-pressed={paved} onClick={() => setPaved(value => !value)}>{paved ? 'Paved ✓' : 'Any surface'}</button>
         <button aria-pressed={minimum === 2} onClick={() => setMinimum(value => value === 2 ? 1 : 2)}>{minimum === 2 ? 'Flowing+' : 'Any twistiness'}</button>
-      </div>
+      </div>}
     </header>
     <div className="browse-notices" aria-live="polite">
       {error && <p className="browse-notice" role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
@@ -151,9 +270,20 @@ export default function BrowseShell({ coverage }) {
       <button className="browse-glass browse-locate" aria-label="Locate me" onClick={locate}><Navigation size={21} /></button>
       <button className="browse-glass" aria-label="Map attribution" aria-expanded={attribution} onClick={() => setAttribution(value => !value)}><Info size={19} /></button>
     </div>
+    {endPills.map(label => <span key={label.text} className="serpe-end-pill" data-end={label.text} data-offset={label.offset}
+      style={{ left:label.rect.left, top:label.rect.top }} aria-hidden="true">{label.text}</span>)}
+    {chooser && <div className="browse-chooser" role="dialog" aria-modal="false" aria-labelledby="browse-chooser-title">
+      <h2 id="browse-chooser-title">Which road?</h2>
+      <ul>{chooser.map(road => <li key={road.id}><button onClick={() => openSummary(road)}><Step step={road.label_step} small />
+        <span><b>{road.title || road.road_name || road.ref || 'Unnamed road'}</b><small>{road.subtitle}</small></span></button></li>)}</ul>
+      <button className="browse-chooser-cancel" onClick={() => setChooser(null)}>Cancel</button>
+    </div>}
     <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} bottomInset={bottomInset}
       roads={visible} count={count} capped={capped} sort={sort} onSort={setSort} attributionFooter={frozen||desktop?attributionLinks:null}
-      loading={loading} error={error} locationNote={locationNote} empty={empty}/>
+      loading={loading} error={error} locationNote={locationNote} empty={empty} detailPx={detailPx}
+      selection={selection} onSelect={openSummary} onBack={() => closeRoad()} lastSelected={lastSelected}
+      onOpen={item => openRoad({ id:item.id, name:item.title||item.name, center:item.center||null }, null)}
+      onRetryDetail={() => setSelection(current => current && { ...current, status:'loading' })}/>
     {!frozen&&!desktop&&<div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>}
   </main>;
 }

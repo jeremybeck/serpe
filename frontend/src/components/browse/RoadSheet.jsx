@@ -1,20 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
 import { SCALE } from './roadStyle';
+import { RoadDetailActions, RoadDetailBody } from './RoadDetail';
 
-const DETENTS = ['peek', .45, 1];
 
-export function RoadList({ roads, loading, capped }) {
+export function RoadList({ roads, loading, capped, onSelect, lastSelected }) {
   return <ul className="browse-road-list" aria-label="Roads in view" aria-busy={loading}>
     {roads.map(road => {
       const step = SCALE[road.label_step - 1];
       if (!step) return null;
       const metadata = [road.ref, Number.isFinite(road.length_mi) ? `${road.length_mi.toFixed(1)} mi` : null,
         Number.isFinite(road.estimated_drive_time_min) ? `~${Math.round(road.estimated_drive_time_min)} min` : null].filter(Boolean);
-      return <li className="browse-road-row" key={road.id} data-road-id={road.id} data-step={road.label_step}>
+      return <li className="browse-road-row" key={road.id} data-road-id={road.id} data-step={road.label_step} data-last-selected={road.id===lastSelected||undefined}>
+        <button className="browse-row-button" onClick={()=>onSelect?.(road)} aria-label={`${road.title || road.road_name || road.ref || 'Unnamed road'}, ${step.label}`}>
         <span className="browse-step" style={{ background:step.color, color:road.label_step < 3 ? '#111114' : '#fff' }}>{road.label_step}</span>
         <span className="browse-row-main"><strong title={road.title}>{road.title || road.road_name || road.ref || 'Unnamed road'}</strong><small title={metadata.join(' · ')}>{metadata.map((part,i)=><React.Fragment key={i}>{i>0?' · ':null}<span className={i===0&&road.ref?'browse-row-ref':undefined}>{part}</span></React.Fragment>)}</small></span>
         <span className="browse-row-score"><b>{Number.isFinite(road.peak_density) ? Math.round(road.peak_density).toLocaleString() : '—'}</b><small>{step.label}</small></span>
+        </button>
       </li>;
     })}
     {capped && !!roads.length && <li className="browse-road-row browse-row-zoom" aria-disabled="true">Zoom in to see every road</li>}
@@ -24,10 +26,15 @@ export function RoadList({ roads, loading, capped }) {
 
 const inView = n => `${n.toLocaleString()} ${n===1?'road':'roads'} in view`;
 
-export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter }) {
+export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, detailPx, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter, selection, onSelect, onBack, onOpen, onRetryDetail, lastSelected }) {
   const [picker, setPicker] = useState(false), [draft, setDraft] = useState(sort);
-  const points=useMemo(()=>[`${64+bottomInset}px`,.45,1],[bottomInset]);
-  const body = <div className="browse-sheet-body" data-base-ui-swipe-ignore="">
+  const detents=selection?['peek','detail',1]:['peek',.45,1];
+  const points=useMemo(()=>[`${64+bottomInset}px`,selection?`${detailPx}px`:.45,1],[bottomInset,selection,detailPx]);
+  const detailBody = selection && <div className="browse-sheet-body browse-detail-body" data-base-ui-swipe-ignore="">
+    <div className="browse-sheet-scroll" data-base-ui-swipe-ignore=""><RoadDetailBody selection={selection} onBack={onBack} onOpen={onOpen} onRetry={onRetryDetail}/></div>
+    <RoadDetailActions road={selection.road} container={container}/>
+  </div>;
+  const body = detailBody || <div className="browse-sheet-body" data-base-ui-swipe-ignore="">
     <div className="browse-sheet-heading">
       <h1 aria-live="polite">{loading && !roads.length ? 'Finding roads…' : capped ? `Twistiest ${roads.length.toLocaleString()} in view` : inView(count)}</h1>
       <button aria-label="Sort roads" onClick={()=>{setDraft(sort);setPicker(true);}}>↕ {sort==='longest'?'Longest':'Twistiest'}</button>
@@ -36,7 +43,7 @@ export default function RoadSheet({ container, desktop, snap, onSnap, bottomInse
     {!capped && count>roads.length && <p className="browse-list-update">Showing {roads.length.toLocaleString()} of {count.toLocaleString()} roads</p>}
     {loading && !!roads.length && <p className="browse-list-update" role="status">Updating roads…</p>}
     <div className="browse-sheet-scroll" data-base-ui-swipe-ignore="">
-      {!loading && !error && !roads.length ? empty : <RoadList roads={roads} loading={loading} capped={capped}/>}
+      {!loading && !error && !roads.length ? empty : <RoadList roads={roads} loading={loading} capped={capped} onSelect={onSelect} lastSelected={lastSelected}/>}
     </div>
     {attributionFooter && <footer className="browse-sheet-attribution" data-base-ui-swipe-ignore="">{attributionFooter}</footer>}
   </div>;
@@ -53,16 +60,16 @@ export default function RoadSheet({ container, desktop, snap, onSnap, bottomInse
       </Drawer.Popup></Drawer.Viewport>
     </Drawer.Portal>}
   </Drawer.Root>;
-  if (desktop) return <aside className="browse-rail" aria-label="Road list">{body}{sortPicker}</aside>;
-  return <Drawer.Root open modal={false} disablePointerDismissal snapPoints={points} snapPoint={snap==='peek'?points[0]:snap}
-    onSnapPointChange={value=>onSnap(typeof value==='string'||value==null?'peek':value)} onOpenChange={open=>{if(!open)onSnap('peek');}}>
+  if (desktop) return <aside className="browse-rail" aria-label={selection?'Road detail':'Road list'}>{body}{sortPicker}</aside>;
+  return <Drawer.Root open modal={false} disablePointerDismissal snapPoints={points} snapPoint={points[Math.max(0,detents.indexOf(snap))]}
+    onSnapPointChange={value=>{const i=points.indexOf(value);onSnap(i<0?'peek':detents[i]);}} onOpenChange={open=>{if(!open)onSnap('peek');}}>
     {container && <Drawer.Portal container={container}><Drawer.Viewport className="browse-sheet-viewport">
       <Drawer.Popup className="browse-sheet" initialFocus={false} finalFocus={false}>
-        <Drawer.Title className="browse-sr">Road list</Drawer.Title>
-        <Drawer.Description className="browse-sr">Drag the handle or use its arrow keys to resize. Scroll the list to browse roads.</Drawer.Description>
-        <button className="browse-grabber" aria-label="Resize road sheet" title={snap===1?'Full height':snap==='peek'?'Peek height':'Half height'}
-          onClick={()=>onSnap(DETENTS[(DETENTS.indexOf(snap)+1)%3])}
-          onKeyDown={event=>{if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();onSnap(DETENTS[Math.max(0,Math.min(2,DETENTS.indexOf(snap)+(event.key==='ArrowUp'?1:-1)))]);}}}><i/></button>
+        <Drawer.Title className="browse-sr">{selection?'Road detail':'Road list'}</Drawer.Title>
+        <Drawer.Description className="browse-sr">{selection?'Drag the handle or use its arrow keys to resize. Detail shows the whole road on the map above.':'Drag the handle or use its arrow keys to resize. Scroll the list to browse roads.'}</Drawer.Description>
+        <button className="browse-grabber" aria-label="Resize road sheet" title={snap===1?'Full height':snap==='peek'?'Peek height':snap==='detail'?'Detail height':'Half height'}
+          onClick={()=>onSnap(detents[(detents.indexOf(snap)+1)%3])}
+          onKeyDown={event=>{if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();onSnap(detents[Math.max(0,Math.min(2,detents.indexOf(snap)+(event.key==='ArrowUp'?1:-1)))]);}}}><i/></button>
         {body}
       </Drawer.Popup>
     </Drawer.Viewport></Drawer.Portal>}

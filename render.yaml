@@ -30,6 +30,11 @@ services:
     runtime: static
     buildCommand: cd frontend && npm ci && npm run build
     staticPublishPath: frontend/dist
+    # F3 Save/Share links are /road/<id>?name=…&center=…; the app resolves them client-side.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
     envVars:
       - key: NODE_VERSION
         value: "24.3.0"
