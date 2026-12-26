@@ -207,3 +207,21 @@ def test_slow_suggestion_probe_is_skipped_within_budget(database, monkeypatch):
     result = repo.browse(filters(zoom=7, bbox='-140,10,-139.9,10.1'))  # open ocean: zero results
     assert result['count'] == 0 and result['suggestion'] is None
     assert time.monotonic()-start < 2
+
+
+@pytest.mark.parametrize('name', ['Test Road 394', 'test road 394', 'CO 72', 'co72', 'co-72', 'I-70', 'Pair Road', 'No Such Road'])
+def test_stale_id_hint_from_serving_matches_the_view(database, name):
+    """F3: Save/Share links recover through the indexed serving hint, with the view's answer."""
+    with database.connect() as conn:
+        center = conn.execute(text("select ST_X(center),ST_Y(center) from road_browse order by rank_pos desc limit 1")).one()
+    served = repo.detail('no-such-section-id', name, list(center))
+    original = repo.serving
+    repo.serving = lambda conn: False
+    try:
+        viewed = repo.detail('no-such-section-id', name, list(center))
+    finally:
+        repo.serving = original
+    assert served == viewed and served[0] is None
+    if name == 'No Such Road':assert served[1]['hint'] is None
+    elif name.lower() == 'test road 394':assert served[1]['hint']['name'] == 'Test Road 394'
+    elif name.lower().replace(' ','').replace('-','') == 'co72':assert served[1]['hint']['subtitle'].startswith('CO-72')

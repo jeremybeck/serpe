@@ -17,6 +17,14 @@ export const getCoverage = async signal =>
   (await apiClient.get('/coverage', { signal, timeout: 5000 })).data;
 export const getViewportRoads = async (params, signal) =>
   (await apiClient.get('/roads', { params, signal, timeout: 15000 })).data;
+// A stale id answers 404 with an optional nearest same-name hint (A1); that is a result, not an error.
+export const getRoadDetail = async ({ id, name, center }, signal) => {
+  const params = {};
+  if (name && center) { params.name = name; params.center = center.join(','); }
+  const response = await apiClient.get(`/roads/${encodeURIComponent(id)}`, { params, signal, timeout: 15000,
+    validateStatus: status => status === 200 || status === 404 });
+  return response.status === 404 ? { missing: true, ...response.data } : { road: response.data };
+};
 
 // API service functions
 export const loadRoads = async ({ place, min_len = 0, min_speed = 0, max_roads = 1000 }) => {
