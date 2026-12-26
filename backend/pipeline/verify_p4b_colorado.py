@@ -40,6 +40,7 @@ def main():
     parser.add_argument('--pg-bin',type=Path,required=True)
     parser.add_argument('--capped',action='store_true',help='Use the dedicated 25GB ext4 disk on55484.')
     parser.add_argument('--region',default='colorado')
+    parser.add_argument('--legacy-first-010',action='store_true',help='P4b order: apply 010 to legacy rows before delete-first (no 011).')
     parser.add_argument('--legacy-input',type=Path,help='Real legacy payload projected into001-005; default400synthetic rows is checkpoint-only.')
     args=parser.parse_args();out=args.output_dir.resolve()
     if args.capped:
@@ -141,12 +142,20 @@ def main():
             assert fingerprints(db)==original
             db.dispose()
         step('restore_rehearsal',lambda:restore(urls[1]))
-        for migration in sorted((ROOT/'backend/migrations').glob('00[6-9]_*.sql'))+list((ROOT/'backend/migrations').glob('010_*.sql')):
+        # A2 order: only the cheap 006-009 touch legacy rows; delete-first applies
+        # 010 (rewrite) and 011 (serving table) after its TRUNCATE, on empty tables.
+        late=[] if args.legacy_first_010 else [ROOT/'backend/migrations/010_lean_road_storage.sql',ROOT/'backend/migrations/011_browse_serving.sql']
+        early=sorted((ROOT/'backend/migrations').glob('00[6-9]_*.sql'))+([ROOT/'backend/migrations/010_lean_road_storage.sql'] if args.legacy_first_010 else [])
+        report['migrations_after_truncate']=[m.name for m in late]
+        for migration in early:
             step(migration.stem,lambda m=migration:migrate(m))
+        phases={}
         def limit_guard(phase,count):
+            phases.setdefault(phase,time.time())
             guard()
         run,count=step('delete_first_including_preflight',lambda:delete_first(engine,args.input,args.coverage,args.region,manifest,
-             'qitem-20261222020654-06be6f7f989f7187 owner2026-12-22 strict delete-first',batch_size=1000,pg_restore=str(args.pg_bin/'pg_restore'),failpoint=limit_guard))
+             'qitem-20261222020654-06be6f7f989f7187 owner2026-12-22 strict delete-first',batch_size=1000,pg_restore=str(args.pg_bin/'pg_restore'),failpoint=limit_guard,migrations=late))
+        report['delete_first_phase_first_seen_epoch']=phases
         report.update(run_id=run,roads=count)
         with engine.connect() as conn:
             report['final_database_bytes']=conn.execute(text('select pg_database_size(current_database())')).scalar_one()

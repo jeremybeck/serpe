@@ -98,6 +98,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--backup-manifest',type=Path)
     parser.add_argument('--owner-approval-ref')
     parser.add_argument('--pg-restore',default='pg_restore')
+    parser.add_argument('--migrations-after-truncate',type=Path,nargs='+',default=[],
+        help='Delete-first only: schema files (010, 011) applied on the emptied tables right after TRUNCATE.')
     parser.add_argument("--resume-run", help="Resume an interrupted replacement run with the identical input and options.")
     parser.add_argument("--stage-only", action="store_true", help="Validate replacement staging without publishing it.")
     parser.add_argument("--notes", default=None)
@@ -1129,6 +1131,16 @@ def load_coverage(engine, path, run_id):
         refresh_census(conn)
 
 
+def vacuum_browse(engine: Engine) -> None:
+    """After a committed publication, make road_browse index-only scannable.
+    A failure here leaves a correct (slower until autovacuum) table."""
+    from pipeline import browse_serving
+    try:
+        browse_serving.vacuum(engine)
+    except Exception as exc:  # pragma: no cover - logged, never fails the load
+        LOGGER.warning('road_browse vacuum failed (autovacuum will follow): %s', exc)
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = parse_args()
@@ -1137,6 +1149,9 @@ def main() -> int:
         return 2
 
     engine = make_engine(args.database_url)
+    if getattr(args,'migrations_after_truncate',None) and not getattr(args,'delete_first',False):
+        LOGGER.error('--migrations-after-truncate requires --delete-first')
+        return 2
     if getattr(args,'delete_first',False):
         if args.replace or args.stage_only or args.skip_road_details or args.skip_road_search_refresh or args.refresh_road_search_only:
             LOGGER.error('--delete-first cannot combine with replace, stage-only or skip/refresh-only modes')
@@ -1144,8 +1159,10 @@ def main() -> int:
         from pipeline.delete_first_roads import delete_first
         try:
             run,count=delete_first(engine,Path(args.input),args.coverage,args.region,args.backup_manifest,
-                args.owner_approval_ref,args.simplify_tolerance,args.batch_size,args.resume_run,args.pg_restore)
+                args.owner_approval_ref,args.simplify_tolerance,args.batch_size,args.resume_run,args.pg_restore,
+                migrations=getattr(args,'migrations_after_truncate',None) or ())
             LOGGER.info('Delete-first run %s completed: %s roads',run,count)
+            vacuum_browse(engine)
             return 0
         except Exception as exc:
             LOGGER.error('Delete-first failed: %s',exc)
@@ -1155,6 +1172,7 @@ def main() -> int:
             LOGGER.error('--refresh-road-search-only cannot be combined with --replace')
             return 2
         refresh_road_search(engine)
+        vacuum_browse(engine)
         return 0
 
     if getattr(args, 'replace', False):
@@ -1166,6 +1184,8 @@ def main() -> int:
             run_id, loaded = replace_dataset(engine, Path(args.input), args.coverage, args.region,
                 args.simplify_tolerance, args.batch_size, resume_run=args.resume_run, stage_only=args.stage_only)
             LOGGER.info("Replacement run %s: %s rows%s", run_id, loaded, " staged only" if args.stage_only else " published")
+            if not args.stage_only:
+                vacuum_browse(engine)
             return 0
         except Exception as exc:
             LOGGER.error("Replacement failed: %s", exc)
@@ -1206,6 +1226,7 @@ def main() -> int:
             load_coverage(engine, args.coverage, run_id)
         finish_pipeline_run(engine, run_id, "completed", loaded)
         LOGGER.info("Loaded %s roads into PostGIS", loaded)
+        vacuum_browse(engine)
         return 0
     except Exception as exc:
         LOGGER.exception("Load failed")

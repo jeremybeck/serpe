@@ -83,8 +83,19 @@ def validate_live(conn, run, expected):
         raise ValueError(f'Delete-first broken section links: {broken}')
 
 
+def secondary_indexes(conn):
+    return [dict(row) for row in conn.execute(text('''select c.relname as name,pg_get_indexdef(i.indexrelid) as ddl
+      from pg_index i join pg_class c on c.oid=i.indexrelid join pg_class t on t.oid=i.indrelid
+      where t.relnamespace=current_schema()::regnamespace and t.relname in ('roads','road_details','road_search','road_segments','coverage_areas')
+      and not i.indisprimary and not i.indisunique order by c.relname''')).mappings()]
+
+
 def delete_first(engine, input_path, coverage_path, region, backup_path, approval_ref,
-                 tolerance=.0005, batch_size=1000, resume_run=None, pg_restore='pg_restore', failpoint=None):
+                 tolerance=.0005, batch_size=1000, resume_run=None, pg_restore='pg_restore', failpoint=None,
+                 migrations=()):
+    """migrations: schema files (e.g. 010, 011) applied right after the committed
+    TRUNCATE, on empty tables, so their rewrites cost nothing and downtime and
+    disk headroom no longer scale with the legacy dataset (A2)."""
     if not approval_ref or not backup_path or batch_size<=0:
         raise ValueError('Delete-first requires backup manifest, owner approval reference and positive batch size')
     backup=backup_manifest.verify(backup_path,pg_restore)
@@ -96,6 +107,9 @@ def delete_first(engine, input_path, coverage_path, region, backup_path, approva
     manifest={'input_sha256':checksum(input_path),'coverage_sha256':checksum(coverage_path),
               'rows':expected,'region':region,'tolerance':tolerance,'backup_sha256':backup['sha256'],
               'owner_approval_ref':approval_ref,'mode':'delete-first','pipeline_version':loader.PIPELINE_VERSION}
+    migrations=[Path(m) for m in migrations]
+    if migrations:
+        manifest['migrations_after_truncate']=[{'name':m.name,'sha256':checksum(m)} for m in migrations]
     scope_path=input_path.parent/'strict-scoped.scope.json'
     if scope_path.exists():
         manifest['scope']=json.loads(scope_path.read_text())
@@ -125,15 +139,13 @@ def delete_first(engine, input_path, coverage_path, region, backup_path, approva
                 raise ValueError('Resume requires identical unpublished delete-first run/options/backup')
             if record.manifest['database']!=backup_manifest.identity(conn) or conn.execute(text('select exists(select 1 from roads where pipeline_run_id is distinct from cast(:run as uuid))'),{'run':run}).scalar_one():
                 raise ValueError('Dataset changed after interrupted delete-first attempt')
-            indexes=record.manifest['indexes'];conn.commit()
+            indexes=record.manifest['indexes'];conn.commit()  # None: captured after migrations below
         else:
             if backup_manifest.identity(conn)!=backup['database'] or backup_manifest.snapshot(conn)!=backup['snapshot']:
                 raise ValueError('Backup does not match current database dataset')
             coverage_guard(conn,coverage)
-            indexes=[dict(row) for row in conn.execute(text('''select c.relname as name,pg_get_indexdef(i.indexrelid) as ddl
-              from pg_index i join pg_class c on c.oid=i.indexrelid join pg_class t on t.oid=i.indrelid
-              where t.relnamespace=current_schema()::regnamespace and t.relname in ('roads','road_details','road_search','road_segments','coverage_areas')
-              and not i.indisprimary and not i.indisunique order by c.relname''')).mappings()]
+            # With migrations the post-migration schema defines the index set.
+            indexes=None if migrations else secondary_indexes(conn)
             database=backup_manifest.identity(conn);conn.commit()
             run=loader.create_pipeline_run(engine,'delete-first-sections',input_path,None,region,[],approval_ref)
             with conn.begin():
@@ -152,6 +164,18 @@ def delete_first(engine, input_path, coverage_path, region, backup_path, approva
                 # The view is empty; never advertise the previous census after TRUNCATE.
                 refresh(conn)
             if failpoint:failpoint('after_truncate',0)
+            for migration in migrations:
+                if checksum(migration)!=next(m['sha256'] for m in manifest['migrations_after_truncate'] if m['name']==migration.name):
+                    raise ValueError('Migration file changed during delete-first')
+                with conn.begin():
+                    # Raw cursor, no parameters: migration SQL contains format('%I').
+                    with conn.connection.driver_connection.cursor() as cursor:cursor.execute(migration.read_text())
+                if failpoint:failpoint('after_migration',0)
+            if indexes is None:
+                with conn.begin():
+                    indexes=secondary_indexes(conn)
+                    conn.execute(text("update road_delete_runs set manifest=manifest || jsonb_build_object('indexes',cast(:indexes as jsonb)) where run_id=cast(:run as uuid)"),
+                                 {'run':run,'indexes':json.dumps(indexes)})
             with conn.begin():
                 for index in indexes:
                     conn.execute(text('drop index if exists '+conn.dialect.identifier_preparer.quote(index['name'])))

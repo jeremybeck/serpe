@@ -73,12 +73,17 @@ test('pan keeps painted roads during refresh; inline failure retries the current
   await expect.poll(()=>calls).toBe(3);await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('B4/S6: multi-state banner; empty coverage state can fit the coverage outline', async ({page}) => {
+test('B4/S6: low-zoom sheet state (A2, no map banner); empty coverage state can fit the coverage outline', async ({page}) => {
   let empty=false;
-  await setup(page,route=>route.fulfill({json:response(empty?[]:roads)}));
+  await setup(page,route=>{
+    const zoom=Number(new URL(route.request().url()).searchParams.get('zoom'));
+    const low=zoom<=7&&!empty;
+    return route.fulfill({json:{...response(empty?[]:roads),truncated:low,count_exact:!low}});
+  });
   await page.goto('/');await expect(page.locator('.browse-shell')).toHaveAttribute('aria-busy','false');
   await page.mouse.move(190,330);await page.mouse.wheel(0,650);
-  await expect(page.getByText('Zoom in to see more roads')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Twistiest 4 in view'})).toBeVisible(); // step 1 hidden by Flowing+
+  await expect(page.getByText('Zoom in to see more roads')).toHaveCount(0);
   empty=true;
   await page.mouse.wheel(0,-120);
   await expect(page.getByRole('heading',{name:'No roads in this view'})).toBeVisible();

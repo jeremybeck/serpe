@@ -65,6 +65,7 @@
 .browse-row-score { flex:0 0 74px; text-align:right; }
 .browse-row-score b { display:block; font:600 20px/22px var(--font-serpe-display); font-variant-numeric:tabular-nums; }
 .browse-list-update { margin:0 16px 8px; color:var(--color-serpe-secondary); font-size:13px; }
+.browse-road-row.browse-row-zoom { height:auto; min-height:48px; justify-content:center; color:var(--color-serpe-secondary); font-size:13px; }
 .browse-row-skeleton i,.browse-row-skeleton span,.browse-row-skeleton b { background:#e4e7e3; border-radius:10px; height:40px; }
 .browse-row-skeleton i { width:40px; }.browse-row-skeleton span { flex:1; height:30px; }.browse-row-skeleton b { width:60px; height:30px; }
 .browse-picker-backdrop { position:absolute; inset:0; background:#0006; z-index:60; }

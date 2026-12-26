@@ -175,3 +175,82 @@ test('QA D2 count and global sorting honor a truncated API result, including a f
     expect(requests.at(-1)).toEqual({...accepted,sort:'twistiest'});
   }
 });
+
+// A2 (Designer ruling 2026-12-22, README §0): low-zoom count wording and minZoom 4.
+async function zoomTo(page,target){
+  await page.locator('.leaflet-container').focus();
+  for(let i=0;i<12;i++){
+    const zoom=Number(await page.locator('.browse-shell').getAttribute('data-zoom'));
+    if(zoom===target)break;
+    await page.keyboard.press(zoom>target?'Minus':'Equal');await page.waitForTimeout(350);
+  }
+  await expect(page.locator('.browse-shell')).toHaveAttribute('data-zoom',String(target));
+  await expect(page.locator('.browse-shell')).toHaveAttribute('aria-busy','false');
+}
+function lowZoomHandler(requests,{lowCount=3,exactLow=false}={}){
+  return route=>{
+    const params=new URL(route.request().url()).searchParams,zoom=Number(params.get('zoom')),sort=params.get('sort')||'twistiest';
+    requests.push({zoom,sort});
+    if(zoom<=7){
+      const top=roads.slice(-lowCount).sort((a,b)=>sort==='longest'?b.length_mi-a.length_mi:b.peak_density-a.peak_density);
+      return route.fulfill({json:{roads:top,count:top.length,count_exact:exactLow,truncated:!exactLow}});
+    }
+    return route.fulfill({json:{roads:roads.slice(0,2),count:158,count_exact:true,truncated:true}});
+  };
+}
+const shot=async(page,info,name)=>{if(info.project.name==='390x844')await page.screenshot({path:info.outputPath(`${name}.png`)});};
+
+test('A2 low zoom: "Twistiest n in view", muted footer row, sort re-orders the same roads; z>=8 unchanged',async({page},info)=>{
+  const requests=[];await setup(page,lowZoomHandler(requests));await ready(page);
+  await zoomTo(page,7);
+  await expect(page.getByRole('heading',{name:'Twistiest 3 in view'})).toBeVisible();
+  await expect(page.getByText(/Showing \d+ of/)).toHaveCount(0);
+  await expect(page.locator('.browse-sheet-heading h1')).not.toHaveText(/\+|~|\d{3,}/);
+  const footer=page.locator('.browse-road-list > li').last();
+  await expect(footer).toHaveText('Zoom in to see every road');await expect(footer).toHaveAttribute('aria-disabled','true');
+  await expect(footer).not.toHaveAttribute('data-road-id',/.*/);
+  await shot(page,info,'a2-low-zoom-half');
+  const twistiest=await page.locator('.browse-road-row[data-road-id]').evaluateAll(rows=>rows.map(r=>r.dataset.roadId));
+  await page.getByRole('button',{name:'Sort roads',exact:true}).click();await page.getByRole('radio',{name:'Longest',exact:true}).check();await page.getByRole('button',{name:'Apply sort',exact:true}).click();
+  await expect(page.locator('.browse-road-row[data-road-id]').first()).toHaveAttribute('data-road-id','r15');
+  await expect(page.getByRole('heading',{name:'Twistiest 3 in view'})).toBeVisible();
+  const longest=await page.locator('.browse-road-row[data-road-id]').evaluateAll(rows=>rows.map(r=>r.dataset.roadId));
+  expect(new Set(longest)).toEqual(new Set(twistiest));expect(longest).not.toEqual(twistiest);
+  expect(requests.at(-1)).toEqual({zoom:7,sort:'longest'});
+  if(info.project.name!=='desktop'){
+    await resize(page,'ArrowDown');await expect(page.locator('.browse-shell')).toHaveAttribute('data-detent','peek');
+    await expect(page.getByRole('heading',{name:'Twistiest 3 in view'})).toBeVisible();
+    await expect(page.locator('.browse-sheet-scroll')).toBeHidden();
+    await shot(page,info,'a2-low-zoom-peek');
+    await resize(page,'ArrowUp');await resize(page,'ArrowUp');await expect(page.locator('.browse-shell')).toHaveAttribute('data-detent','full');
+    await expect(footer).toBeVisible();await shot(page,info,'a2-low-zoom-full');
+    await resize(page,'ArrowDown');
+  }
+  await zoomTo(page,8);
+  await expect(page.getByRole('heading',{name:'158 roads in view'})).toBeVisible();
+  await expect(page.getByText('Showing 2 of 158 roads',{exact:true})).toBeVisible();
+  await expect(page.getByText('Zoom in to see every road')).toHaveCount(0);
+  await shot(page,info,'a2-z8-exact');
+});
+
+test('A2 low zoom that is not truncated keeps the exact count and no footer; singular road',async({page},info)=>{
+  const requests=[];await setup(page,lowZoomHandler(requests,{lowCount:2,exactLow:true}));await ready(page);
+  await zoomTo(page,6);
+  await expect(page.getByRole('heading',{name:'2 roads in view'})).toBeVisible();
+  await expect(page.getByText('Zoom in to see every road')).toHaveCount(0);
+  await shot(page,info,'a2-low-zoom-exact');
+  await page.unroute('**/api/roads?*');await page.route('**/api/roads?*',lowZoomHandler(requests,{lowCount:1,exactLow:true}));
+  await zoomTo(page,5);
+  await expect(page.getByRole('heading',{name:'1 road in view'})).toBeVisible();
+});
+
+test('A2 minZoom is 4: zooming out stops at z4 and the first-run view is unchanged',async({page})=>{
+  const requests=[];await setup(page,lowZoomHandler(requests));await ready(page);
+  await expect(page.locator('.browse-shell')).toHaveAttribute('data-zoom','10');
+  await page.locator('.leaflet-container').focus();
+  for(let i=0;i<9;i++){await page.keyboard.press('Minus');await page.waitForTimeout(250);}
+  await expect(page.locator('.browse-shell')).toHaveAttribute('data-zoom','4');
+  await expect(page.locator('.browse-shell')).toHaveAttribute('aria-busy','false');
+  await expect.poll(()=>requests.at(-1)?.zoom).toBe(4);
+  expect(Math.min(...requests.map(r=>r.zoom))).toBe(4);
+});

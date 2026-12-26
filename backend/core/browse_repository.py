@@ -4,7 +4,7 @@ import time
 import weakref
 import re
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from . import road_repository as legacy, score_config as cfg
 from .section_config import SECTION_FIELDS
@@ -96,15 +96,145 @@ def _count(conn,filters):
     return int(conn.execute(text('select count(*) from road_search s join roads r on r.id=s.road_id where '+where(filters)),parameters(filters)).scalar_one())
 
 
+# --- A2: narrow serving table (migration 011) --------------------------------
+# The 010 view reads the wide roads heap, which cannot stay cached on a 1 GiB
+# server at full-US scale. road_browse holds READY rows only, with just the
+# filter/rank/name columns. It is trusted only while the writer's census is
+# valid and records it; otherwise the original view queries above serve.
+LOW_ZOOM = 7
+ENVELOPE = 'ST_MakeEnvelope(:west,:south,:east,:north,4326)'
+B_DISTANCE = DISTANCE.replace('r.center','b.center')
+# Outward-rounded real box: a superset prefilter served by the box index or,
+# index-only, by the covering rank indexes. A box inside the view certainly
+# intersects it; any other candidate is decided by ST_Intersects on roads.geom.
+BOX = 'ST_MakeEnvelope(b.box_w,b.box_s,b.box_e,b.box_n,4326)'
+INSIDE = 'b.box_w>=:west and b.box_s>=:south and b.box_e<=:east and b.box_n<=:north'
+INTERSECTS = 'exists(select 1 from roads x where x.id={id} and ST_Intersects(x.geom,'+ENVELOPE+'))'
+B_ORDER = {'twistiest':'b.rank_pos',
+           'longest':'b.length_mi desc,b.peak_density desc',
+           'closest':'b_distance asc,b.peak_density desc',
+           'hairpins':'b.hairpin_count desc,b.peak_density desc'}
+ROW_KEYS = {'twistiest':lambda r:(-r.peak_density,-r.curvy_length_m,r.section_id),
+            'longest':lambda r:(-r.length_mi,-r.peak_density,r.section_id),
+            'closest':lambda r:(r.distance_mi,-r.peak_density,r.section_id),
+            'hairpins':lambda r:(-r.rank_hairpins,-r.peak_density,r.section_id)}
+
+
+def serving(conn):
+    dataset,_=legacy._dataset_status(conn)
+    return bool(dataset and dataset.get('browse_serving')
+                and conn.execute(text("select to_regclass('road_browse')")).scalar_one())
+
+
+def browse_where(filters,exact):
+    clauses=[f'{BOX} && {ENVELOPE}','b.label_step>=:min_step','b.length_mi>=:min_len_mi']
+    if exact:  # Only boxes crossing the view edge need the full geometry.
+        clauses.append(f"(({INSIDE}) or {INTERSECTS.format(id='b.road_id')})")
+    if filters['paved_only']:
+        clauses.extend(["b.surface_class in ('paved','mostly_paved')",'b.unpaved_share<:unpaved_limit','b.unknown_share<:unknown_limit'])
+    if filters['lanes_2plus']:clauses.append('b.lanes_min>=2')
+    if filters['road_types']:clauses.append('b.highway_dominant=any(:road_types)')
+    return ' and '.join(clauses)
+
+
+def _row_fields():
+    fields=','.join('s.'+key for key in SUMMARY_FIELDS)
+    if cfg.SHOW_HAIRPINS:fields+=',s.hairpin_count'
+    return fields+f''',s.road_id::text as uuid_id,{DISTANCE} as distance_mi,
+      ST_AsGeoJSON(case when :tolerance>0 then ST_SimplifyPreserveTopology(coalesce(r.geom_simplified,r.geom),:tolerance)
+        else coalesce(r.geom_simplified,r.geom) end,6)::json as geometry,ST_AsGeoJSON(r.center)::json as center'''
+
+
+def _serving_count(conn,filters,low):
+    params=parameters(filters)
+    if low:  # Existence-capped: low zoom never reports an exact total above the cap.
+        capped=lambda exact:int(conn.execute(text(f'select count(*) from (select 1 from road_browse b where '
+            f'{browse_where(filters,exact)} limit :cap) t'),{**params,'cap':params['limit']+1}).scalar_one())
+        n=capped(False)  # box prefilter: a superset
+        return capped(True) if n<=params['limit'] else n  # at most cap rows: make a reported total exact
+    return int(conn.execute(text(f'select count(*) from road_browse b where {browse_where(filters,True)}'),params).scalar_one())
+
+
+def _serving_browse(conn,filters):
+    """Low zoom: the top-ranked roads in view, re-ordered by the chosen sort.
+    z>=8: exact count M and the first page in the chosen order."""
+    params=parameters(filters);low=filters['zoom']<=LOW_ZOOM;limit=params['limit']
+    if low and filters['count_only']:
+        n=_serving_count(conn,filters,True)
+        return {'roads':[],'count':min(n,limit),'count_exact':n<=limit,'truncated':n>limit},n
+    if low:
+        candidates=2*limit+1
+        # Candidates in twistiest order (rank_pos) from an index-only rank scan,
+        # or the box index for sparse views; then exact membership, then rows.
+        rows=conn.execute(text(f'''with c as materialized (select b.road_id,b.rank_pos,({INSIDE}) as inside from road_browse b
+            where {browse_where(filters,False)} order by b.rank_pos limit :candidates),
+          k as materialized (select c.road_id,c.rank_pos from c where c.inside or {INTERSECTS.format(id='c.road_id')}
+            order by c.rank_pos limit :take)
+          select {_row_fields()},s.curvy_length_m,s.hairpin_count as rank_hairpins,(select count(*) from c) as candidates
+          from k join road_search s on s.road_id=k.road_id join roads r on r.id=k.road_id
+          order by k.rank_pos'''),
+          {**params,'candidates':candidates,'take':limit+1}).all()
+        truncated=len(rows)>limit or bool(rows and rows[0].candidates==candidates)
+        rows=rows[:limit]
+        if filters['sort']!='twistiest':rows=sorted(rows,key=ROW_KEYS[filters['sort']])
+        roads=[serialize(row) for row in rows]
+        return {'roads':roads,'count':len(roads),'count_exact':not truncated,'truncated':truncated},len(roads)
+    count=_serving_count(conn,filters,False)
+    roads=[]
+    if count and not filters['count_only']:
+        rows=conn.execute(text(f'''with c as materialized (select b.road_id,{B_DISTANCE} as b_distance
+            from road_browse b where {browse_where(filters,True)} order by {B_ORDER[filters['sort']]},b.section_id limit :limit)
+          select {_row_fields()} from c join road_search s on s.road_id=c.road_id join roads r on r.id=c.road_id
+          order by {ORDER[filters['sort']]},s.section_id'''),params).all()
+        roads=[serialize(row) for row in rows]
+    return {'roads':roads,'count':count,'count_exact':True,
+            'truncated':not filters['count_only'] and count>len(roads)},count
+
+
+# Zero-result suggestions are a hint. Relaxing to "Any length" leaves the
+# long-road indexes, so probes share a time budget; a probe that runs out is
+# skipped rather than holding the single API worker for seconds.
+SUGGESTION_BUDGET_MS = 300
+
+
+def _serving_suggestion(conn,filters):
+    low=filters['zoom']<=LOW_ZOOM;candidates=[];start=time.monotonic()
+    for key,value,label in SUGGESTIONS:
+        if filters[key]==value:continue
+        remaining=int(SUGGESTION_BUDGET_MS-(time.monotonic()-start)*1000)
+        if remaining<20:break
+        savepoint=conn.begin_nested()
+        try:
+            # Serial plain index scans honour the timeout promptly; a parallel GiST bitmap
+            # build does not (measured: a 300 ms timeout took ~1.8 s to cancel).
+            conn.execute(text(f"set local statement_timeout={remaining}; set local enable_bitmapscan=off; set local max_parallel_workers_per_gather=0"))
+            n=_serving_count(conn,{**filters,key:value},low)
+            savepoint.commit()
+        except DBAPIError as exc:
+            savepoint.rollback()
+            if '57014' not in (getattr(exc.orig,'sqlstate',None),getattr(exc.orig,'pgcode',None)):raise  # only a cancelled probe is skipped
+            continue
+        if n:candidates.append((n,{'filter':key,'value':value,'count':n,'label':label}))
+    conn.execute(text('set local statement_timeout to default; set local enable_bitmapscan to default; set local max_parallel_workers_per_gather to default'))
+    return max(candidates,key=lambda r:r[0])[1] if candidates else None
+
+
+SUGGESTIONS=[('min_len_mi',0.,'Any length'),('min_step',1,'Any twistiness'),
+             ('lanes_2plus',False,'Any width'),('road_types',[],'Any road type'),('paved_only',False,'Any surface')]
+
+
 def browse(filters):
     with legacy.get_engine().connect() as conn:
         require_ready(conn)
+        if serving(conn):
+            result,count=_serving_browse(conn,filters)
+            result.update(suggestion=_serving_suggestion(conn,filters) if count==0 else None,count_only=filters['count_only'])
+            return result
         count=_count(conn,filters)
         suggestion=None
         if count==0:
             candidates=[]
-            for key,value,label in [('min_len_mi',0.,'Any length'),('min_step',1,'Any twistiness'),
-                                    ('lanes_2plus',False,'Any width'),('road_types',[],'Any road type'),('paved_only',False,'Any surface')]:
+            for key,value,label in SUGGESTIONS:
                 if filters[key]!=value:
                     n=_count(conn,{**filters,key:value})
                     if n:candidates.append((n,{'filter':key,'value':value,'count':n,'label':label}))
@@ -120,7 +250,7 @@ def browse(filters):
               from road_search s join roads r on r.id=s.road_id where {where(filters)}
               order by {ORDER[filters['sort']]},s.section_id limit :limit''')
             rows=[serialize(row) for row in conn.execute(statement,parameters(filters)).all()]
-    return {'roads':rows,'count':count,'truncated':filters['zoom']<=7 or (not filters['count_only'] and count>len(rows)),
+    return {'roads':rows,'count':count,'count_exact':True,'truncated':filters['zoom']<=7 or (not filters['count_only'] and count>len(rows)),
             'suggestion':suggestion,'count_only':filters['count_only']}
 
 
@@ -168,6 +298,45 @@ def detail(identifier,name=None,center=None):
         return result,None
 
 
+SEARCH_CAP = 400  # Candidate sections per relevance tier; common names stop here.
+
+
+def _serving_search(conn,params,route_query,mode):
+    """Two phases on road_browse. Pick the 20 stretches from capped candidates
+    per tier (exact, prefix, substring), then twistiest first within a tier, then
+    aggregate only those stretches' matching sections."""
+    normalized="regexp_replace(b.ref,'[ -]','','g')"
+    literal='b.road_name ilike :pattern or b.ref ilike :pattern'
+    exact=['lower(b.road_name)=lower(:q)','lower(b.ref)=lower(:q)']
+    if route_query:
+        literal+=f' or {normalized} ilike :compact_pattern'
+        exact.append(f"{normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';'))")
+    # Exact names and refs come twistiest-first straight from the (name, rank)
+    # and (ref, rank) indexes. Prefix/substring tiers stop at the cap in index
+    # order: ordering them would fetch every common-name match, which is the
+    # cost being removed.
+    tiers=[*((0,clause,'order by b.rank_pos') for clause in exact),
+           (1,'lower(b.road_name) like lower(:prefix) or lower(b.ref) like lower(:prefix)',''),
+           (2,literal,'')]
+    candidates=' union all '.join(f'(select b.parent_stretch_id,{rank} as rank,b.peak_density from road_browse b where {where} {order} limit :cap)'
+                                  for rank,where,order in tiers)
+    aggregate='''select b.parent_stretch_id as id,min(b.title) as title,
+          ST_AsGeoJSON(ST_Centroid(ST_Collect(b.center)))::json as center,
+          jsonb_agg(jsonb_build_object('id',b.section_id,'title',b.title,'subtitle',b.subtitle,'ref',b.ref,
+          'length_mi',b.length_mi,'label_step',b.label_step) order by b.path_index,b.section_index) as sections'''
+    rows=conn.execute(text(f'''with c as ({candidates}),
+        top as (select parent_stretch_id,min(rank) as rank,max(peak_density) as peak from c group by parent_stretch_id
+          order by min(rank),max(peak_density) desc,parent_stretch_id limit 20)
+        {aggregate} from top join road_browse b on b.parent_stretch_id=top.parent_stretch_id where ({literal})
+        group by b.parent_stretch_id order by min(top.rank),max(top.peak) desc,min(b.title),b.parent_stretch_id'''),
+        {**params,'cap':SEARCH_CAP}).all()
+    if not rows and mode:
+        similarity="greatest(similarity(b.road_name,:q),similarity(coalesce(b.ref,''),:q))"
+        rows=conn.execute(text(f'''{aggregate} from road_browse b where (b.road_name % :q or b.ref % :q)
+          group by b.parent_stretch_id order by max({similarity}) desc,min(b.title),b.parent_stretch_id limit 20'''),params).all()
+    return rows
+
+
 def search_roads(query):
     with legacy.get_engine().connect() as conn:
         require_ready(conn)
@@ -197,9 +366,12 @@ def search_roads(query):
           from road_search s join roads r on r.id=s.road_id where '''+READY+' and '
         params={'q':query,'pattern':'%'+escaped+'%','prefix':escaped+'%',
                 'compact':compact,'compact_pattern':'%'+compact+'%'}
-        statement=text(select+'('+literal+') group by s.parent_stretch_id order by min('+rank+'),min(s.title),s.parent_stretch_id limit 20')
-        rows=conn.execute(statement,params).all()
-        if not rows and mode:
+        if serving(conn):
+            rows=_serving_search(conn,params,route_query,mode)
+        else:
+            statement=text(select+'('+literal+') group by s.parent_stretch_id order by min('+rank+'),min(s.title),s.parent_stretch_id limit 20')
+            rows=conn.execute(statement,params).all()
+        if not rows and mode and not serving(conn):
             similarity="greatest(similarity(s.road_name,:q),similarity(coalesce(s.ref,''),:q))"
             statement=text(select+'(s.road_name % :q or s.ref % :q) group by s.parent_stretch_id order by max('+similarity+') desc,min(s.title),s.parent_stretch_id limit 20')
             rows=conn.execute(statement,params).all()

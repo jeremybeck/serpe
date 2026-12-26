@@ -113,7 +113,7 @@ scoring thresholds, or enable hairpins as part of a load.
 The calibration check uses the frozen25-road geometry set; it is not fresh human
 ground truth for every road in the built region. Keep that limitation with its report.
 
-## 4. Apply migrations006–009
+## 4. Apply migrations 006–009
 
 After backup verification, apply individually with stop-on-error:
 
@@ -284,34 +284,51 @@ or partially delete newly published rows as a substitute for the recovery plan.
 
 ## 8. P4b: lower-storage full-US delete-first procedure
 
-**Measured full-US local practice (2026-12-22, code b853f57; local, not Render).**
+**Measured full-US local practice, A2 order (2026-12-23, code 3f2ed31; local, not Render).**
 25 GB ext4 hard cap, PostGIS 1 GiB RAM / 0.5 CPU / no swap, starting from a
-real 145,039-row Colorado legacy dataset in 001–005 (860 MB database, 214 MB
-custom dump). Strict build of the 261220 snapshot: 1,700,872 sections.
+real 145,039-row Colorado legacy dataset in 001–005 (859 MB database, 214 MB
+custom dump). Strict build of the 261220 snapshot: 1,700,872 sections. 006–009
+on the legacy rows; 010 and 011 applied by the loader after its TRUNCATE.
 
-| What | Measured |
-|---|---|
-| Peak disk (25 GB minus free bytes; includes WAL, temp, the restore and rollback rehearsal copies, ext4 overhead) | **14.6 GB** (3,287 samples, max gap 2.6 s) |
-| Final database | **10.9 GB** (roads 7.4 GB, road_details 3.5 GB) |
-| Downtime, TRUNCATE → API post-checks passing | **39.1 min** (loader 38.8 min) |
-| Loader pre-checks before TRUNCATE (site still up) | ~17 min |
-| Backup (pg_dump, 860 MB legacy) | 20 s |
-| Restore rehearsal / rollback restore (860 MB legacy) | 307 s / 328 s |
-| DB OOM kills during practice | 0 |
+| What | A2 (3f2ed31) | P4b (b853f57, 010 before TRUNCATE) |
+|---|---|---|
+| Peak disk (25 GB minus free bytes; includes WAL, temp, the restore and rollback rehearsal copies, ext4 overhead) | **15.9 GB** (max sample gap 2.6 s) | 14.6 GB |
+| Final database | **12.2 GB** (road_browse and its indexes 1.35 GB) | 10.9 GB |
+| Downtime, TRUNCATE → API post-checks passing | **46.3 min** (loader 46.0 min) | 39.1 min |
+| of which publication transaction (validate, census, road_browse rebuild) | 10.7 min | — |
+| Restore rehearsal / rollback restore (859 MB legacy) | 328 s / 263 s | 307 s / 328 s |
+| DB OOM kills during practice | 0 | 0 |
+
+The extra ~7 minutes over P4b is the ordered road_browse rebuild (spatial
+order, precomputed rank and the long-road indexes), paid once per load. With 010 after the
+TRUNCATE, downtime no longer grows with the size of the legacy data; this
+practice's legacy set is small, so that saving does not show here.
 
 **Recovery time scales with the production database, not this practice.**
 Restore ran at roughly 2.8 MB of database per second here (amd64 emulation,
 0.5 CPU). Measure production's size in section 1 and extrapolate; plan the
 window on the larger of that and a Render restore-point recovery.
 
-**Latency (warm, 30 calls, local; flagged, not an SLA).** Section detail 14 ms,
-literal search 12 ms, status 9 ms, LA z9 185 ms, NYC z9 76 ms. **Flagged:**
-Front Range z8 browse 492 ms (Colorado-only DB: 98 ms), lower-48 z5 browse
-9.4 s and its count 5.5 s, `q=Main Street` search 7.1 s, 4-way concurrency
-p95 641 ms. Cause: the 10.9 GB table does not fit the 1 GiB cache, and the
-exact count/ordering at low zoom reads ~600 MB of heap. These need an API
-change (low-zoom count/ordering, common-name search) or acceptance before the
-owner reopens full-US traffic; see slice 15 PROOF.
+**Latency on that database (p95, local loopback; not an SLA).** Same DB, P4b
+code 649b283 → A2 code 3f2ed31:
+
+| Request | Before warm / cold | A2 warm / cold |
+|---|---|---|
+| Lower-48 z5 browse | 9.4 s / 8.1 s | 28 / 86 ms |
+| z5 count_only | 5.4 s | 9 ms |
+| West z4 browse | 9.7 s / 8.1 s | 101 / 117 ms |
+| Front Range z8 browse | 1.1 s / 1.2 s | 47 / 86 ms |
+| 30 random phone viewports per zoom, z4–z12 (worst zoom) | 11.8 s | 122 ms |
+| Same, every filter state the UI can reach (worst zoom and state) | 1.2–2.2 s at c25feda | 354 ms |
+| `q=Main Street` | 5.5 s / 7.3 s | 111 / 107 ms |
+| 30 common names | 6.7 s | 207 ms |
+| Detail / literal search / status (warm median, 200 interleaved) | 11.9 / 9.2 / 2.9 ms | 11.8 / 10.8 / 2.8 ms |
+| 4-way mixed concurrency | 7.2 s | 172 ms |
+
+API RSS 394 MB. **Go/no-go:** the A2 latency targets (browse z4–12 and
+common-name search ≤ 800 ms, concurrency ≤ 1.5 s) pass locally. Real Render
+basic-1gb latency is unmeasured; check the section 6 post-checks there before
+reopening traffic. See slice 16 PROOF.
 
 The owner accepts downtime and deleting existing roads, with a verified backup;
 the 25 GB plan is a hard limit. A measured peak over 20 GB is a stop, preserving
@@ -357,29 +374,55 @@ local recovery database using section 7, compare actual contents, and exercise
 the legacy app before trusting the backup. A successful listing alone is not
 a restore rehearsal. Preserve both backup copies through the retention window.
 
-Apply 006–010 once, in order, using section 3's psql commands and then:
-
-```sh
-psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f backend/migrations/010_lean_road_storage.sql
-```
+**Order (A2): only 006–009 touch the legacy rows.** Apply 006–009 once, in order,
+using section 3's psql commands. They are cheap (seconds on the Colorado
+legacy rehearsal). **Do not run 010 or 011 by hand on a delete-first reload**:
+the loader applies them itself right after its committed TRUNCATE, on empty
+tables, so 010's geometry/JSON rewrite never touches legacy rows and downtime
+and disk headroom do not scale with the size of the legacy dataset.
 
 010 stores full geometry once, compresses small JSON fields, replaces duplicated
 search rows/IDs with an indexed view, stores bounds as box2d, and removes unused
-indexes. Legacy and new HTTP DTOs remain compatible. Do not replay 004–009's
-table/index DDL over the new view. 010 itself can be reapplied. Rollback restores
-the old schema from backup; it does not undo 010 in place.
+indexes. 011 adds `road_browse`, a serving table (READY rows only: filter, rank
+and name columns, stored in spatial order with a precomputed twistiest rank and
+covering rank indexes, plus long-road indexes for the UI's filter toggles)
+that the census refresh rebuilds by build-and-swap in
+every publication; the loader then VACUUMs it so low zoom stays index-only.
+Readers use it only while that census is valid and fall back to the 010 view
+otherwise. Legacy and new HTTP DTOs remain compatible. Do not
+replay 004–009's table/index DDL over the new view. 010 and 011 can be
+reapplied. Rollback restores the old schema from backup; it does not undo
+010/011 in place.
 
 After reviewing full-US peak/downtime/recovery measurements and all go/no-go
 checks, the owner may run the explicit mode:
 
 ```sh
-python backend/pipeline/load_roads_to_postgis.py --delete-first --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --region us --backup-manifest backend/data/production-load/before.dump.manifest.json --owner-approval-ref owner-2026-12-22-strict-delete-first --batch-size 1000
+python backend/pipeline/load_roads_to_postgis.py --delete-first --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --region us --backup-manifest backend/data/production-load/before.dump.manifest.json --owner-approval-ref owner-2026-12-22-strict-delete-first --batch-size 1000 --migrations-after-truncate backend/migrations/010_lean_road_storage.sql backend/migrations/011_browse_serving.sql
 ```
 
+The migration files' checksums are recorded in the run manifest; a resume must
+pass the same files. If a database already has 010 (for example a P4b-era
+reload), passing it again is a no-op.
+
+**Not reloading (011 on an already-loaded 010 database):** apply 011 with psql,
+then build the serving table offline with the census helper, which takes writer
+locks briefly and never runs in the API:
+
+```sh
+psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f backend/migrations/011_browse_serving.sql
+python backend/pipeline/dataset_census.py
+```
+
+Until that census refresh runs, the API keeps using the 010 view (correct,
+slower). On the full-US practice database the refresh (census and rebuild)
+took about 7 minutes; readers keep the old state until it commits.
+
 This verifies the archive again and checks database/dataset identity before
-TRUNCATE. It drops secondary indexes, COPYs committed batches through temporary
-staging, recreates indexes, validates links/counts, refreshes the search serving
-view, ANALYZEs and writes census/run completion. The existing atomic `--replace`
+TRUNCATE. It TRUNCATEs, applies the given migrations on the empty tables, drops
+secondary indexes, COPYs committed batches through temporary staging, recreates
+indexes, validates links/counts, ANALYZEs, rebuilds `road_browse` and writes
+census/run completion. The existing atomic `--replace`
 mode remains available; do not combine the two modes.
 
 If interrupted, users must remain in maintenance. Inspect `road_delete_runs`
@@ -397,9 +440,10 @@ reference bound; backup restored successfully; correct local 25 GB hard cap,
 1 GiB RAM/0.5 CPU/no swap rehearsal; peak <=20 GB including WAL/temp; completed
 run/census/coverage agree; all API post-checks and legacy compatibility pass;
 latency/RSS/payload evidence reviewed; measured downtime/restore window accepted
-by the owner; independent QA and review judge the exact PR SHA; the flagged
-full-US browse/search latencies are fixed or explicitly accepted. Until then,
-the production action remains **no-go**.
+by the owner; independent QA and review judge the exact PR SHA; A2 (slice 16)
+is merged, so the flagged full-US browse/search latencies are fixed (local
+evidence above), and the owner accepts the ~46 min practice downtime. Until
+then, the production action remains **no-go**.
 
 Local capped-disk setup uses only the named P4b Docker resources:
 

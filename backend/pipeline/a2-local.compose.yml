@@ -1,0 +1,23 @@
+name: serpe-a2-int84
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    container_name: serpe-postgis-a2-int84
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 0.5
+    environment:
+      POSTGRES_USER: serpe
+      POSTGRES_PASSWORD: serpe_dev_password
+      POSTGRES_DB: serpe_a2
+    ports: ["127.0.0.1:55486:5432"]
+    volumes: ["serpe-a2-int84_data:/var/lib/postgresql/data"]
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=64MB", "-c", "max_connections=100"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U serpe -d serpe_a2"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+volumes:
+  serpe-a2-int84_data:
+    name: serpe-a2-int84_data
