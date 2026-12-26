@@ -225,3 +225,26 @@ def test_stale_id_hint_from_serving_matches_the_view(database, name):
     if name == 'No Such Road':assert served[1]['hint'] is None
     elif name.lower() == 'test road 394':assert served[1]['hint']['name'] == 'Test Road 394'
     elif name.lower().replace(' ','').replace('-','') == 'co72':assert served[1]['hint']['subtitle'].startswith('CO-72')
+
+
+def test_f5_length_indexes_match_the_shortest_app_length(database):
+    """F5: the 2 mi partial indexes cover the shortest Length chip and the zero-result
+    suggestion, so no UI-reachable state walks all roads."""
+    from core.browse_repository import SUGGESTIONS
+    with database.connect() as conn:
+        defs = dict(conn.execute(text("select indexname,indexdef from pg_indexes where tablename='road_browse' and indexname like '%mid%'")).all())
+    assert {'road_browse_rank_mid_idx', 'road_browse_box_mid_gix', 'road_browse_rank_default_mid_idx'} <= set(defs)
+    for name in defs: assert 'length_mi >= (2)' in defs[name] or 'length_mi >= 2' in defs[name] or 'length_mi >= (2)::double precision' in defs[name], defs[name]
+    assert dict((k, v) for k, v, _ in SUGGESTIONS)['min_len_mi'] == 2
+
+
+def test_drive_time_filter_matches_straight_line_distance(database):
+    """F5 "Drive time from me": roads whose centre is within the 45 mph radius, and none beyond."""
+    origin = '-105.4,39.8'
+    near = repo.browse(filters(zoom=10, min_len_mi=0, paved_only=0, min_step=1, origin=origin, max_away_min=15, limit=1000))
+    every = repo.browse(filters(zoom=10, min_len_mi=0, paved_only=0, min_step=1, origin=origin, limit=1000))
+    radius_mi = 15 / 60 * 45
+    expected = {r['id'] for r in every['roads'] if r['distance_mi'] <= radius_mi}
+    assert {r['id'] for r in near['roads']} == expected and near['count'] == len(expected)
+    far = repo.browse(filters(zoom=10, bbox='-88,41,-87,42', min_len_mi=0, origin=origin, max_away_min=30))
+    assert far['count'] == 0 and far['suggestion']['filter'] == 'max_away_min'

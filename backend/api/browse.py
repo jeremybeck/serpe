@@ -57,11 +57,13 @@ def parse_filters(args):
     if sort not in repository.ORDER or sort=='hairpins' and not score_config.SHOW_HAIRPINS:raise ValueError('Invalid or unavailable sort')
     origin=coordinates(args['origin'],'origin',2) if 'origin' in args else None
     if sort=='closest' and origin is None:raise ValueError('Closest sort requires origin')
+    max_away=number(args.get('max_away_min',0),'max_away_min',0,600,True)
+    if max_away and origin is None:raise ValueError('max_away_min requires origin')
     return dict(bbox=coordinates(args.get('bbox'),'bbox',4),zoom=number(args.get('zoom',8),'zoom',0,22),
         min_step=number(args.get('min_step',2),'min_step',1,5,True),
         min_len_mi=number(args.get('min_len_mi',5),'min_len_mi',0,10000),
         paved_only=boolean(args.get('paved_only',1),'paved_only'),lanes_2plus=boolean(args.get('lanes_2plus',0),'lanes_2plus'),
-        road_types=road_types,sort=sort,origin=origin,count_only=boolean(args.get('count_only',0),'count_only'),
+        road_types=road_types,sort=sort,origin=origin,max_away_min=max_away,count_only=boolean(args.get('count_only',0),'count_only'),
         limit=number(args.get('limit',500),'limit',1,1000,True))
 
 

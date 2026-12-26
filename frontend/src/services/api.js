@@ -17,6 +17,8 @@ export const getCoverage = async signal =>
   (await apiClient.get('/coverage', { signal, timeout: 5000 })).data;
 export const getViewportRoads = async (params, signal) =>
   (await apiClient.get('/roads', { params, signal, timeout: 15000 })).data;
+export const searchRoadsAndPlaces = async (q, signal) =>
+  (await apiClient.get('/search', { params: { q }, signal, timeout: 15000 })).data;
 // A stale id answers 404 with an optional nearest same-name hint (A1); that is a result, not an error.
 export const getRoadDetail = async ({ id, name, center }, signal) => {
   const params = {};
