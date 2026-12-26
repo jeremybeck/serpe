@@ -28,8 +28,9 @@ if str(BACKEND_DIR) not in sys.path:
 from core.surface import classify_path
 from core.score_config import FLOAT_COLUMNS, INT_COLUMNS, SCORE_COLUMNS
 from core.section_config import SECTION_FIELDS
+from pipeline.dataset_census import prepare as prepare_census, refresh as refresh_census
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
-PIPELINE_VERSION = "postgis-county-sections-v5"
+PIPELINE_VERSION = "postgis-atomic-sections-v6"
 
 
 class LoadPostGISError(RuntimeError):
@@ -92,6 +93,9 @@ def parse_args() -> argparse.Namespace:
         help="Refresh road_search from existing roads and exit without loading Parquet.",
     )
     parser.add_argument("--coverage", type=Path, help="Optional coverage.geojson from the same section build.")
+    parser.add_argument("--replace", action="store_true", help="Stage and atomically replace the entire serving dataset (not one region).")
+    parser.add_argument("--resume-run", help="Resume an interrupted replacement run with the identical input and options.")
+    parser.add_argument("--stage-only", action="store_true", help="Validate replacement staging without publishing it.")
     parser.add_argument("--notes", default=None)
     return parser.parse_args()
 
@@ -999,12 +1003,14 @@ def refresh_road_search(engine: Engine) -> None:
     """Refresh the narrow discovery table used by production PostGIS queries."""
     started_at = time.monotonic()
     with engine.begin() as conn:
+        prepare_census(conn)
         conn.execute(CREATE_ROAD_SEARCH_SQL)
         conn.execute(REFRESH_ROAD_SEARCH_SQL)
         conn.execute(DELETE_STALE_ROAD_SEARCH_SQL)
         for statement in CREATE_ROAD_SEARCH_INDEX_SQL:
             conn.execute(statement)
         conn.execute(text("analyze road_search"))
+        refresh_census(conn)
     LOGGER.info("Refreshed road_search in %.2fs", time.monotonic() - started_at)
 
 
@@ -1021,6 +1027,8 @@ def load_to_postgis(
 ) -> int:
     if batch_size <= 0:
         raise ValueError("batch_size must be greater than 0")
+    with engine.begin() as conn:
+        prepare_census(conn)
 
     loaded = 0
     skipped = 0
@@ -1079,6 +1087,9 @@ def load_to_postgis(
             conn.execute(text("analyze road_details"))
     if refresh_search:
         refresh_road_search(engine)
+    else:
+        with engine.begin() as conn:
+            refresh_census(conn)
     LOGGER.info("Finished loading: loaded=%s skipped=%s total=%s", loaded, skipped, total_rows)
     return loaded
 
@@ -1088,6 +1099,7 @@ def load_coverage(engine, path, run_id):
     geometry = feature['geometry']
     properties = feature.get('properties') or {}
     with engine.begin() as conn:
+        prepare_census(conn)
         conn.execute(text("""
           insert into coverage_areas(name,geom,properties,pipeline_run_id)
           values (:name,ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geometry),4326)),cast(:properties as jsonb),cast(:run_id as uuid))
@@ -1095,6 +1107,7 @@ def load_coverage(engine, path, run_id):
             pipeline_run_id=excluded.pipeline_run_id,updated_at=now()
         """), dict(name=properties.get('name') or 'coverage',geometry=json.dumps(geometry),
                     properties=json.dumps(properties),run_id=run_id))
+        refresh_census(conn)
 
 
 def main() -> int:
@@ -1106,8 +1119,28 @@ def main() -> int:
 
     engine = make_engine(args.database_url)
     if args.refresh_road_search_only:
+        if getattr(args, 'replace', False):
+            LOGGER.error('--refresh-road-search-only cannot be combined with --replace')
+            return 2
         refresh_road_search(engine)
         return 0
+
+    if getattr(args, 'replace', False):
+        if args.skip_road_details or args.skip_road_search_refresh:
+            LOGGER.error('Replacement cannot skip details or the search refresh')
+            return 2
+        from pipeline.replace_roads import replace_dataset
+        try:
+            run_id, loaded = replace_dataset(engine, Path(args.input), args.coverage, args.region,
+                args.simplify_tolerance, args.batch_size, resume_run=args.resume_run, stage_only=args.stage_only)
+            LOGGER.info("Replacement run %s: %s rows%s", run_id, loaded, " staged only" if args.stage_only else " published")
+            return 0
+        except Exception as exc:
+            LOGGER.error("Replacement failed: %s", exc)
+            return 1
+    if getattr(args, 'resume_run', None) or getattr(args, 'stage_only', False):
+        LOGGER.error('--resume-run and --stage-only require --replace')
+        return 2
 
     input_path = Path(args.input)
     if not input_path.exists():

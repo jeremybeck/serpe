@@ -497,6 +497,16 @@ def get_coverage():
         {'type':'Feature','geometry':_as_dict(r.geometry),'properties':{**(_as_dict(r.properties) or {}),'name':r.name}} for r in rows]}
 
 
+def _dataset_status(conn):
+    """Read the writer's singleton; never scan serving tables or repair schema."""
+    if not conn.execute(text("select to_regclass('road_dataset_census')")).scalar_one():
+        return None, 'census_not_available'
+    row = conn.execute(text('select valid,payload from road_dataset_census where singleton')).one_or_none()
+    if row is None or not row.valid or row.payload is None:
+        return None, 'census_refresh_required'
+    return _as_dict(row.payload), None
+
+
 def health_check() -> dict[str, Any]:
     configured = is_configured()
     if not configured:
@@ -504,7 +514,8 @@ def health_check() -> dict[str, Any]:
     try:
         with get_engine().connect() as conn:
             conn.execute(text("select 1")).scalar_one()
-        return {"configured": True, "available": True}
+            dataset, reason = _dataset_status(conn)
+        return {"configured": True, "available": True, "dataset":dataset, "dataset_reason":reason}
     except Exception as exc:
         logger.warning("PostGIS health check failed: %s", exc)
         return {"configured": True, "available": False, "error": exc.__class__.__name__}

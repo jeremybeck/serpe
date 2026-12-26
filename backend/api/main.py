@@ -690,6 +690,8 @@ def get_status():
             'configured': postgis_status.get('configured', False),
             'available': postgis_status.get('available', False),
             'error': postgis_status.get('error'),
+            'dataset': postgis_status.get('dataset'),
+            'dataset_reason': postgis_status.get('dataset_reason'),
         }
     })
 
