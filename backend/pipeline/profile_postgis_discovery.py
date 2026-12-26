@@ -7,6 +7,12 @@ import argparse
 import logging
 import os
 import sys
+import json
+import math
+import time
+import types
+import subprocess
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,6 +31,7 @@ LOGGER = logging.getLogger("profile_postgis_discovery")
 PROFILE_BBOXES = {
     "golden_25km": (-105.55, 39.52, -104.95, 39.98),
     "la_25km": (-118.55, 33.90, -117.95, 34.35),
+    "front_range_z8": (-106.4,38.5,-104.0,41.1),
 }
 
 
@@ -34,6 +41,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--database-url", default=None, help="Database URL. Defaults to DATABASE_URL/.env.")
     parser.add_argument("--max-roads", type=int, default=1000)
     parser.add_argument("--statement-timeout-ms", type=int, default=25000)
+    parser.add_argument('--iterations',type=int,default=30)
+    parser.add_argument('--output',type=Path)
+    parser.add_argument('--baseline-ref',help='Full trusted repository commit SHA for before measurement.')
+    parser.add_argument('--mode',choices=('legacy','browse'),default='legacy')
+    parser.add_argument('--measure-only',action='store_true')
     return parser.parse_args()
 
 
@@ -200,11 +212,42 @@ def run_explain(conn, label: str, statement, params: dict[str, float | int], tim
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     args = parse_args()
+    for key in list(os.environ):
+        if key.startswith('PG'):del os.environ[key]
     load_env_file(Path(args.env_file))
     database_url = args.database_url or os.environ.get("DATABASE_URL")
     if not database_url:
         LOGGER.error("Missing --database-url or DATABASE_URL")
         return 2
+
+    if args.iterations<2:raise ValueError('At least2 iterations required')
+    os.environ['DATABASE_URL']=database_url
+    module=road_repository
+    if args.baseline_ref:
+        if not re.fullmatch('[0-9a-f]{40}',args.baseline_ref):raise ValueError('Use a full trusted commit SHA')
+        source=subprocess.check_output(['git','show',args.baseline_ref+':backend/core/road_repository.py'],cwd=REPO_ROOT,text=True)
+        module=types.ModuleType('core._profile_baseline');module.__package__='core'
+        exec(compile(source,'<trusted baseline road_repository>','exec'),module.__dict__)
+    module.reset_engine_cache()
+    report={'source':args.baseline_ref or 'working-checkout','mode':args.mode,'iterations':args.iterations,'warmup':3,'regions':{}}
+    for name,bbox in PROFILE_BBOXES.items():
+        if args.mode=='browse':
+            from core.browse_repository import browse
+            from api.browse import parse_filters
+            filters=parse_filters({'bbox':','.join(map(str,bbox)),'zoom':'8'})
+            call=lambda:browse(filters)
+        else:
+            call=lambda:module.query_roads_by_bbox(bbox,0,0,args.max_roads)
+        for _ in range(3):call()
+        samples=[]
+        for _ in range(args.iterations):
+            start=time.perf_counter();result=call();samples.append((time.perf_counter()-start)*1000)
+        ordered=sorted(samples)
+        report['regions'][name]={'p95_ms':ordered[math.ceil(.95*len(ordered))-1],
+                                 'min_ms':ordered[0],'max_ms':ordered[-1],'rows':len(result['roads']) if isinstance(result,dict) else len(result)}
+    if args.output:args.output.write_text(json.dumps(report,indent=2)+'\n')
+    print(json.dumps(report,indent=2))
+    if args.measure_only:return 0
 
     LOGGER.info("Database: %s", redacted_url(database_url))
     engine = make_engine(database_url)

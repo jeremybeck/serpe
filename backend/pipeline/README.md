@@ -6,6 +6,8 @@ P2 adds turn-radius scores and stored display runs via migration 007; see
 [scoring, calibration, audit and compatibility proof](SCORING.md).
 P3 adds county sections and coverage via migration008; see [section policy,
 sources and reproduction](SECTIONS.md). Current loader requires001–008.
+A1 adds the section browse API and optional trigram migration009; see
+[API contract, compatibility and local verification](BROWSE_API.md).
 
 Regenerate the input with `osmium_ingest.sh`: exports now include original way
 IDs (`--add-unique-id=type_id`) and OSM node IDs (`--attributes=way_nodes`).

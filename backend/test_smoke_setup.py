@@ -70,3 +70,4 @@ def test_setup_and_bootstrap_select_only_forward_migrations(tmp_path):
     assert '006_road_surface.sql' in compose
     assert '007_turn_scores.sql' in compose
     assert '008_sections_coverage.sql' in compose
+    assert '009_browse_search.sql' in compose

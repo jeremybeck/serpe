@@ -4,6 +4,8 @@ import logging
 import math
 import os
 import re
+import time
+import copy
 from collections import OrderedDict
 from typing import Any
 
@@ -15,6 +17,8 @@ from utils.secrets import secrets
 LOGGER = logging.getLogger(__name__)
 
 ORS_GEOCODE_URL = "https://api.heigit.org/pelias/v1/search"
+ORS_AUTOCOMPLETE_URL = "https://api.heigit.org/pelias/v1/autocomplete"
+_suggest_cache = OrderedDict()
 DEFAULT_FALLBACK_RADIUS_KM = 25.0
 DEFAULT_MIN_BOUNDS_RADIUS_KM = 25.0
 DEFAULT_MAX_BOUNDS_RADIUS_KM = 25.0
@@ -53,6 +57,50 @@ class GeocodingUpstreamError(GeocodingError):
 
 def clear_geocode_cache() -> None:
     _geocode_cache.clear()
+    _suggest_cache.clear()
+
+
+def suggest_places(query,coverage_bounds=None):
+    """Bounded cached Pelias autocomplete; callers debounce typing by300ms.
+
+    Coverage biases results, rather than hiding outside-coverage places, so the
+    UI can explain when a requested destination is beyond the loaded region.
+    """
+    query=query.strip()
+    if len(query)<2:return []
+    key=(normalize_place(query),tuple(coverage_bounds) if coverage_bounds else None)
+    now=time.monotonic()
+    cached=_suggest_cache.get(key)
+    if cached and now-cached[0]<300:
+        _suggest_cache.move_to_end(key)
+        return copy.deepcopy(cached[1])
+    api_key=secrets.get_openrouteservice_key()
+    if not api_key:raise GeocodingConfigError('Place suggestions require OpenRouteService')
+    params={'text':query,'size':5,'boundary.country':'USA'}
+    if coverage_bounds:
+        west,south,east,north=coverage_bounds
+        params.update({'focus.point.lon':(west+east)/2,'focus.point.lat':(south+north)/2})
+    try:
+        response=requests.get(ORS_AUTOCOMPLETE_URL,params=params,
+                              headers={'Authorization':api_key,'Accept':'application/json'},timeout=5)
+    except requests.RequestException as exc:
+        # Request exceptions can include URLs; do not relay upstream details.
+        raise GeocodingUpstreamError('Place suggestions unavailable') from exc
+    if response.status_code==429:raise GeocodingRateLimitError('Place suggestion quota reached')
+    if response.status_code>=400:raise GeocodingUpstreamError('Place suggestions unavailable')
+    try:
+        features=response.json().get('features') or []
+        result=[]
+        for f in features[:5]:
+            props=f.get('properties') or {};coords=(f.get('geometry') or {}).get('coordinates') or []
+            if len(coords)!=2 or not all(math.isfinite(float(v)) for v in coords):continue
+            result.append({'id':str(props.get('gid') or props.get('id') or props.get('label')),
+                'label':props.get('label') or props.get('name'),'center':[float(v) for v in coords],
+                'bbox':f.get('bbox')})
+    except (TypeError,ValueError,AttributeError) as exc:raise GeocodingUpstreamError('Invalid place response') from exc
+    _suggest_cache[key]=(now,copy.deepcopy(result))
+    while len(_suggest_cache)>256:_suggest_cache.popitem(last=False)
+    return result
 
 
 def normalize_place(place: str) -> str:

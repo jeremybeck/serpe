@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
+import weakref
+import threading
+from uuid import UUID
 from functools import lru_cache
 from typing import Any
 
@@ -15,8 +19,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from .road_interest import min_interesting_complexity, min_interesting_curvature_peak
 from . import score_config
 from .section_config import SECTION_FIELDS
+from .sections import display_ref
 
 logger = logging.getLogger(__name__)
+_capabilities = weakref.WeakKeyDictionary()
+_capability_lock = threading.RLock()
+CAPABILITY_TTL_SECONDS = 60
 
 
 class PostGISConfigError(RuntimeError):
@@ -83,6 +91,8 @@ def get_engine() -> Engine:
 def reset_engine_cache() -> None:
     """Clear the cached engine; intended for tests and environment changes."""
     get_engine.cache_clear()
+    with _capability_lock:
+        _capabilities.clear()
 
 
 def _as_dict(value: Any) -> dict[str, Any] | None:
@@ -160,6 +170,8 @@ def road_summary_from_row(row: Any) -> dict[str, Any]:
             result['hairpin_count'] = int(row.hairpin_count)
     if section_row(row):
         result.update({key: getattr(row, key) for key in SECTION_FIELDS})
+        ref=display_ref(getattr(row,'ref',None))
+        if ref:result['subtitle']=ref+' · '+row.subtitle.rsplit(' · ',1)[-1]
     return result
 
 
@@ -323,8 +335,17 @@ SCORE_CAPABILITIES_SQL = text("""
 
 
 def available_columns(conn):
-    return {(getattr(r,'table_name',None),getattr(r,'column_name',None))
-            for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+    engine = getattr(conn,'engine',None)
+    now = time.monotonic()
+    with _capability_lock:
+        cached = _capabilities.get(engine) if engine is not None else None
+        if cached and now-cached[0] < CAPABILITY_TTL_SECONDS:
+            return cached[1]
+        columns = {(getattr(r,'table_name',None),getattr(r,'column_name',None))
+                   for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+        if engine is not None:
+            _capabilities[engine] = (now,columns)
+        return columns
 
 
 def supports_turn_scores(conn, columns=None):
@@ -354,7 +375,7 @@ def _scored_discovery_sql():
           or coalesce(road_search.fd_overall, 1) >= :min_interesting_complexity
         )'''
     ready = _valid_score_sql('road_search')
-    source = source.replace(legacy_filter, f'(({ready} and road_search.label_step >= :min_step) or (not {ready} and {legacy_filter}))')
+    source = source.replace(legacy_filter, f'(({ready} and road_search.label_step >= :min_step) or (not :strict_min_step and not {ready} and {legacy_filter}))')
     for alias in ('road_search', 'candidates'):
         valid = _valid_score_sql(alias)
         source = source.replace(f'order by {alias}.curvature_peak desc nulls last,',
@@ -376,6 +397,8 @@ def _with_sections(statement, detail=False):
     source = str(statement)
     if detail:
         source = source.replace('      r.score,\n','      r.score,\n'+''.join(f'      r.{key},\n' for key in SECTION_FIELDS))
+        source = source.replace('    order by ', '    order by case when :road_id is not null then r.path_index end asc nulls last,\n'
+            '             case when :road_id is not null then r.section_index end asc nulls last,\n')
     else:
         # score has a trailing comma only on the scored statement.
         marker = '        road_search.score'+(',' if statement is SCORED_DISCOVERY_SQL else '')+'\n'
@@ -397,7 +420,7 @@ def query_roads_by_bbox(
     min_len_mi: float,
     min_speed_kph: float,
     max_roads: int = 50,
-    min_step: int = 2,
+    min_step: int | None = None,
 ) -> list[dict[str, Any]]:
     min_lon, min_lat, max_lon, max_lat = bbox
     base_params = {
@@ -410,7 +433,8 @@ def query_roads_by_bbox(
         "max_roads": max_roads,
         "min_interesting_curvature_peak": min_interesting_curvature_peak(),
         "min_interesting_complexity": min_interesting_complexity(),
-        "min_step": min_step,
+        "min_step": 2 if min_step is None else min_step,
+        "strict_min_step": min_step is not None,
     }
     candidate_limit = discovery_candidate_limit(max_roads)
     try:
@@ -427,6 +451,20 @@ def query_roads_by_bbox(
     return [road_summary_from_row(row) for row in rows]
 
 
+def resolve_road_id(conn,identifier,section_capable=False):
+    """Validate UUIDs in Python; text identities use existing indexed columns."""
+    try:
+        return str(UUID(str(identifier)))
+    except ValueError:
+        pass
+    row=conn.execute(text('select id from roads where stable_id=:identifier'),{'identifier':identifier}).first()
+    if row is not None:return str(row.id)
+    if section_capable:
+        row=conn.execute(text('''select id from roads where path_id=:identifier or stretch_id=:identifier
+          order by path_index,section_index,stable_id limit 1'''),{'identifier':identifier}).first()
+    return str(row.id) if row is not None else None
+
+
 def get_road_details(road_id: str | None = None, road_name: str | None = None) -> dict[str, Any] | None:
     if not road_id and not road_name:
         raise ValueError("road_id or road_name is required")
@@ -435,7 +473,9 @@ def get_road_details(road_id: str | None = None, road_name: str | None = None) -
             columns = available_columns(conn)
             scored = supports_turn_scores(conn, columns)
             statement = (SECTION_SCORED_DETAIL_SQL if scored else SECTION_DETAIL_SQL) if supports_sections(columns) else (SCORED_DETAIL_SQL if scored else DETAIL_SQL)
-            row = conn.execute(statement, {"road_id": road_id, "road_name": road_name}).first()
+            resolved=resolve_road_id(conn,road_id,supports_sections(columns)) if road_id else None
+            if road_id and resolved is None:return None
+            row = conn.execute(statement, {"road_id": resolved, "road_name": road_name}).first()
     except (SQLAlchemyError, PostGISConfigError) as exc:
         raise PostGISQueryError(f"PostGIS road detail lookup failed: {exc}") from exc
     if row is None:

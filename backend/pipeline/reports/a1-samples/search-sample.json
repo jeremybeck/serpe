@@ -1,0 +1,376 @@
+{
+  "places": [
+    {
+      "center": [
+        -105.2,
+        39.7
+      ],
+      "id": "mock-pelias-golden",
+      "label": "Golden, Colorado"
+    }
+  ],
+  "places_available": true,
+  "road_search_mode": "trigram",
+  "roads": [
+    {
+      "center": [
+        -104.678304988,
+        38.935598418
+      ],
+      "id": "e9ac10fd3a050bcbc3abe77e73090ebdc283389efecd237652a740ad437705e0",
+      "sections": [
+        {
+          "id": "e9ac10fd3a050bcbc3abe77e73090ebdc283389efecd237652a740ad437705e0",
+          "label_step": 3,
+          "length_mi": 0.19436694465138876,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Acacia Lane"
+        }
+      ],
+      "title": "Golden Acacia Lane"
+    },
+    {
+      "center": [
+        -104.8554633,
+        38.8264403
+      ],
+      "id": "ed6959e4a2f2c249da5d8d680f56a2b6916368c32ce0b14cd786f5c0db88dbcb",
+      "sections": [
+        {
+          "id": "ed6959e4a2f2c249da5d8d680f56a2b6916368c32ce0b14cd786f5c0db88dbcb",
+          "label_step": 1,
+          "length_mi": 0.022760336515935148,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Age Avenue"
+        }
+      ],
+      "title": "Golden Age Avenue"
+    },
+    {
+      "center": [
+        -106.036735659,
+        39.514802108
+      ],
+      "id": "fe1049540c1e7ab59667250c4d72fe0a9de7e6221e14356ce3746d4f905da0d8",
+      "sections": [
+        {
+          "id": "fe1049540c1e7ab59667250c4d72fe0a9de7e6221e14356ce3746d4f905da0d8",
+          "label_step": 2,
+          "length_mi": 0.544204291745822,
+          "ref": null,
+          "subtitle": "Summit Co., CO",
+          "title": "Golden Age Drive"
+        }
+      ],
+      "title": "Golden Age Drive"
+    },
+    {
+      "center": [
+        -105.375761024,
+        40.128114319
+      ],
+      "id": "4b3415872be4b887a67ee6f08552adc7015f7fd992bfda6aa60fb88428a93fcd",
+      "sections": [
+        {
+          "id": "4b3415872be4b887a67ee6f08552adc7015f7fd992bfda6aa60fb88428a93fcd",
+          "label_step": 3,
+          "length_mi": 2.0475657614160676,
+          "ref": "CR 87J",
+          "subtitle": "CR-87J \u00b7 Boulder Co., CO",
+          "title": "Golden Age Road"
+        }
+      ],
+      "title": "Golden Age Road"
+    },
+    {
+      "center": [
+        -108.614060998,
+        39.121961654
+      ],
+      "id": "c8ff83e606de49c1d9e8f0a6d029598f84c587aa61f31f5fae1bd17ce137cd40",
+      "sections": [
+        {
+          "id": "c8ff83e606de49c1d9e8f0a6d029598f84c587aa61f31f5fae1bd17ce137cd40",
+          "label_step": 1,
+          "length_mi": 0.06412131869877075,
+          "ref": null,
+          "subtitle": "Mesa Co., CO",
+          "title": "Golden Apple Drive"
+        }
+      ],
+      "title": "Golden Apple Drive"
+    },
+    {
+      "center": [
+        -104.824299701,
+        39.109531417
+      ],
+      "id": "3c705e30ce8b34eecfffcc26a7d39942dfb3860c949ddfa91fff6f0d5b30d014",
+      "sections": [
+        {
+          "id": "3c705e30ce8b34eecfffcc26a7d39942dfb3860c949ddfa91fff6f0d5b30d014",
+          "label_step": 1,
+          "length_mi": 0.08222338041892238,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Arrow Circle"
+        }
+      ],
+      "title": "Golden Arrow Circle"
+    },
+    {
+      "center": [
+        -104.945713973,
+        40.089292827
+      ],
+      "id": "0483dacc9de3f8fe7184cf245194f3d121f0cb39a6c7b14a96f626d6a0fe1fab",
+      "sections": [
+        {
+          "id": "0483dacc9de3f8fe7184cf245194f3d121f0cb39a6c7b14a96f626d6a0fe1fab",
+          "label_step": 1,
+          "length_mi": 0.20834619920720235,
+          "ref": null,
+          "subtitle": "Weld Co., CO",
+          "title": "Golden Ash Avenue"
+        }
+      ],
+      "title": "Golden Ash Avenue"
+    },
+    {
+      "center": [
+        -105.171273034,
+        39.586791756
+      ],
+      "id": "9952061e8f72ae05ec4e909d0163338391d74ac20417fb365c0244d628bfe33c",
+      "sections": [
+        {
+          "id": "9952061e8f72ae05ec4e909d0163338391d74ac20417fb365c0244d628bfe33c",
+          "label_step": 2,
+          "length_mi": 0.06987055646564848,
+          "ref": null,
+          "subtitle": "Jefferson Co., CO",
+          "title": "Golden Aster"
+        }
+      ],
+      "title": "Golden Aster"
+    },
+    {
+      "center": [
+        -104.657523934,
+        38.772224974
+      ],
+      "id": "269106d5196601fce1d141ad74f5f7ed7d8136198d93a38b86ee1d1d88f2196e",
+      "sections": [
+        {
+          "id": "269106d5196601fce1d141ad74f5f7ed7d8136198d93a38b86ee1d1d88f2196e",
+          "label_step": 1,
+          "length_mi": 0.21226720953199807,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Aster Drive"
+        }
+      ],
+      "title": "Golden Aster Drive"
+    },
+    {
+      "center": [
+        -104.874851436,
+        38.833473919
+      ],
+      "id": "e15a4e0c825d471adf8dba0361e19865ad4a2b89960a89ddf2d02de43398eca3",
+      "sections": [
+        {
+          "id": "e15a4e0c825d471adf8dba0361e19865ad4a2b89960a89ddf2d02de43398eca3",
+          "label_step": 5,
+          "length_mi": 0.04669722783281727,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Avenue"
+        }
+      ],
+      "title": "Golden Avenue"
+    },
+    {
+      "center": [
+        -106.06339812,
+        39.523022027
+      ],
+      "id": "372afe7acfad01f6c79fa6b88d91182a46e00302e282d96cef6343d63c2a5022",
+      "sections": [
+        {
+          "id": "372afe7acfad01f6c79fa6b88d91182a46e00302e282d96cef6343d63c2a5022",
+          "label_step": 5,
+          "length_mi": 0.39531483397234213,
+          "ref": "CR 947",
+          "subtitle": "CR-947 \u00b7 Summit Co., CO",
+          "title": "Golden Banner Road"
+        }
+      ],
+      "title": "Golden Banner Road"
+    },
+    {
+      "center": [
+        -104.868040602,
+        38.933315607
+      ],
+      "id": "e9120d835b5d56e264c40f2f01efd20645a2ce1232a7a07610c0783fb96186c4",
+      "sections": [
+        {
+          "id": "e9120d835b5d56e264c40f2f01efd20645a2ce1232a7a07610c0783fb96186c4",
+          "label_step": 1,
+          "length_mi": 0.06595372328002974,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Barrel Court"
+        }
+      ],
+      "title": "Golden Barrel Court"
+    },
+    {
+      "center": [
+        -105.067641617,
+        40.187744194
+      ],
+      "id": "4d88bababdeb69254aba4e9559af33a0223024994693dc69939a355fef963ec6",
+      "sections": [
+        {
+          "id": "4d88bababdeb69254aba4e9559af33a0223024994693dc69939a355fef963ec6",
+          "label_step": 5,
+          "length_mi": 0.15427600372628894,
+          "ref": null,
+          "subtitle": "Boulder Co., CO",
+          "title": "Golden Bear Drive"
+        }
+      ],
+      "title": "Golden Bear Drive"
+    },
+    {
+      "center": [
+        -106.701353655,
+        39.614003772
+      ],
+      "id": "9c603ad69ca81a883c6af4c827cad4827b4328d0618dd8cc4622797f23c13b02",
+      "sections": [
+        {
+          "id": "9c603ad69ca81a883c6af4c827cad4827b4328d0618dd8cc4622797f23c13b02",
+          "label_step": 3,
+          "length_mi": 0.22285712446435488,
+          "ref": null,
+          "subtitle": "Eagle Co., CO",
+          "title": "Golden Bear Drive"
+        }
+      ],
+      "title": "Golden Bear Drive"
+    },
+    {
+      "center": [
+        -107.26828834,
+        39.438401602
+      ],
+      "id": "9edcb9e9323638a3b988e6264a589c621e7642409004702369d4708bdccca4f8",
+      "sections": [
+        {
+          "id": "9edcb9e9323638a3b988e6264a589c621e7642409004702369d4708bdccca4f8",
+          "label_step": 2,
+          "length_mi": 0.2971147003320369,
+          "ref": null,
+          "subtitle": "Garfield Co., CO",
+          "title": "Golden Bear Drive"
+        }
+      ],
+      "title": "Golden Bear Drive"
+    },
+    {
+      "center": [
+        -104.892777059,
+        39.448891767
+      ],
+      "id": "6019bb6826a33a554f94b4f59baa82371e71b7a955df91cc4a06618ed8f631a3",
+      "sections": [
+        {
+          "id": "6019bb6826a33a554f94b4f59baa82371e71b7a955df91cc4a06618ed8f631a3",
+          "label_step": 3,
+          "length_mi": 0.35048534097191436,
+          "ref": null,
+          "subtitle": "Douglas Co., CO",
+          "title": "Golden Bear Lane"
+        }
+      ],
+      "title": "Golden Bear Lane"
+    },
+    {
+      "center": [
+        -105.204293762,
+        38.96125212
+      ],
+      "id": "2d536f07b026d9433e70300c5afa2d00134d61659b4df7f718048982447bdcfb",
+      "sections": [
+        {
+          "id": "2d536f07b026d9433e70300c5afa2d00134d61659b4df7f718048982447bdcfb",
+          "label_step": 1,
+          "length_mi": 0.6142901556458512,
+          "ref": null,
+          "subtitle": "Teller Co., CO",
+          "title": "Golden Bell Lane"
+        }
+      ],
+      "title": "Golden Bell Lane"
+    },
+    {
+      "center": [
+        -104.660576144,
+        38.727012496
+      ],
+      "id": "2c378b885e1376d56143f068d9d725aba2419f011b9dee6cbd58ab3ac0a11b0e",
+      "sections": [
+        {
+          "id": "2c378b885e1376d56143f068d9d725aba2419f011b9dee6cbd58ab3ac0a11b0e",
+          "label_step": 2,
+          "length_mi": 0.12738177093810696,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Bluffs Drive"
+        }
+      ],
+      "title": "Golden Bluffs Drive"
+    },
+    {
+      "center": [
+        -104.655064908,
+        38.727804458
+      ],
+      "id": "dd0ceb3e7078998904ccbd638d22b05ae32760c4be89243832e49e51ca276763",
+      "sections": [
+        {
+          "id": "dd0ceb3e7078998904ccbd638d22b05ae32760c4be89243832e49e51ca276763",
+          "label_step": 3,
+          "length_mi": 0.3530838215647835,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Bluffs Drive"
+        }
+      ],
+      "title": "Golden Bluffs Drive"
+    },
+    {
+      "center": [
+        -104.657917522,
+        38.928140542
+      ],
+      "id": "f33543bee1b3fc349ad4abcb1a81373b44151bd0cc061688ec0c5bdb0f22cc6b",
+      "sections": [
+        {
+          "id": "f33543bee1b3fc349ad4abcb1a81373b44151bd0cc061688ec0c5bdb0f22cc6b",
+          "label_step": 3,
+          "length_mi": 0.3893230144418802,
+          "ref": null,
+          "subtitle": "El Paso Co., CO",
+          "title": "Golden Briar Lane"
+        }
+      ],
+      "title": "Golden Briar Lane"
+    }
+  ]
+}
