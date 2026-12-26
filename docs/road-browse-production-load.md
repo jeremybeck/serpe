@@ -1,5 +1,10 @@
 # Road Browse production data load (owner-operated)
 
+**P4b checkpoint:** the delete-first procedure below is being verified for the
+owner's 25 GB plan. Full-US measurements and independent acceptance are pending.
+Colorado numbers are measured local checkpoints, not production estimates or
+authorization to run against Render.
+
 This replaces the **entire road dataset**, not one region. Run it from a trusted
 machine after reviewing the exact P4 candidate. Only the owner performs the
 production steps. Engineering tested the sequence against an isolated local
@@ -276,3 +281,152 @@ the old run, counts, coverage and legacy API. The new capability endpoint may co
 after restoring001–005. Reload the static app so its startup capability check
 returns F1 to Load Roads. Do not blindly rerun migrations
 or partially delete newly published rows as a substitute for the recovery plan.
+
+## 8. P4b: lower-storage full-US delete-first procedure
+
+**Measured full-US local practice (2026-12-22, code b853f57; local, not Render).**
+25 GB ext4 hard cap, PostGIS 1 GiB RAM / 0.5 CPU / no swap, starting from a
+real 145,039-row Colorado legacy dataset in 001–005 (860 MB database, 214 MB
+custom dump). Strict build of the 261220 snapshot: 1,700,872 sections.
+
+| What | Measured |
+|---|---|
+| Peak disk (25 GB minus free bytes; includes WAL, temp, the restore and rollback rehearsal copies, ext4 overhead) | **14.6 GB** (3,287 samples, max gap 2.6 s) |
+| Final database | **10.9 GB** (roads 7.4 GB, road_details 3.5 GB) |
+| Downtime, TRUNCATE → API post-checks passing | **39.1 min** (loader 38.8 min) |
+| Loader pre-checks before TRUNCATE (site still up) | ~17 min |
+| Backup (pg_dump, 860 MB legacy) | 20 s |
+| Restore rehearsal / rollback restore (860 MB legacy) | 307 s / 328 s |
+| DB OOM kills during practice | 0 |
+
+**Recovery time scales with the production database, not this practice.**
+Restore ran at roughly 2.8 MB of database per second here (amd64 emulation,
+0.5 CPU). Measure production's size in section 1 and extrapolate; plan the
+window on the larger of that and a Render restore-point recovery.
+
+**Latency (warm, 30 calls, local; flagged, not an SLA).** Section detail 14 ms,
+literal search 12 ms, status 9 ms, LA z9 185 ms, NYC z9 76 ms. **Flagged:**
+Front Range z8 browse 492 ms (Colorado-only DB: 98 ms), lower-48 z5 browse
+9.4 s and its count 5.5 s, `q=Main Street` search 7.1 s, 4-way concurrency
+p95 641 ms. Cause: the 10.9 GB table does not fit the 1 GiB cache, and the
+exact count/ordering at low zoom reads ~600 MB of heap. These need an API
+change (low-zoom count/ordering, common-name search) or acceptance before the
+owner reopens full-US traffic; see slice 15 PROOF.
+
+The owner accepts downtime and deleting existing roads, with a verified backup;
+the 25 GB plan is a hard limit. A measured peak over 20 GB is a stop, preserving
+5 GB margin. Return the measurements to the Director; do not relax strict scope.
+
+The strict rule keeps every non-residential path and residential paths with
+original unfiltered `score_0_100 >= 50` and **physical** length >= 0.5 mi. The
+pre-section P1 `length_mi` is projected, so the predicate uses P2
+`scored_length_m / 1609.344`. Apply the predicate before county sections/links.
+Per the Director's percentile ruling, never renormalize over the retained set.
+Keep `sections.percentiles.parquet`, `sections.report.json` and
+`strict-scoped.scope.json` beside `sections.parquet`; the run manifest binds the
+reference checksum, scope counts, owner approval, backup and input hashes.
+
+Build locally (raw OSM and generated artifacts stay outside Git):
+
+```sh
+python backend/pipeline/build_release_region.py --region us --snapshot 261220 --output-dir backend/data/p4b/us --counties backend/data/p4b/tl_2024_us_county.zip --strict-scope
+```
+
+Before downtime, retain the source snapshot/header timestamp and artifact
+checksums; compare existing source/coverage with the new manifest for D9. The
+loader also refuses a polygon that does not cover existing coverage. On a
+legacy 001–005 database (no coverage table) it refuses if **any** served road
+fails to intersect the candidate polygon, naming examples; it does not compare
+bounding boxes, because a multi-state extent includes Canada/Mexico/ocean
+corners that no national polygon covers. Counts may shrink under the approved
+residential rule; geographic coverage may not shrink. Rehearse on the exact
+final artifact and schema.
+
+Keep the API unavailable to users and stop application writers throughout the
+destructive window. First take a Render restore point through the owner's
+controls. On the trusted off-box machine, create a custom-format dump and its
+manifest; this helper verifies the hash and `pg_restore --list`:
+
+```sh
+python backend/pipeline/backup_manifest.py --output backend/data/production-load/before.dump
+```
+
+The helper reads the privately configured DATABASE_URL. Keep both the dump and
+its `.manifest.json` off the 25 GB database disk. Restore the dump into a fresh
+local recovery database using section 7, compare actual contents, and exercise
+the legacy app before trusting the backup. A successful listing alone is not
+a restore rehearsal. Preserve both backup copies through the retention window.
+
+Apply 006–010 once, in order, using section 3's psql commands and then:
+
+```sh
+psql -v ON_ERROR_STOP=1 --single-transaction "$DATABASE_URL" -f backend/migrations/010_lean_road_storage.sql
+```
+
+010 stores full geometry once, compresses small JSON fields, replaces duplicated
+search rows/IDs with an indexed view, stores bounds as box2d, and removes unused
+indexes. Legacy and new HTTP DTOs remain compatible. Do not replay 004–009's
+table/index DDL over the new view. 010 itself can be reapplied. Rollback restores
+the old schema from backup; it does not undo 010 in place.
+
+After reviewing full-US peak/downtime/recovery measurements and all go/no-go
+checks, the owner may run the explicit mode:
+
+```sh
+python backend/pipeline/load_roads_to_postgis.py --delete-first --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --region us --backup-manifest backend/data/production-load/before.dump.manifest.json --owner-approval-ref owner-2026-12-22-strict-delete-first --batch-size 1000
+```
+
+This verifies the archive again and checks database/dataset identity before
+TRUNCATE. It drops secondary indexes, COPYs committed batches through temporary
+staging, recreates indexes, validates links/counts, refreshes the search serving
+view, ANALYZEs and writes census/run completion. The existing atomic `--replace`
+mode remains available; do not combine the two modes.
+
+If interrupted, users must remain in maintenance. Inspect `road_delete_runs`
+and rerun the same command with `--resume-run` and the recorded run UUID. This
+mode restarts **from TRUNCATE**, retaining no partially loaded rows. It refuses
+changed input/options/backup or a different dataset. Changing scope requires a
+new reviewed build, not editing a partial run. If recovery is preferable, restore
+the verified off-box dump into a fresh recovery database and switch/restart the
+API as in section 7; test the legacy app before reopening traffic. The full-US
+practice must measure restore time on a representative legacy dataset; the
+400-row checkpoint's seconds are not a production recovery estimate.
+
+Go/no-go before reopening: full-US artifact/source verified; scope and global
+reference bound; backup restored successfully; correct local 25 GB hard cap,
+1 GiB RAM/0.5 CPU/no swap rehearsal; peak <=20 GB including WAL/temp; completed
+run/census/coverage agree; all API post-checks and legacy compatibility pass;
+latency/RSS/payload evidence reviewed; measured downtime/restore window accepted
+by the owner; independent QA and review judge the exact PR SHA; the flagged
+full-US browse/search latencies are fixed or explicitly accepted. Until then,
+the production action remains **no-go**.
+
+Local capped-disk setup uses only the named P4b Docker resources:
+
+```sh
+python backend/pipeline/prepare_p4b_capped_disk.py
+docker compose -f backend/pipeline/p4b-capped.compose.yml up -d --wait
+```
+
+The helper creates a dedicated 25,000,000,000-byte ext4 image, attaches a loop
+device in Docker's Linux VM and mounts it as the entire PGDATA filesystem.
+It never formats an existing image or changes Docker's global disk. Reattach
+after a Docker VM restart; if a pre-existing volume points at a different device,
+stop and inspect it rather than repointing a running database. The profile uses
+1 GiB memory, equal memory+swap limit (no swap), and 0.5 CPU. Sample both `df`
+filesystem use and `du` PGDATA, including pg_wal and base/pgsql_tmp; keep all
+sampler timestamps and gaps. The local practice controller aborts above20GB.
+
+For the final local rehearsal, supply a real legacy payload with
+`--legacy-input` (for example the retained full Colorado artifact), rather than
+the default400synthetic checkpoint rows. The controller projects it into001–005,
+retaining full geometry, properties, metrics and heatmap. Before/after restore
+checks compare every stored field through bounded row fingerprints, avoiding a
+multi-GB JSON aggregation under1GiB. Sampling starts before schema/seed and runs
+through backup, restore rehearsal,006–010, load, post-checks and rollback.
+The saved source hash/count and actual backup bytes define what that recovery
+measurement represents; compare them with the owner's production inventory.
+
+```sh
+python backend/pipeline/verify_p4b_colorado.py --region us --capped --input backend/data/p4b/us/sections.parquet --coverage backend/data/p4b/us/coverage.geojson --legacy-input backend/data/p4/colorado/sections.parquet --output-dir backend/data/p4b/us-practice --pg-bin /path/to/libpq/bin
+```

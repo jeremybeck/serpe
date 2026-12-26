@@ -31,15 +31,23 @@ def download(url,path):
         return
     partial=path.with_suffix(path.suffix+'.part')
     start=time.monotonic()
-    with urllib.request.urlopen(url,timeout=60) as response, partial.open('wb') as stream:
-        shutil.copyfileobj(response,stream,1024*1024)
+    offset=partial.stat().st_size if partial.exists() else 0
+    request=urllib.request.Request(url,headers={'Range':f'bytes={offset}-'} if offset else {})
+    with urllib.request.urlopen(request,timeout=60) as response:
+        resumed=offset and response.status==206
+        if resumed and not response.headers.get('Content-Range','').startswith(f'bytes {offset}-'):
+            raise ValueError('Download resume has wrong Content-Range')
+        with partial.open('ab' if resumed else 'wb') as stream:
+            shutil.copyfileobj(response,stream,1024*1024)
     partial.rename(path)
     print(f'Downloaded {path.name}: {path.stat().st_size} bytes in {time.monotonic()-start:.1f}s',flush=True)
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--region',choices=['colorado','us-west'],required=True)
+    parser.add_argument('--region',choices=['colorado','us-west','us'],required=True)
+    parser.add_argument('--strict-scope',action='store_true',help='Owner-approved residential score>=50 and length>=0.5mi, before sections.')
+    parser.add_argument('--download-only',action='store_true',help='Pin and verify source bytes; build later from the same directory.')
     parser.add_argument('--snapshot',required=True,help='Geofabrik YYMMDD archive, e.g.261220')
     parser.add_argument('--output-dir',type=Path,required=True)
     parser.add_argument('--counties',type=Path,required=True)
@@ -47,9 +55,9 @@ def main():
     if len(args.snapshot)!=6 or not args.snapshot.isdigit():
         parser.error('snapshot must be YYMMDD')
     out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
-    state_names=WEST if args.region=='us-west' else ('colorado',)
+    state_names=('us',) if args.region=='us' else WEST if args.region=='us-west' else ('colorado',)
     def get_state(state):
-        base='https://download.geofabrik.de/north-america/us/'+state
+        base='https://download.geofabrik.de/north-america/us' if state=='us' else 'https://download.geofabrik.de/north-america/us/'+state
         pbf=out/f'{state}-{args.snapshot}.osm.pbf';poly=out/f'{state}.poly'
         download(f'{base}-{args.snapshot}.osm.pbf',pbf);download(base+'.poly',poly)
         timestamp=subprocess.check_output(['osmium','fileinfo','-g','header.option.osmosis_replication_timestamp',str(pbf)],text=True).strip()
@@ -60,6 +68,9 @@ def main():
     (out/'sources.json').write_text(json.dumps(sources,indent=2)+'\n')
     if len({s['timestamp'] for s in sources})!=1 or not sources[0]['timestamp']:
         raise ValueError('State snapshots differ; refusing an inconsistent OSM merge')
+    if args.download_only:
+        print(json.dumps(sources,indent=2))
+        return
     steps_path=out/'steps.json'
     steps=json.loads(steps_path.read_text()) if steps_path.exists() else {}
     def step(name,command,output):
@@ -95,8 +106,13 @@ def main():
     step('paths',[python,'backend/pipeline/build_precomputed_roads.py','--input',str(ingest/'roads.geojsonseq'),'--output',str(base),'--region',args.region],base)
     step('topology',[python,'backend/pipeline/build_junction_index.py','--pbf',str(merged),'--output',str(index)],index)
     step('score',[python,'backend/pipeline/score_roads.py','--input',str(base),'--output',str(scored),'--junction-index',str(index)],scored)
-    step('sections',[python,'backend/pipeline/build_sections.py','--input',str(scored),'--output',str(sections),
-         '--counties',str(args.counties.resolve()),'--poly',str(poly),'--junction-index',str(index)],sections)
+    section_input=scored
+    if args.strict_scope:
+        section_input=out/'strict-scoped.parquet'
+        step('strict-scope',[python,'backend/pipeline/scope_roads.py','--input',str(scored),'--output',str(section_input)],section_input)
+    step('sections',[python,'backend/pipeline/build_sections.py','--input',str(section_input),'--output',str(sections),
+         '--counties',str(args.counties.resolve()),'--poly',str(poly),'--junction-index',str(index),
+         *(['--score-reference',str(scored)] if args.strict_scope else [])],sections)
     print(json.dumps({'artifact':str(sections),'sources':str(out/'sources.json'),'steps':str(steps_path)},indent=2))
 
 

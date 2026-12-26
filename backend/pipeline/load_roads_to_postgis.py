@@ -94,6 +94,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--coverage", type=Path, help="Optional coverage.geojson from the same section build.")
     parser.add_argument("--replace", action="store_true", help="Stage and atomically replace the entire serving dataset (not one region).")
+    parser.add_argument('--delete-first',action='store_true',help='Backup-gated TRUNCATE/COPY; downtime accepted explicitly by owner.')
+    parser.add_argument('--backup-manifest',type=Path)
+    parser.add_argument('--owner-approval-ref')
+    parser.add_argument('--pg-restore',default='pg_restore')
     parser.add_argument("--resume-run", help="Resume an interrupted replacement run with the identical input and options.")
     parser.add_argument("--stage-only", action="store_true", help="Validate replacement staging without publishing it.")
     parser.add_argument("--notes", default=None)
@@ -999,11 +1003,26 @@ CREATE_ROAD_SEARCH_INDEX_SQL = [
 ]
 
 
+def search_is_view(conn):
+    result = conn.execute(text("select relkind from pg_class where oid=to_regclass('road_search')"))
+    return result is not None and result.scalar_one_or_none() == 'v'
+
+
+def refresh_search_rows(conn):
+    if not search_is_view(conn):
+        conn.execute(REFRESH_ROAD_SEARCH_SQL)
+        conn.execute(DELETE_STALE_ROAD_SEARCH_SQL)
+
+
 def refresh_road_search(engine: Engine) -> None:
     """Refresh the narrow discovery table used by production PostGIS queries."""
     started_at = time.monotonic()
     with engine.begin() as conn:
         prepare_census(conn)
+        if search_is_view(conn):
+            conn.execute(text('analyze roads'))
+            refresh_census(conn)
+            return
         conn.execute(CREATE_ROAD_SEARCH_SQL)
         conn.execute(REFRESH_ROAD_SEARCH_SQL)
         conn.execute(DELETE_STALE_ROAD_SEARCH_SQL)
@@ -1118,6 +1137,19 @@ def main() -> int:
         return 2
 
     engine = make_engine(args.database_url)
+    if getattr(args,'delete_first',False):
+        if args.replace or args.stage_only or args.skip_road_details or args.skip_road_search_refresh or args.refresh_road_search_only:
+            LOGGER.error('--delete-first cannot combine with replace, stage-only or skip/refresh-only modes')
+            return 2
+        from pipeline.delete_first_roads import delete_first
+        try:
+            run,count=delete_first(engine,Path(args.input),args.coverage,args.region,args.backup_manifest,
+                args.owner_approval_ref,args.simplify_tolerance,args.batch_size,args.resume_run,args.pg_restore)
+            LOGGER.info('Delete-first run %s completed: %s roads',run,count)
+            return 0
+        except Exception as exc:
+            LOGGER.error('Delete-first failed: %s',exc)
+            return 1
     if args.refresh_road_search_only:
         if getattr(args, 'replace', False):
             LOGGER.error('--refresh-road-search-only cannot be combined with --replace')

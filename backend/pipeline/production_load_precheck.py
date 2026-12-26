@@ -23,16 +23,18 @@ def inventory(engine):
         columns=set(conn.execute(text("select table_name,column_name from information_schema.columns where table_schema='public'")).all())
         tables={table for table,_ in columns}
         indexes={row[0] for row in conn.execute(text("select indexname from pg_indexes where schemaname='public'"))}
+        lean='road_storage_version' in tables and conn.execute(text('select exists(select 1 from road_storage_version where version=10)')).scalar_one()
         capabilities={
           '001':all(name in extensions for name in ('postgis','pgcrypto')),
           '002':all(name in tables for name in ('pipeline_runs','roads','road_details','road_segments')),
-          '003':all(name in indexes for name in ('roads_geom_gix','roads_simplified_geom_gix','roads_bbox_gix')),
+          '003':all(name in indexes for name in ('roads_geom_gix','roads_bbox_gix')) and (lean or 'roads_simplified_geom_gix' in indexes),
           '004':'road_search' in tables,
           '005':all((table,key) in columns for table in ('roads','road_search') for key in IDENTITY),
           '006':all((table,key) in columns for table in ('roads','road_search') for key in SURFACE),
           '007':all((table,key) in columns for table in ('roads','road_search') for key in SCORE_COLUMNS),
           '008':'coverage_areas' in tables and all((table,key) in columns for table in ('roads','road_search') for key in SECTION_FIELDS),
           '009':'pg_trgm' in extensions and all(name in indexes for name in ('road_search_name_trgm_idx','road_search_ref_trgm_idx','road_search_compact_ref_trgm_idx')),
+          '010':bool(lean),
         }
         counts={table:conn.execute(text(f'select count(*) from {table}')).scalar_one()
                 for table in ('roads','road_details','road_search','road_segments','coverage_areas') if table in tables}

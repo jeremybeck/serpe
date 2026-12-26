@@ -12,6 +12,7 @@ import threading
 import time
 import psutil
 import requests
+import re
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'backend'))
@@ -23,9 +24,19 @@ ORIGIN='http://127.0.0.1:5057'
 
 
 def main():
+    global URL,ORIGIN
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir',type=Path,required=True)
+    parser.add_argument('--p4b-database',help='Fixed-local P4b practice database name; never an arbitrary URL.')
+    parser.add_argument('--p4b-capped',action='store_true')
+    parser.add_argument('--national-probes',action='store_true',help='Also time dense-metro, low-zoom CONUS and common-name probes (full-US data).')
     args=parser.parse_args();out=args.output_dir.resolve()
+    container='serpe-postgis-p4-int74'
+    if args.p4b_database:
+        if not re.fullmatch(r'serpe_p4b_(?:co|us)_[0-9]+',args.p4b_database):parser.error('Expected own P4b practice database name')
+        URL='postgresql://serpe:serpe_dev_password@127.0.0.1:'+('55484' if args.p4b_capped else '55483')+'/'+args.p4b_database
+        ORIGIN='http://127.0.0.1:5059'
+        container='serpe-postgis-p4b-cap-int83' if args.p4b_capped else 'serpe-postgis-p4b-int83'
     if out.exists():raise ValueError('Choose a fresh evidence directory')
     out.mkdir(parents=True)
     for key in list(os.environ):
@@ -37,7 +48,7 @@ def main():
     env.pop('WEB_CONCURRENCY',None)
     stop=threading.Event();memory=[];memory_errors=[]
     with (out/'gunicorn.log').open('w') as log:
-        process=subprocess.Popen([sys.executable,'-m','gunicorn','wsgi:app','--bind','127.0.0.1:5057',
+        process=subprocess.Popen([sys.executable,'-m','gunicorn','wsgi:app','--bind',ORIGIN.removeprefix('http://'),
              '--workers','1','--threads','1','--timeout','60'],cwd=ROOT/'backend',env=env,stdout=log,stderr=subprocess.STDOUT)
         def sample():
             parent=psutil.Process(process.pid)
@@ -66,6 +77,15 @@ def main():
             road_id=roads[0]['id']
             paths={'front_range_z8':roads_path,'selected_section':'/api/roads/'+road_id,
                    'literal_search':'/api/search?q=Lookout%20Mountain','coverage':'/api/coverage','status':'/api/status'}
+            if args.national_probes:
+                # Full-US worst cases: dense metros at the default browse zoom, the
+                # whole lower 48 with its total count, and very common names.
+                paths.update(los_angeles_z9='/api/roads?bbox=-118.7,33.6,-117.6,34.4&zoom=9',
+                    new_york_z9='/api/roads?bbox=-74.6,40.4,-73.5,41.1&zoom=9',
+                    conus_z5='/api/roads?bbox=-125,24,-66,50&zoom=5',
+                    conus_z5_count='/api/roads?bbox=-125,24,-66,50&zoom=5&count_only=1',
+                    search_main_street='/api/search?q=Main%20Street',search_route_66='/api/search?q=Route%2066',
+                    search_dragon='/api/search?q=Tail%20of%20the%20Dragon')
             def hit(path):
                 start=time.perf_counter();response=requests.get(ORIGIN+path,timeout=60)
                 response.raise_for_status()
@@ -77,6 +97,11 @@ def main():
                 latencies[name]={'p95_ms':ordered[math.ceil(.95*len(ordered))-1],'min_ms':ordered[0],'max_ms':ordered[-1]}
             with ThreadPoolExecutor(max_workers=4) as pool:
                 concurrent=list(pool.map(hit,[paths[name] for _ in range(20) for name in ('front_range_z8','selected_section','literal_search','status')]))
+            wire={}
+            if args.national_probes:
+                for name in ('los_angeles_z9','new_york_z9','conus_z5'):
+                    response=requests.get(ORIGIN+paths[name],headers={'Accept-Encoding':'gzip'},stream=True,timeout=60)
+                    response.raise_for_status();wire[name]=len(response.raw.read());response.close()
             zipped=requests.get(ORIGIN+roads_path,headers={'Accept-Encoding':'gzip'},stream=True,timeout=30)
             zipped.raise_for_status();raw=zipped.raw.read();encoding=zipped.headers.get('Content-Encoding');zipped.close()
             if not memory or memory_errors:
@@ -88,8 +113,9 @@ def main():
               'below_starter_512MiB':peak<512*1024**2,'front_range_roads':len(roads),
               'front_range_wire_bytes':len(raw),'content_encoding':encoding,
               'front_range_within_2MiB':len(raw)<=2*1024**2,
-              'database_cgroup':subprocess.check_output(['docker','exec','serpe-postgis-p4-int74','sh','-c','cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events'],text=True),
-              'database_stats':json.loads(subprocess.check_output(['docker','stats','--no-stream','--format','{{json .}}','serpe-postgis-p4-int74'],text=True)),
+              'national_wire_bytes':wire,
+              'database_cgroup':subprocess.check_output(['docker','exec',container,'sh','-c','cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events'],text=True),
+              'database_stats':json.loads(subprocess.check_output(['docker','stats','--no-stream','--format','{{json .}}',container],text=True)),
               'limits':'Local macOS native API RSS, single-worker Render command; DB1GiB/0.5CPU under amd64 emulation, no live geocoder. Warm HTTP p95, not internet/Render SLA.'}
             (out/'capacity.json').write_text(json.dumps(result,indent=2)+'\n')
             (out/'memory-samples.json').write_text(json.dumps(memory)+'\n')
