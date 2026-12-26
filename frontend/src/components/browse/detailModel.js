@@ -183,9 +183,23 @@ export function placeEndPills(points, area) {
     // 12 px occlusion buffer and the rotated 28 px chevron's ~20 px half-extent, since the
     // chevron rides the road), then try rings around the end in 16 directions.
     if (!chosen) chosen = ringPlacement(points, p, area, labels, end);
+    // v1 polish (F3/F4a QA): never fail. As the very last resort the pill may overlap the
+    // road casing (e.g. a loop whose ends are 14 px apart at 360x740): 40 px along the
+    // normal, clamped into the area, nudged off the other pill.
+    if (!chosen) chosen = overlapPlacement(p, tangents[0], area, labels, end);
     if (chosen) labels.push(chosen);
   }
   return labels;
+}
+function overlapPlacement(p, normal, area, labels, end) {
+  if (p.x < area.left - 52 || p.x > area.right + 52 || p.y < area.top - 24 || p.y > area.bottom + 24) return null;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  for (const distance of [40, -40, 64, -64, 88, -88]) {
+    const cx = clamp(p.x + normal.x * distance, area.left + 26, area.right - 26), cy = clamp(p.y + normal.y * distance, area.top + 12, area.bottom - 12);
+    const rect = { left: cx - 26, right: cx + 26, top: cy - 12, bottom: cy + 12 };
+    if (!labels.some(label => overlaps(label.rect, rect, 4))) return { text: end ? 'End' : 'Start', rect, offset: distance, fallback: 'overlap' };
+  }
+  return null;
 }
 function ringPlacement(points, p, area, labels, end) {
   for (let radius = 48; radius <= 320; radius += 8) { // 48: clear of the rotated chevron at the road end

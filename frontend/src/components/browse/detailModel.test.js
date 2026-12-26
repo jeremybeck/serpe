@@ -103,3 +103,15 @@ describe('map hit testing and end pills', () => {
     }
   });
 });
+
+describe('end pills never fail (v1 polish)', () => {
+  it('places both pills on a loop whose ends nearly touch, overlapping the casing only as a last resort', () => {
+    // A tight loop: start and end 14 px apart, road everywhere around them, cramped area.
+    const loop = Array.from({ length: 80 }, (_, i) => { const a = i / 79 * 2 * Math.PI * .97; return { x: 180 + 60 * Math.cos(a), y: 200 + 60 * Math.sin(a) }; });
+    const pills = placeEndPills(loop, { left: 110, right: 250, top: 130, bottom: 270 });
+    expect(pills.map(p => p.text)).toEqual(['Start', 'End']);
+    for (const { rect } of pills) { expect(rect.left).toBeGreaterThanOrEqual(110); expect(rect.right).toBeLessThanOrEqual(250); }
+    expect(pills[0].rect.left < pills[1].rect.right + 4 && pills[0].rect.right > pills[1].rect.left - 4
+      && pills[0].rect.top < pills[1].rect.bottom + 4 && pills[0].rect.bottom > pills[1].rect.top - 4).toBe(false);
+  });
+});

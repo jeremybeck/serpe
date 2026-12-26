@@ -236,6 +236,21 @@ is available; a local stub does not prove ORS availability. Reload
 attribution. These production URL checks are owner actions. The engineering
 walkthrough substitutes local origins and proves the local path only.
 
+**Frontend cache headers (F6 installable app).** The service worker, the shell and
+the manifest must revalidate, or installed phones keep a stale app and never see
+"New version, reload". `render.yaml` asks for this; confirm on the real static site:
+
+```sh
+for p in /sw.js /index.html / /road/x /manifest.webmanifest; do
+  printf '%s ' "$p"; curl -sI "https://serpe.onrender.com$p" | grep -i '^cache-control'
+done   # every line: cache-control: no-cache
+curl -sI "https://serpe.onrender.com/assets/$(curl -s https://serpe.onrender.com/ | grep -o 'assets/index-[^"]*\.js' | head -1 | cut -d/ -f2)" | grep -i '^cache-control'
+       # hashed assets: public, max-age=31536000, immutable
+```
+
+If any of the first five lack `no-cache`, fix the static site's headers before
+announcing the app; installed copies would otherwise pin the old shell.
+
 Observe API RSS/latency and DB memory, temp-file/WAL/disk growth and connection
 counts under the intended concurrency. Compare with A1's targets and the local
 P4 measurement report. A warm local sample is not an internet SLA or proof that

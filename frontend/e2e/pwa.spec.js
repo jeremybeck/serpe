@@ -82,6 +82,10 @@ test('an active service worker precaches the shell only: no /api and no basemap 
   expect(cached.filter(u => !u.startsWith(origin))).toEqual([]);           // no tiles, no cross-origin API
   expect(cached.filter(u => /\/api\//.test(u))).toEqual([]);                        // no same-origin API either
   expect(cached).toEqual(expect.arrayContaining([expect.stringContaining('/index.html'), expect.stringContaining('/icons/icon-192.png')]));
+  // v1 polish (F6 QA N4): no woff duplicates of the woff2 fonts, no URL cached twice.
+  expect(cached.filter(u => /\.woff(\?|$)/.test(u))).toEqual([]);
+  const paths = cached.map(u => new URL(u).pathname);
+  expect(new Set(paths).size).toBe(paths.length);
 });
 
 test('/api/roads is never served from the worker: a backend change shows on the next request', async ({ page }) => {
@@ -142,4 +146,35 @@ test('notch and home-bar insets (as in standalone): controls clear the safe area
   const heading = await page.locator('.browse-sheet-heading').boundingBox(), vh = page.viewportSize().height;
   expect(heading.y + heading.height).toBeLessThanOrEqual(vh - 34);
   await page.screenshot({ path: test.info().outputPath('standalone-insets.png') });
+});
+
+test('offline launch with the worker installed shows the offline state, not the legacy app; back online opens the map', async ({ page, context }) => {
+  await api(page); await page.goto(origin + '/'); await controlled(page);
+  await expect(page.locator('.browse-shell')).toBeVisible({ timeout: 20000 });
+  // Mocked routes would still answer offline, so the API fails as a dropped network does.
+  await page.unroute('**/api/coverage'); await page.route('**/api/coverage', route => route.abort('internetdisconnected'));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: "You're offline" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Serpe needs a connection for roads.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ready to Explore' })).toHaveCount(0); // not the legacy app
+  await page.screenshot({ path: test.info().outputPath('offline.png') });
+  await page.unroute('**/api/coverage'); await page.route('**/api/coverage', route => route.fulfill({ json: coverage }));
+  await context.setOffline(false); // the 'online' event retries
+  await expect(page.locator('.browse-shell')).toBeVisible({ timeout: 20000 });
+});
+
+test('the update pill can be dismissed for the session', async ({ page }) => {
+  root = builds.A;
+  await api(page); await page.goto(origin + '/'); await controlled(page);
+  root = builds.B;
+  try {
+    await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); });
+    const prompt = page.getByRole('status').filter({ hasText: 'New version' });
+    await expect(prompt).toBeVisible({ timeout: 15000 });
+    await prompt.getByRole('button', { name: 'Dismiss update' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'New version' })).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('serpe.updateDismissed'))).toBe('1');
+    await expect(page.locator('html')).toHaveAttribute('data-build', 'A'); // dismissing doesn't reload
+  } finally { root = builds.A; }
 });

@@ -40,16 +40,17 @@ export function occlusionInPage(coords) {
     }
     const hitsRoad = r => segments.some(([a, b]) => intersects(a, b, { left: r.left - 12, right: r.right + 12, top: r.top - 12, bottom: r.bottom + 12 }));
     const marker = root.querySelector('.serpe-heading-marker'), markerVisible = getComputedStyle(marker).display !== 'none', chevron = markerVisible ? box(marker) : null;
-    const pills = [...root.querySelectorAll('.serpe-end-pill')].map(e => ({ text: e.textContent, rect: box(e), fallback: e.dataset.fallback === 'true' }));
+    const pills = [...root.querySelectorAll('.serpe-end-pill')].map(e => ({ text: e.textContent, rect: box(e), fallback: e.dataset.fallback || '', yielding: e.dataset.yielding === 'true' }));
     if (hitsRoad(readout)) violations.push('readout-road');
     if (chevron && overlaps(readout, chevron)) violations.push('readout-chevron');
-    for (const p of pills) {
-      if (hitsRoad(p.rect)) violations.push(`${p.text}-road`);
+    for (const p of pills.filter(p => !p.yielding)) { // a yielding last-resort pill is invisible while the chevron passes
+      // v1 polish: a last-resort pill (data-fallback="overlap") may overlap the road casing.
+      if (hitsRoad(p.rect) && p.fallback !== 'overlap') violations.push(`${p.text}-road`);
       if (chevron && overlaps(p.rect, chevron)) violations.push(`${p.text}-chevron`);
       if (overlaps(readout, p.rect)) violations.push(`readout-${p.text}`);
     }
     const capsule = root.querySelector('.browse-capsule').getBoundingClientRect();
     if (Math.abs(clip.top - (capsule.bottom + 56)) > 1.1) violations.push('wrong-road-viewport');
     return { mode: root.dataset.mapMode, distance: Number(root.querySelector('[role=slider]').getAttribute('aria-valuenow')),
-      readoutTop: readout.top, markerVisible, pills: pills.length, fallbackPills: pills.filter(p => p.fallback).length, violations };
+      readoutTop: readout.top, markerVisible, pills: pills.length, fallbackPills: pills.filter(p => p.fallback).length, overlapPills: pills.filter(p => p.fallback === 'overlap').length, violations };
 }

@@ -25,7 +25,12 @@ export default function SearchBox({ onRoad, onPlace, onOpenChange }) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
   const close = () => { setQuery(''); setResult(null); input.current?.blur(); };
-  const roads = result?.roads || [], places = result?.places || [];
+  // v1 polish (F5 QA N2): sections that round to 0.0 mi are noise in a group; hide them,
+  // keeping road order (a group never loses all its sections).
+  const roads = (result?.roads || []).map(group => {
+    const kept = group.sections.filter(section => !(section.length_mi < 0.05));
+    return { ...group, sections: kept.length ? kept : group.sections.slice(0, 1) };
+  }), places = result?.places || [];
   // Places lead unless a road name or route ref matches the query exactly ("Million Dollar
   // Highway", "CO-72"): for "Ouray, CO" the town must not sit under ten fuzzy road names.
   const compact = value => (value || '').toLowerCase().replace(/[\s-]/g, '');

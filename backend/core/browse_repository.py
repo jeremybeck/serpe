@@ -223,25 +223,34 @@ SUGGESTION_BUDGET_MS = 300
 
 
 def _serving_suggestion(conn,filters):
-    low=filters['zoom']<=LOW_ZOOM;candidates=[];start=time.monotonic()
+    low=filters['zoom']<=LOW_ZOOM;candidates=[];start=time.monotonic();relaxable=[];answered=set()
     for key,value,label in SUGGESTIONS:
         if filters.get(key,value)==value:continue
+        relaxable.append((key,value,label))
         remaining=int(SUGGESTION_BUDGET_MS-(time.monotonic()-start)*1000)
-        if remaining<20:break
+        if remaining<20:continue  # out of budget: keep listing what could be relaxed
         savepoint=conn.begin_nested()
         try:
             # Serial plain index scans honour the timeout promptly; a parallel GiST bitmap
             # build does not (measured: a 300 ms timeout took ~1.8 s to cancel).
             conn.execute(text(f"set local statement_timeout={remaining}; set local enable_bitmapscan=off; set local max_parallel_workers_per_gather=0"))
             n=_serving_count(conn,{**filters,key:value},low)
-            savepoint.commit()
+            savepoint.commit();answered.add(key)
         except DBAPIError as exc:
             savepoint.rollback()
             if '57014' not in (getattr(exc.orig,'sqlstate',None),getattr(exc.orig,'pgcode',None)):raise  # only a cancelled probe is skipped
             continue
         if n:candidates.append((n,{'filter':key,'value':value,'count':n,'label':label}))
     conn.execute(text('set local statement_timeout to default; set local enable_bitmapscan to default; set local max_parallel_workers_per_gather to default'))
-    return max(candidates,key=lambda r:r[0])[1] if candidates else None
+    if candidates:return max(candidates,key=lambda r:r[0])[1]
+    # v1 polish (F5 QA N3): on a cold cache every probe can run out of budget. The one-tap
+    # fix must still appear, so offer the first relaxable filter (priority order) whose
+    # probe didn't answer, without a count. A probe that answered zero rules its filter out.
+    unanswered=[r for r in relaxable if r[0] not in answered]
+    if unanswered:
+        key,value,label=unanswered[0]
+        return {'filter':key,'value':value,'count':None,'label':label}
+    return None
 
 
 # F5: the loosest length suggestion is 2 mi, the shortest Length the app offers. "Any
@@ -362,33 +371,65 @@ def _serving_search(conn,params,route_query,mode):
     aggregate only those stretches' matching sections."""
     normalized="regexp_replace(b.ref,'[ -]','','g')"
     literal='b.road_name ilike :pattern or b.ref ilike :pattern'
-    exact=['lower(b.road_name)=lower(:q)','lower(b.ref)=lower(:q)']
+    # Rank 0: the road's ref IS the query ("US 34" for "US-34"); rank 1: its ref list
+    # carries it ("IA 27;…;US 34"). Both are ordered by matched length, below.
+    exact_ref=[(0,'lower(b.ref)=lower(:q)')]
     if route_query:
         literal+=f' or {normalized} ilike :compact_pattern'
-        exact.append(f"{normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';'))")
-    # Exact names and refs come twistiest-first straight from the (name, rank)
-    # and (ref, rank) indexes. Prefix/substring tiers stop at the cap in index
-    # order: ordering them would fetch every common-name match, which is the
-    # cost being removed.
-    tiers=[*((0,clause,'order by b.rank_pos') for clause in exact),
-           (1,'lower(b.road_name) like lower(:prefix) or lower(b.ref) like lower(:prefix)',''),
-           (2,literal,'')]
-    candidates=' union all '.join(f'(select b.parent_stretch_id,{rank} as rank,b.peak_density from road_browse b where {where} {order} limit :cap)'
+        exact_ref+=[(0,f"{normalized} ilike :compact_pattern and lower({normalized})=lower(:compact)"),
+                    (1,f"{normalized} ilike :compact_pattern and lower(:compact)=any(string_to_array(lower({normalized}),';'))")]
+    # v1 polish (F5 QA N1): an exact route ref ("CO-72", "US 550") names a road, so
+    # its tier comes first and is ordered by the stretch's matched length: the
+    # highway itself before in-town fragments that carry the same ref. Exact names
+    # follow, twistiest first. All exact tiers read the (ref, rank) and (name, rank)
+    # indexes; prefix/substring tiers stop at the cap in index order, as in A2.
+    tiers=[*((rank,clause,'order by b.rank_pos') for rank,clause in exact_ref),
+           (2,'lower(b.road_name)=lower(:q)','order by b.rank_pos'),
+           (3,'lower(b.road_name) like lower(:prefix) or lower(b.ref) like lower(:prefix)',''),
+           (4,literal,'')]
+    candidates=' union all '.join(f'(select b.parent_stretch_id,{rank} as rank,b.peak_density,b.length_mi from road_browse b where {where} {order} limit :cap)'
                                   for rank,where,order in tiers)
     aggregate='''select b.parent_stretch_id as id,min(b.title) as title,
           ST_AsGeoJSON(ST_Centroid(ST_Collect(b.center)))::json as center,
           jsonb_agg(jsonb_build_object('id',b.section_id,'title',b.title,'subtitle',b.subtitle,'ref',b.ref,
           'length_mi',b.length_mi,'label_step',b.label_step) order by b.path_index,b.section_index) as sections'''
     rows=conn.execute(text(f'''with c as ({candidates}),
-        top as (select parent_stretch_id,min(rank) as rank,max(peak_density) as peak from c group by parent_stretch_id
-          order by min(rank),max(peak_density) desc,parent_stretch_id limit 20)
+        top as (select parent_stretch_id,min(rank) as rank,max(peak_density) as peak,
+            case when min(rank)<=1 then sum(length_mi) filter (where rank<=1) end as ref_length from c group by parent_stretch_id
+          order by min(rank),ref_length desc nulls last,max(peak_density) desc,parent_stretch_id limit 20)
         {aggregate} from top join road_browse b on b.parent_stretch_id=top.parent_stretch_id where ({literal})
-        group by b.parent_stretch_id order by min(top.rank),max(top.peak) desc,min(b.title),b.parent_stretch_id'''),
+        group by b.parent_stretch_id order by min(top.rank),max(top.ref_length) desc nulls last,max(top.peak) desc,min(b.title),b.parent_stretch_id'''),
         {**params,'cap':SEARCH_CAP}).all()
     if not rows and mode:
-        similarity="greatest(similarity(b.road_name,:q),similarity(coalesce(b.ref,''),:q))"
-        rows=conn.execute(text(f'''{aggregate} from road_browse b where (b.road_name % :q or b.ref % :q)
-          group by b.parent_stretch_id order by max({similarity}) desc,min(b.title),b.parent_stretch_id limit 20'''),params).all()
+        rows=_fuzzy_fallback(conn,f'''{aggregate} from road_browse b where :q <% b.road_name
+          group by b.parent_stretch_id order by max(similarity(:q,b.road_name)) desc,max(word_similarity(:q,b.road_name)) desc,min(b.title),b.parent_stretch_id limit 20''',params)
+    return rows
+
+
+# v1 polish (orch ruling on QA N1): a query no tier matches falls back to fuzzy names.
+# On the capped full-US DB that scan took 2.6-4.5 s ("WA-20"), holding the API's one
+# worker. It is now index-bound (name trigram GIN only, word similarity >= 0.7, which
+# keeps typos such as "Lokout Moutain Road" (0.71) and partial names such as "Peak to
+# Peak" -> "Peak-to-Peak Highway" (1.0)), ranked by whole-name similarity so the
+# closest name leads, and budgeted; a fallback that runs out returns
+# no roads, and the search response still carries places.
+FUZZY_FLOOR = 0.7
+FUZZY_BUDGET_MS = 400
+
+
+def _fuzzy_fallback(conn,sql,params):
+    savepoint=conn.begin_nested()
+    try:
+        conn.execute(text(f'set local statement_timeout={FUZZY_BUDGET_MS}; set local pg_trgm.word_similarity_threshold={FUZZY_FLOOR};'
+                          ' set local max_parallel_workers_per_gather=0'))
+        rows=conn.execute(text(sql),params).all()
+        savepoint.commit()
+    except DBAPIError as exc:
+        savepoint.rollback()
+        if '57014' not in (getattr(exc.orig,'sqlstate',None),getattr(exc.orig,'pgcode',None)):raise
+        rows=[]
+    conn.execute(text('set local statement_timeout to default; set local pg_trgm.word_similarity_threshold to default;'
+                      ' set local max_parallel_workers_per_gather to default'))
     return rows
 
 
@@ -427,9 +468,7 @@ def search_roads(query):
             statement=text(select+'('+literal+') group by s.parent_stretch_id order by min('+rank+'),min(s.title),s.parent_stretch_id limit 20')
             rows=conn.execute(statement,params).all()
         if not rows and mode and not serving(conn):
-            similarity="greatest(similarity(s.road_name,:q),similarity(coalesce(s.ref,''),:q))"
-            statement=text(select+'(s.road_name % :q or s.ref % :q) group by s.parent_stretch_id order by max('+similarity+') desc,min(s.title),s.parent_stretch_id limit 20')
-            rows=conn.execute(statement,params).all()
+            rows=_fuzzy_fallback(conn,select+':q <% s.road_name group by s.parent_stretch_id order by max(similarity(:q,s.road_name)) desc,max(word_similarity(:q,s.road_name)) desc,min(s.title),s.parent_stretch_id limit 20',params)
         results=[]
         for r in rows:
             for section in r.sections:

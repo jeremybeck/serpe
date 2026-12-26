@@ -31,14 +31,20 @@ export function filterParams(filters, origin) {
   const classes = roadClasses(filters);
   if (classes) params.road_type = classes.join(',');
   if (filters.lanes2) params.lanes_2plus = 1;
-  if (filters.driveMin && origin) { params.max_away_min = filters.driveMin; params.origin = origin.map(v => v.toFixed(5)).join(','); }
+  // Privacy (orch decision): the drive-time origin leaves the device rounded to 2 decimals (~1 km).
+  if (filters.driveMin && origin) { params.max_away_min = filters.driveMin; params.origin = origin.map(v => v.toFixed(2)).join(','); }
   return params;
 }
 
-/** The badge on the filter button counts the active filters, as the prototype does (2 at defaults). */
+/**
+ * The filter badge (Design ruling 2026-12-23, README §0 at 6499101): count only filters
+ * changed from the defaults (Paved on, Flowing+, nothing else set); no badge at the
+ * defaults; each control counts once; Hide urban isn't counted when Road type is County
+ * or State highways, where it can't change the result.
+ */
 export function activeFilterCount(filters) {
-  return Number(filters.paved) + Number(filters.minimum > 1) + Number(filters.minLen !== DEFAULT_FILTERS.minLen) /* length always has a floor; the badge counts a change from 5 mi */ + Number(filters.driveMin > 0)
-    + Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban);
+  return Number(!filters.paved) + Number(filters.minimum !== DEFAULT_FILTERS.minimum) + Number(filters.minLen !== DEFAULT_FILTERS.minLen)
+    + Number(filters.driveMin > 0) + Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban && filters.roadType === 'any');
 }
 export const moreFilterCount = filters => Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban);
 
