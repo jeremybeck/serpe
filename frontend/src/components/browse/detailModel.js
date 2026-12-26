@@ -4,7 +4,7 @@
 import { SCALE } from './roadStyle';
 
 export const DETAIL_FRACTION = .445; // 376 px at 844 (VISUAL.md §7, restyle 1.2)
-export const DETAIL_MIN_PX = 340;    // keeps the best-stretch bracket above the footer at 360×740
+export const DETAIL_MIN_PX = 360;    // keeps the ribbon, bracket and Best row above the footer at 360×740 (F4a 48 px scrub zone)
 export const SHEET_FOOTER = 80;
 export const TOOL_CLEARANCE = 64 + 16; // locate/scale controls and Start/End pill clearance (prototype fit)
 export const detailHeight = viewport => Math.round(Math.max(DETAIL_MIN_PX, viewport * DETAIL_FRACTION));
@@ -178,9 +178,26 @@ export function placeEndPills(points, area) {
         }
       }
     }
+    // Last resort (F3 QA N2: the perpendicular search found no room on 2 of 96 real roads):
+    // keep the no-overlap rule but relax the road clearance from 26 px to 21 px (above the
+    // 12 px occlusion buffer and the rotated 28 px chevron's ~20 px half-extent, since the
+    // chevron rides the road), then try rings around the end in 16 directions.
+    if (!chosen) chosen = ringPlacement(points, p, area, labels, end);
     if (chosen) labels.push(chosen);
   }
   return labels;
+}
+function ringPlacement(points, p, area, labels, end) {
+  for (let radius = 48; radius <= 320; radius += 8) { // 48: clear of the rotated chevron at the road end
+    for (let k = 0; k < 16; k++) {
+      const angle = k * Math.PI / 8, cx = p.x + Math.cos(angle) * radius, cy = p.y + Math.sin(angle) * radius;
+      const rect = { left: cx - 26, right: cx + 26, top: cy - 12, bottom: cy + 12 };
+      if (rect.left < area.left || rect.right > area.right || rect.top < area.top || rect.bottom > area.bottom) continue;
+      if (hitsRoad(points, rect, 21) || labels.some(label => overlaps(label.rect, rect, 4))) continue;
+      return { text: end ? 'End' : 'Start', rect, offset: Math.round(radius), fallback: true };
+    }
+  }
+  return null;
 }
 
 // SVG dash offsets reveal consecutive coloured runs in one continuous timeline;
@@ -212,3 +229,60 @@ export function drawRoad(container, duration, done) {
   frame = requestAnimationFrame(step);
   return clean;
 }
+
+// ----- F4a: scrubbing along the road (prototype model.js / serpe12-model.js / serpe13-motion.js) -----
+const RAD = Math.PI / 180;
+function haversine([lat1, lng1], [lat2, lng2]) {
+  const a = Math.sin((lat2 - lat1) * RAD / 2) ** 2 + Math.cos(lat1 * RAD) * Math.cos(lat2 * RAD) * Math.sin((lng2 - lng1) * RAD / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+/**
+ * The road as one polyline with cumulative distances in the API's metres
+ * (display runs and the best stretch are measured along scored_length_m), so a
+ * ribbon position and a map position always agree.
+ */
+export function roadTrack(road) {
+  const points = detailLines(road?.geometry).flat();
+  if (points.length < 2) return null;
+  const raw = [0];
+  for (let i = 1; i < points.length; i++) raw.push(raw[i - 1] + haversine(points[i - 1], points[i]));
+  const total = raw.at(-1) || 1, length = road.scored_length_m || total;
+  const runs = (road.display_runs || []).filter(([a, b, bucket]) => b > a && SCALE[bucket - 1]).map(([start, end, step], i) => ({ start, end, step,
+    points: road.heatmap_segments?.[i]?.bucket === step && road.heatmap_segments[i].coordinates?.length > 1 ? road.heatmap_segments[i].coordinates : null }));
+  return { points, distances: raw.map(d => d / total * length), length, runs };
+}
+function vertexBefore(track, distance) {
+  let lo = 0, hi = track.distances.length - 1;
+  while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (track.distances[mid] <= distance) lo = mid; else hi = mid; }
+  return [lo, hi];
+}
+export function pointAt(track, distance) {
+  const value = Math.max(0, Math.min(distance, track.length)), [lo, hi] = vertexBefore(track, value);
+  const span = track.distances[hi] - track.distances[lo], ratio = span ? (value - track.distances[lo]) / span : 0;
+  return track.points[lo].map((v, i) => v + (track.points[hi][i] - v) * ratio);
+}
+/** Compass bearing (degrees) of the road at a distance, from points 20 m either side. */
+export function headingAt(track, distance) {
+  const [lat1, lng1] = pointAt(track, Math.max(0, distance - 20)), [lat2, lng2] = pointAt(track, Math.min(track.length, distance + 20));
+  const delta = (lng2 - lng1) * RAD, a = lat1 * RAD, b = lat2 * RAD;
+  return (Math.atan2(Math.sin(delta) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(delta)) / RAD + 360) % 360;
+}
+/** The display run under a distance: its step and the map points to brighten. */
+export function segmentAt(track, distance) {
+  const value = Math.max(0, Math.min(distance, track.length));
+  let index = track.runs.findIndex(run => value >= run.start && value < run.end);
+  if (index < 0) index = value >= track.length ? track.runs.length - 1 : 0;
+  const run = track.runs[index];
+  if (!run) return null;
+  const points = run.points || [pointAt(track, run.start), ...track.points.filter((_, i) => track.distances[i] > run.start && track.distances[i] < run.end), pointAt(track, run.end)];
+  return { index, step: run.step, points };
+}
+export function bestStretchPoints(track, road) {
+  const start = road?.best_stretch?.start_m, end = road?.best_stretch?.end_m;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return track.points;
+  return [pointAt(track, start), ...track.points.filter((_, i) => track.distances[i] > start && track.distances[i] < end), pointAt(track, end)];
+}
+export const readoutText = (track, distance) => {
+  const segment = segmentAt(track, distance);
+  return segment ? `Mile ${miles(distance)} · ${SCALE[segment.step - 1].label}` : `Mile ${miles(distance)}`;
+};

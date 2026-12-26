@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  testDir:'./e2e',testMatch:'detail.spec.js',workers:1,reporter:'list',forbidOnly:!!process.env.CI,
+  testDir:'./e2e',testMatch:/(detail|hero)\.spec\.js/,workers:1,reporter:'list',forbidOnly:!!process.env.CI,
   use:{baseURL:'http://127.0.0.1:3119',trace:'retain-on-failure',screenshot:'only-on-failure'},
   projects:[
     {name:'390x844',use:{viewport:{width:390,height:844}}},

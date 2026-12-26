@@ -28,7 +28,9 @@ async function setup(page, { roads = list, details = DETAILS } = {}) {
   });
 }
 const shell = page => page.locator('.browse-shell');
-async function arrived(page) {
+/** Waits for this road's own fit and draw-in (F3 QA N1: never the previous road's ready state). */
+async function arrived(page, road) {
+  await expect(shell(page)).toHaveAttribute('data-arrived', road.id, { timeout: 10000 });
   await expect(shell(page)).toHaveAttribute('data-detail-status', 'ready');
   await expect(shell(page)).toHaveAttribute('data-arrival', 'ready', { timeout: 10000 });
   await expect(shell(page)).toHaveAttribute('data-reveal', '1');
@@ -53,7 +55,7 @@ test('B5 selecting from the list opens Detail with the whole road, ribbon bracke
   await setup(page); await page.goto('/');
   await expect(page.getByRole('heading', { name: '24 roads in view' })).toBeVisible();
   await page.getByRole('button', { name: 'Lookout Mountain Road, Technical' }).click();
-  await arrived(page);
+  await arrived(page, lookout);
   const url = new URL(page.url());
   expect(url.pathname).toBe(path(lookout));
   expect(url.searchParams.get('name')).toBe('Lookout Mountain Road');
@@ -68,7 +70,7 @@ test('B5 selecting from the list opens Detail with the whole road, ribbon bracke
   if (info.project.name !== 'desktop') {
     await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
     const sheetTop = (await page.locator('.browse-sheet').boundingBox()).y;
-    expect(Math.round(page.viewportSize().height - sheetTop)).toBe(Math.round(Math.max(340, page.viewportSize().height * .445)));
+    expect(Math.round(page.viewportSize().height - sheetTop)).toBe(Math.round(Math.max(360, page.viewportSize().height * .445)));
     // VISUAL.md §7 follow-up: the best-stretch bracket and its label are visible at Detail without dragging.
     const footer = await page.locator('.browse-detail-actions').boundingBox();
     for (const selector of ['.browse-best-bracket', '.browse-best-label', '.browse-ribbon-paint']) {
@@ -124,20 +126,20 @@ test('B6 tapping a road line opens it; overlapping lines ask "Which road?"', asy
   await expect(chooser.getByRole('button')).toHaveCount(3); // the two roads + Cancel
   await page.screenshot({ path: info.outputPath('which-road.png') });
   await chooser.getByRole('button', { name: /Lookout Mountain Road/ }).click();
-  await arrived(page);
+  await arrived(page, lookout);
   await expect(page.locator('.browse-detail-card h1')).toHaveText('Lookout Mountain Road');
   // A single road under the finger opens directly, without the chooser.
   await page.unroute('**/api/roads?*'); await page.route('**/api/roads?*', route => route.fulfill({ json: list }));
   await page.goto('/'); await expect(shell(page)).toHaveAttribute('aria-busy', 'false');
   vertex = await lookoutVertex(page);
   await page.mouse.click(vertex.x, vertex.y);
-  await arrived(page);
+  await arrived(page, lookout);
   await expect(page.getByRole('dialog', { name: 'Which road?' })).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe(path(lookout));
 });
 
 test('B8 Open in Maps offers Google, Apple and Waze directions to the start of the road', async ({ page }) => {
-  await setup(page); await page.goto(path(lookout)); await arrived(page);
+  await setup(page); await page.goto(path(lookout)); await arrived(page, lookout);
   await page.getByRole('button', { name: 'Open in Maps' }).click();
   const picker = page.getByRole('dialog', { name: 'Directions to the start' });
   await expect(picker).toBeVisible();
@@ -154,13 +156,13 @@ test('B8 Open in Maps offers Google, Apple and Waze directions to the start of t
 test('B8 Save is local and Share carries name and center', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await setup(page); await page.addInitScript(() => { delete Navigator.prototype.share; });
-  await page.goto(path(lookout)); await arrived(page);
+  await page.goto(path(lookout)); await arrived(page, lookout);
   const save = page.getByRole('button', { name: 'Save road' });
   await save.click();
   await expect(page.getByRole('button', { name: 'Remove from saved roads' })).toHaveAttribute('aria-pressed', 'true');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('serpe.savedRoads.v1')));
   expect(saved).toEqual([expect.objectContaining({ id: lookout.id, name: 'Lookout Mountain Road', center: lookout.center })]);
-  await page.reload(); await arrived(page);
+  await page.reload(); await arrived(page, lookout);
   await expect(page.getByRole('button', { name: 'Remove from saved roads' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Share road' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Link copied.' })).toBeVisible();
@@ -171,36 +173,36 @@ test('B8 Save is local and Share carries name and center', async ({ page, contex
 
 test('deep link round trip: open, reload, back to the list and forward again', async ({ page }) => {
   await setup(page);
-  await page.goto(`${path(lookout)}?name=Lookout%20Mountain%20Road&center=-105.24146,39.73678`); await arrived(page);
-  await page.reload(); await arrived(page);
+  await page.goto(`${path(lookout)}?name=Lookout%20Mountain%20Road&center=-105.24146,39.73678`); await arrived(page, lookout);
+  await page.reload(); await arrived(page, lookout);
   await expect(page.locator('.browse-detail-card h1')).toHaveText('Lookout Mountain Road');
   await page.getByRole('button', { name: 'Back to road list' }).click();
   expect(new URL(page.url()).pathname).toBe('/');
   await expect(page.getByRole('heading', { name: '24 roads in view' })).toBeVisible();
   await expect(page.locator(`.browse-road-row[data-road-id="${lookout.id}"]`)).toHaveAttribute('data-last-selected', 'true');
-  await page.goBack(); await arrived(page);
+  await page.goBack(); await arrived(page, lookout);
   await expect(page.locator('.browse-detail-card h1')).toHaveText('Lookout Mountain Road');
   await page.goForward(); await expect(page.getByRole('heading', { name: '24 roads in view' })).toBeVisible();
 });
 
 test('Continues links walk the split Trail Ridge Road (Larimer ↔ Grand)', async ({ page }, info) => {
-  await setup(page); await page.goto(path(trail1)); await arrived(page);
+  await setup(page); await page.goto(path(trail1)); await arrived(page, trail1);
   await expect(page.locator('.browse-detail-sub')).toHaveText('US-34 · Larimer Co., CO');
   if (info.project.name !== 'desktop') { await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp'); await expect(shell(page)).toHaveAttribute('data-detent', 'full'); }
   await expect(page.locator('.browse-continues button')).toHaveCount(1);
   await page.getByRole('button', { name: /Continues into.*Grand Co\., CO/ }).click();
-  await arrived(page);
+  await arrived(page, trail2);
   expect(new URL(page.url()).pathname).toBe(path(trail2));
   await expect(page.locator('.browse-detail-sub')).toHaveText('US-34 · Grand Co., CO');
   if (info.project.name !== 'desktop') { await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp'); }
   await page.getByRole('button', { name: /Continues from.*Larimer Co\., CO/ }).click();
-  await arrived(page);
+  await arrived(page, trail1);
   expect(new URL(page.url()).pathname).toBe(path(trail1));
 });
 
 for (const road of [lookout, trail1, trail2, million]) {
   test(`whole-road visibility: every vertex of ${road.title} (${road.subtitle}) is on screen`, async ({ page }, info) => {
-    await setup(page); await page.goto(path(road)); await arrived(page);
+    await setup(page); await page.goto(path(road)); await arrived(page, road);
     const report = await vertexReport(page, road);
     expect(report.vertices).toBeGreaterThan(100);
     expect(report.outside, JSON.stringify(report)).toBe(0);
@@ -211,7 +213,7 @@ for (const road of [lookout, trail1, trail2, million]) {
 test('arrival: fit, then a 700 ms draw-in with the ribbon in sync', async ({ page }) => {
   await setup(page); await page.goto('/');
   await page.getByRole('button', { name: 'Lookout Mountain Road, Technical' }).click();
-  await arrived(page);
+  await arrived(page, lookout);
   const arrivals = await page.evaluate(() => window.arrivals.map(a => a.value));
   expect(arrivals.slice(-3)).toEqual(['fitting', 'drawing', 'ready']);
   const times = await page.evaluate(() => window.arrivals.slice(-2).map(a => a.at));
@@ -222,7 +224,7 @@ test('reduced motion shows the end state instantly', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page); await page.goto('/');
   await page.getByRole('button', { name: 'Lookout Mountain Road, Technical' }).click();
-  await arrived(page);
+  await arrived(page, lookout);
   const arrivals = await page.evaluate(() => window.arrivals.map(a => a.value));
   expect(arrivals).not.toContain('fitting'); expect(arrivals).not.toContain('drawing');
   expect(await page.locator('.browse-ribbon-paint').evaluate(el => getComputedStyle(el).clipPath)).toBe('none');
@@ -237,7 +239,7 @@ test('stale links use the nearest same-name hint (A1 ruling)', async ({ page }, 
   await expect(page.getByRole('heading', { name: 'Road not found' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('stale-hint.png') });
   await page.getByRole('button', { name: /Lookout Mountain Road.*Jefferson Co\., CO/ }).click();
-  await arrived(page);
+  await arrived(page, lookout);
   expect(new URL(page.url()).pathname).toBe(path(lookout));
   await page.goto('/road/retired-section');
   await expect(page.getByText("This road isn't in Serpe's current road data.")).toBeVisible();

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
 import { Navigation, Share, Heart, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SCALE } from './roadStyle';
@@ -13,15 +13,43 @@ export function Step({ step, small }) {
   return <span className={`browse-step${small ? ' browse-step-small' : ''}`} data-step={step} style={{ background: scale.color, color: step < 3 ? '#111114' : '#fff' }}>{step}</span>;
 }
 
-/** Static F3 ribbon: display runs, the best-stretch bracket and its label. Scrubbing is F4a. */
-function Ribbon({ road }) {
-  const best = bestStretch(road);
-  return <div className="browse-ribbon-block">
-    <div className="browse-ribbon" role="img" aria-label={`Twistiness along ${road.title}${best ? `; ${best.label} mi` : ''}`}>
+/**
+ * F4a ribbon: display runs over the scored length, the best-stretch bracket and a
+ * scrub thumb. A 48 px zone isolated from sheet gestures (data-base-ui-swipe-ignore
+ * plus stopPropagation); drag, tap-to-jump, arrows (100 m), Home and End.
+ */
+function Ribbon({ road, scrub }) {
+  const best = bestStretch(road), dragging = useRef(false);
+  const length = scrub?.track?.length || road.scored_length_m || 0, distance = scrub?.distance ?? 0;
+  const pct = length ? distance / length * 100 : 0;
+  function update(event) {
+    const box = event.currentTarget.getBoundingClientRect();
+    scrub?.change(Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * length);
+  }
+  return <div className="browse-ribbon-block" data-base-ui-swipe-ignore="" data-ribbon="true">
+    <div className="browse-ribbon" role="slider" tabIndex={0} aria-label={`Distance along ${road.title}`}
+      aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(distance)}
+      aria-valuetext={`${scrub?.readout || ''} along ${road.title}`}
+      onPointerDown={event => { event.stopPropagation(); dragging.current = true; event.currentTarget.setPointerCapture?.(event.pointerId); update(event); }}
+      onPointerMove={event => { if (dragging.current) { event.stopPropagation(); update(event); } }}
+      onPointerUp={event => { dragging.current = false; event.stopPropagation(); }}
+      onPointerCancel={() => { dragging.current = false; }}
+      onKeyDown={event => {
+        const delta = { ArrowRight: 100, ArrowUp: 100, ArrowLeft: -100, ArrowDown: -100 }[event.key];
+        if (delta === undefined && event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault(); event.stopPropagation();
+        // Step from the target, not the gliding display value, so held or repeated keys add up.
+        const target = scrub?.target ?? distance;
+        scrub?.change(event.key === 'Home' ? 0 : event.key === 'End' ? length : Math.max(0, Math.min(length, target + delta)));
+      }}>
       <div className="browse-ribbon-paint" style={{ background: ribbonGradient(road) }} />
       {best && <i className="browse-best-bracket" aria-hidden="true" style={{ left: `${best.left}%`, width: `${best.width}%` }} />}
+      <i className="browse-ribbon-cursor" aria-hidden="true" style={{ left: `${pct}%` }} />
+      <span className="browse-thumb-label" aria-hidden="true" style={{ left: `clamp(24px,${pct}%,calc(100% - 24px))` }}>{(distance / 1609.344).toFixed(1)} mi</span>
     </div>
-    {best && <p className="browse-best-label"><span aria-hidden="true">⌜ </span>{best.label} mi</p>}
+    {best && <button className="browse-best" data-base-ui-swipe-ignore="" aria-pressed={scrub?.bestView || false} onClick={() => scrub?.onBest()}>
+      <span className="browse-best-label"><span aria-hidden="true">⌜ </span>{best.label} mi</span><span aria-hidden="true">↗</span>
+    </button>}
   </div>;
 }
 
@@ -63,7 +91,7 @@ function Missing({ missing, onOpen, onBack }) {
  * The detail face: header (title, subtitle, score row, ribbon) above the fold,
  * stats, attributes, Continues and "Why this score" below it.
  */
-export function RoadDetailBody({ selection, onBack, onOpen, onRetry }) {
+export function RoadDetailBody({ selection, onBack, onOpen, onRetry, scrub }) {
   const { road, summary, status, missing } = selection;
   const face = road || summary;
   return <div className="browse-detail" data-status={status}>
@@ -79,7 +107,7 @@ export function RoadDetailBody({ selection, onBack, onOpen, onRetry }) {
         <span>{SCALE[face?.label_step - 1]?.label || ''}</span>
         <b className="browse-big-score">{score(face?.peak_density)}</b>
       </div>
-      {road ? <Ribbon road={road} /> : <div className="browse-ribbon-block browse-ribbon-pending" aria-hidden="true" />}
+      {road ? <Ribbon road={road} scrub={scrub} /> : <div className="browse-ribbon-block browse-ribbon-pending" aria-hidden="true" />}
       {status === 'error' && <p className="browse-notice-inline" role="alert">Road details could not be loaded. <button onClick={onRetry}>Retry</button></p>}
       {road && <div className="browse-detail-more">
         <div className="browse-stats">

@@ -11,7 +11,9 @@ import { FRONT_RANGE, READOUT_BAND_HEIGHT, SCALE, roadPositions, roadStyle } fro
 import { SerpeMark, Switchback } from './Brand';
 import RoadSheet from './RoadSheet';
 import { Step } from './RoadDetail';
-import { TOOL_CLEARANCE, detailHeight, detailLines, detailRuns, drawRoad, parseRoadLocation, placeEndPills, roadPath, roadsNear } from './detailModel';
+import { TOOL_CLEARANCE, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
+  pointAt, readoutText, roadPath, roadTrack, roadsNear, segmentAt } from './detailModel';
+import { RoadViewport, useGlidingDistance, useReadoutSpring, useReducedMotion } from './heroMotion';
 import './browse.css';
 
 // The selected road is drawn in SVG so its runs can draw in with dash offsets;
@@ -40,6 +42,9 @@ export default function BrowseShell({ coverage }) {
   const initialLink = useRef(parseRoadLocation(window.location));
   const [selection,setSelection] = useState(null), [chooser,setChooser] = useState(null), [lastSelected,setLastSelected] = useState(null);
   const [arrival,setArrival] = useState('ready'), [viewTick,setViewTick] = useState(0);
+  // F4a: scrub position (metres along the scored length), best-stretch focus and the step tick.
+  const [distance,setDistance] = useState(0), [bestView,setBestView] = useState(false), [tick,setTick] = useState(0);
+  const lastStep = useRef(null), reduced = useReducedMotion();
   const capsuleRef = useRef(null), arrivedRoad = useRef(null), drawCleanup = useRef(()=>{}), layout = useRef({});
   useEffect(()=>{
     if(!container)return;
@@ -161,8 +166,9 @@ export default function BrowseShell({ coverage }) {
     const capsule = capsuleRef.current?.getBoundingClientRect(), shell = container?.getBoundingClientRect();
     return (capsule && shell ? capsule.bottom - shell.top : 68) + READOUT_BAND_HEIGHT + 16;
   }, [container]);
-  const fitRoad = useCallback((road, after) => {
+  const fitRoad = useCallback((road, after, best=false) => {
     const map = mapRef.current, lines = detailLines(road.geometry);
+    setBestView(best);
     if (!map || !lines.length) { after?.(); return () => {}; }
     map.stop();
     let timeout, finished = false;
@@ -170,23 +176,39 @@ export default function BrowseShell({ coverage }) {
     if (after) map.once('moveend', finish);
     const reduced = reducedMotion(), { desktop:wide, sheetPx } = layout.current;
     const options = { paddingTopLeft:[24, mapTop()], paddingBottomRight:[24, (wide ? 0 : sheetPx) + 24 + TOOL_CLEARANCE], maxZoom:15, animate:!reduced, duration:.55 };
-    const bounds = L.latLngBounds(lines.flat());
+    const track = best ? roadTrack(road) : null;
+    const bounds = L.latLngBounds(track ? bestStretchPoints(track, road) : lines.flat());
     if (reduced) map.fitBounds(bounds, options); else map.flyToBounds(bounds, options);
     if (after) timeout = setTimeout(finish, reduced ? 0 : 900);
     return () => { finished = true; clearTimeout(timeout); map.off('moveend', finish); };
   }, [mapTop]);
   const selectedRoad = selection?.road || null;
+  const track = useMemo(() => roadTrack(selectedRoad), [selectedRoad]);
+  useEffect(() => { setDistance(0); setBestView(false); }, [selectedRoad?.id]);
+  const glidingDistance = useGlidingDistance(distance, selectedRoad?.id, reduced);
+  const activeSegment = track ? segmentAt(track, glidingDistance) : null;
+  const readout = track ? readoutText(track, glidingDistance) : '';
+  useEffect(() => {
+    const current = { id:selectedRoad?.id, step:activeSegment?.step };
+    if (lastStep.current?.id===current.id && lastStep.current?.step!==current.step && current.step && !reduced) {
+      setTick(value => value + 1);
+      if (typeof navigator.vibrate==='function') { try { navigator.vibrate(10); } catch { /* optional hardware feedback */ } }
+    }
+    lastStep.current = current;
+  }, [selectedRoad?.id, activeSegment?.step, reduced]);
   useEffect(() => {
     drawCleanup.current();
+    // data-arrived names the road whose fit and draw-in have finished (tests and tools wait on it).
+    if (container) delete container.dataset.arrived;
     if (!selectedRoad || !container) { arrivedRoad.current = null; setArrival('ready'); return; }
     if (!desktop && snap!=='detail') { setArrival('ready'); return; }
     const isNew = arrivedRoad.current!==selectedRoad.id; arrivedRoad.current = selectedRoad.id;
     if (!isNew || reducedMotion()) {
       container.style.setProperty('--serpe-reveal','100%'); container.dataset.reveal='1'; setArrival('ready');
-      return fitRoad(selectedRoad);
+      return fitRoad(selectedRoad, () => { container.dataset.arrived = selectedRoad.id; });
     }
     container.style.setProperty('--serpe-reveal','0%'); container.dataset.reveal='0'; setArrival('fitting');
-    const cleanup = fitRoad(selectedRoad, () => { setArrival('drawing'); drawCleanup.current = drawRoad(container, 700, () => setArrival('ready')); });
+    const cleanup = fitRoad(selectedRoad, () => { setArrival('drawing'); drawCleanup.current = drawRoad(container, 700, () => { setArrival('ready'); container.dataset.arrived = selectedRoad.id; }); });
     return () => { cleanup(); drawCleanup.current(); };
   }, [selectedRoad, snap, desktop, container, fitRoad]);
   const onTap = useCallback((map, point) => {
@@ -213,10 +235,21 @@ export default function BrowseShell({ coverage }) {
       .map(label => ({ ...label, rect:{ ...label.rect, left:label.rect.left+offset } }));
   // viewTick: recompute after every settled map move.
   }, [selectedRoad, viewTick, snap, desktop, arrival, sheetHeight, container, mapTop]);
+  // Heading chevron and readout: the camera stays still; only these follow the scrub.
+  const heroVisible = !!(track && mapRef.current && (desktop || snap==='detail'));
+  const mapLeft = heroVisible ? mapRef.current.getContainer().getBoundingClientRect().left - (container?.getBoundingClientRect().left || 0) : 0;
+  const shellWidth = container?.clientWidth || window.innerWidth;
+  const marker = heroVisible ? (() => { const p = mapRef.current.latLngToContainerPoint(pointAt(track, glidingDistance)); return { x:p.x+mapLeft, y:p.y }; })() : null;
+  const heading = track ? headingAt(track, glidingDistance) : 0;
+  const markerHidden = !marker || marker.y < mapTop()-1 || marker.y > height-(desktop?0:sheetHeight)-20 || marker.x < mapLeft || marker.x > shellWidth;
+  const readoutWidth = Math.min(210, shellWidth - mapLeft - 32);
+  const readoutTarget = Math.max(mapLeft+16, Math.min(shellWidth-16-readoutWidth, (marker?.x ?? (mapLeft+shellWidth)/2) - readoutWidth/2));
+  const readoutRef = useReadoutSpring(readoutTarget, reduced);
   const attributionLinks=<><a href="https://openfreemap.org">OpenFreeMap</a> · <a href="https://openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></>;
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
     data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
     data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
+    data-map-mode={bestView?'best':'whole'} data-distance={Math.round(glidingDistance)}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
@@ -240,10 +273,17 @@ export default function BrowseShell({ coverage }) {
           <Polyline positions={lines} interactive={false} pathOptions={{ ...common, className:'serpe-draw-casing', color:'#1F2328', weight:(style.weight||4)+3, opacity:.4*(style.opacity ?? 1) }} />
           {detailRuns(selectedRoad).map((run, i) => <Polyline key={i} positions={run.points} interactive={false}
             pathOptions={{ ...common, className:'serpe-draw-run', color:SCALE[run.step-1].color, weight:SCALE[run.step-1].weight }} />)}
+          {bestView && track && <Polyline positions={bestStretchPoints(track, selectedRoad)} interactive={false} eventHandlers={{ add:event => event.target.bringToBack() }}
+            pathOptions={{ renderer:svgRenderer, className:'serpe-best-highlight', color:'#14532D', weight:16, opacity:.22 }} />}
+          {activeSegment && <>
+            <Polyline positions={activeSegment.points} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-active-run', color:'#fff', weight:SCALE[activeSegment.step-1].weight+5, opacity:.85 }} />
+            <Polyline positions={activeSegment.points} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-active-run', color:SCALE[activeSegment.step-1].color, weight:SCALE[activeSegment.step-1].weight, opacity:1 }} />
+          </>}
           <CircleMarker center={lines[0][0]} radius={3} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-road-start', color:'#333', weight:1, fillColor:'#fff', fillOpacity:1 }} />
           <CircleMarker center={lines.at(-1).at(-1)} radius={3} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-road-end', color:'#333', weight:1, fillColor:'#fff', fillOpacity:1 }} />
         </React.Fragment>;
       })()}
+      <RoadViewport active={!!selectedRoad} top={mapTop()-4} bottom={height-(desktop?0:sheetHeight)-12} view={viewTick} />
     </MapContainer>
     <header className="browse-top">
       <div className="browse-capsule browse-glass" ref={capsuleRef}>
@@ -270,7 +310,21 @@ export default function BrowseShell({ coverage }) {
       <button className="browse-glass browse-locate" aria-label="Locate me" onClick={locate}><Navigation size={21} /></button>
       <button className="browse-glass" aria-label="Map attribution" aria-expanded={attribution} onClick={() => setAttribution(value => !value)}><Info size={19} /></button>
     </div>
-    {endPills.map(label => <span key={label.text} className="serpe-end-pill" data-end={label.text} data-offset={label.offset}
+    {heroVisible && <>
+      <svg className="serpe-heading-marker" aria-hidden="true" data-bearing={heading.toFixed(2)} width="28" height="28" viewBox="0 0 28 28"
+        style={{ display:markerHidden?'none':undefined, left:marker.x, top:marker.y, transform:`translate(-50%,-50%) rotate(${heading}deg)` }}>
+        <circle cx="14" cy="14" r="12" fill="#14532D" opacity=".15"/><circle cx="14" cy="14" r="9" fill="white" stroke="#14532D" strokeWidth="2"/><path d="m14 7 5 12-5-3-5 3Z" fill="#14532D"/>
+      </svg>
+      <div className="serpe-readout-band" style={{ top:mapTop()-READOUT_BAND_HEIGHT-16 }}>
+        <output ref={readoutRef} className="serpe-map-readout" aria-label={readout} style={{ top:6, width:readoutWidth }}>
+          <span>Mile {miles(glidingDistance)} ·</span>
+          <span key={tick} className="serpe-step-tick" data-tick={tick}>{activeSegment && <Step step={activeSegment.step} small />}</span>
+          <span>{activeSegment ? SCALE[activeSegment.step-1].label : ''}</span>
+        </output>
+      </div>
+      {bestView && <button className="serpe-whole-pill browse-glass" onClick={() => fitRoad(selectedRoad)}>Whole road</button>}
+    </>}
+    {endPills.map(label => <span key={label.text} className="serpe-end-pill" data-end={label.text} data-offset={label.offset} data-fallback={label.fallback||undefined}
       style={{ left:label.rect.left, top:label.rect.top }} aria-hidden="true">{label.text}</span>)}
     {chooser && <div className="browse-chooser" role="dialog" aria-modal="false" aria-labelledby="browse-chooser-title">
       <h2 id="browse-chooser-title">Which road?</h2>
@@ -283,7 +337,8 @@ export default function BrowseShell({ coverage }) {
       loading={loading} error={error} locationNote={locationNote} empty={empty} detailPx={detailPx}
       selection={selection} onSelect={openSummary} onBack={() => closeRoad()} lastSelected={lastSelected}
       onOpen={item => openRoad({ id:item.id, name:item.title||item.name, center:item.center||null }, null)}
-      onRetryDetail={() => setSelection(current => current && { ...current, status:'loading' })}/>
+      onRetryDetail={() => setSelection(current => current && { ...current, status:'loading' })}
+      scrub={track && { track, distance:glidingDistance, target:distance, change:setDistance, readout, bestView, onBest:() => fitRoad(selectedRoad, null, true) }}/>
     {!frozen&&!desktop&&<div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>}
   </main>;
 }
