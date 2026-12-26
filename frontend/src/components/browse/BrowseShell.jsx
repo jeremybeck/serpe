@@ -45,6 +45,9 @@ export default function BrowseShell({ coverage }) {
   // F4a: scrub position (metres along the scored length), best-stretch focus and the step tick.
   const [distance,setDistance] = useState(0), [bestView,setBestView] = useState(false), [tick,setTick] = useState(0);
   const lastStep = useRef(null), reduced = useReducedMotion();
+  // F4b: the roads a swipe walks through (the list the road was opened from), and
+  // prefetched neighbour details so the card that slides in is the real next road.
+  const [nav,setNav] = useState([]), detailCache = useRef(new Map()), [cacheTick,setCacheTick] = useState(0), arrivalMs = useRef(700);
   const capsuleRef = useRef(null), arrivedRoad = useRef(null), drawCleanup = useRef(()=>{}), layout = useRef({});
   useEffect(()=>{
     if(!container)return;
@@ -127,15 +130,19 @@ export default function BrowseShell({ coverage }) {
   useEffect(() => { if(!initialLink.current)locate();return()=>{++locationSequence.current;clearTimeout(locationTimer.current);}; }, [locate]);
 
   // ----- F3: selection, deep links and the whole-road arrival -----
-  const openRoad = useCallback((request, summary=null, history='push') => {
+  const openRoad = useCallback((request, summary=null, history='push', road=null) => {
     setChooser(null);
-    setSelection(current => current?.id===request.id&&current.status!=='error' ? current : { id:request.id, request, summary, road:null, status:'loading' });
+    setSelection(current => current?.id===request.id&&current.status!=='error' ? current
+      : { id:request.id, request, summary, road, status:road ? 'ready' : 'loading' });
     setSnap('detail');
     // Re-opening the road already shown (a second tap, the chooser) must not stack a duplicate history entry.
     if (history!=='none' && parseRoadLocation(window.location)?.id!==request.id) window.history[history==='replace'?'replaceState':'pushState']({ serpeRoad:request.id }, '',
       roadPath({ id:request.id, title:request.name, center:request.center }));
   }, []);
-  const openSummary = useCallback(road => openRoad({ id:road.id, name:road.title, center:road.center }, road), [openRoad]);
+  const openSummary = useCallback(road => {
+    setNav(layout.current.visible || []); arrivalMs.current = 700;
+    openRoad({ id:road.id, name:road.title, center:road.center }, road, 'push', detailCache.current.get(road.id) || null);
+  }, [openRoad]);
   const closeRoad = useCallback((history='push') => {
     setSelection(null);setChooser(null);setSnap(.45);
     if (history==='push') window.history.pushState({}, '', '/');
@@ -153,7 +160,7 @@ export default function BrowseShell({ coverage }) {
       if (controller.signal.aborted) return;
       setSelection(current => current?.id!==id ? current : result.missing ? { ...current, status:'missing', missing:result } : { ...current, status:'ready', road:result.road });
       if (result.road) {
-        setLastSelected(result.road.id);
+        setLastSelected(result.road.id); detailCache.current.set(result.road.id, result.road);
         // A bare stretch id resolves to its first section; keep the link canonical and self-describing.
         if (parseRoadLocation(window.location)?.id===id) window.history.replaceState({ serpeRoad:result.road.id }, '', roadPath(result.road));
       }
@@ -208,7 +215,8 @@ export default function BrowseShell({ coverage }) {
       return fitRoad(selectedRoad, () => { container.dataset.arrived = selectedRoad.id; });
     }
     container.style.setProperty('--serpe-reveal','0%'); container.dataset.reveal='0'; setArrival('fitting');
-    const cleanup = fitRoad(selectedRoad, () => { setArrival('drawing'); drawCleanup.current = drawRoad(container, 700, () => { setArrival('ready'); container.dataset.arrived = selectedRoad.id; }); });
+    const duration = arrivalMs.current; arrivalMs.current = 700; // 400 ms after a swipe, 700 ms otherwise
+    const cleanup = fitRoad(selectedRoad, () => { setArrival('drawing'); drawCleanup.current = drawRoad(container, duration, () => { setArrival('ready'); container.dataset.arrived = selectedRoad.id; }); });
     return () => { cleanup(); drawCleanup.current(); };
   }, [selectedRoad, snap, desktop, container, fitRoad]);
   const onTap = useCallback((map, point) => {
@@ -224,6 +232,38 @@ export default function BrowseShell({ coverage }) {
     {!outsideCoverage&&<button onClick={()=>{setPaved(false);setMinimum(1);}}>Show all surfaces and steps</button>}
     <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
   </div>;
+  // What a swipe walks. Opening from the list snapshots that list. A road opened from a
+  // deep link, Continues or a hint walks the visible list from its own place there, or
+  // joins its front when it isn't in view. A walk of one road is rebuilt as soon as more
+  // roads are visible: a cold deep link's detail usually arrives before the area list
+  // (F4b QA D1).
+  useEffect(() => {
+    const road = selection?.road;
+    if (!road) return;
+    const inNav = nav.some(item => item.id===road.id), others = visible.filter(item => item.id!==road.id);
+    if (inNav && !(nav.length <= 1 && others.length)) return;
+    setNav(visible.some(item => item.id===road.id) ? visible : [road, ...others]);
+  }, [selection?.road, visible, nav]);
+  const navIndex = selection ? nav.findIndex(item => item.id===selection.id) : -1;
+  const neighbour = offset => { const item = navIndex>=0 ? nav[navIndex+offset] : null; return item ? detailCache.current.get(item.id) || item : null; };
+  const prevRoad = neighbour(-1), nextRoad = neighbour(1);
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const item of [prevRoad, nextRoad]) {
+      if (!item || detailCache.current.has(item.id)) continue;
+      getRoadDetail({ id:item.id }, controller.signal).then(result => {
+        if (result.road) { detailCache.current.set(item.id, result.road); setCacheTick(value => value + 1); }
+      }).catch(() => { /* the neighbour keeps its list face */ });
+    }
+    return () => controller.abort();
+  }, [prevRoad?.id, nextRoad?.id]);
+  const commitSwipe = useCallback(direction => {
+    const target = nav[navIndex + direction];
+    if (!target) return;
+    arrivalMs.current = 400;
+    // Swiping replaces the history entry: Back still returns to the list.
+    openRoad({ id:target.id, name:target.title, center:target.center }, target, 'replace', detailCache.current.get(target.id) || null);
+  }, [nav, navIndex, openRoad]);
   const sheetHeight=snap==='peek'?64+bottomInset:snap===1?height-52:snap==='detail'?detailPx:height*.45;
   layout.current={ desktop, sheetPx:sheetHeight, visible, selectedId:selection?.id };
   const endPills = useMemo(() => {
@@ -338,6 +378,7 @@ export default function BrowseShell({ coverage }) {
       selection={selection} onSelect={openSummary} onBack={() => closeRoad()} lastSelected={lastSelected}
       onOpen={item => openRoad({ id:item.id, name:item.title||item.name, center:item.center||null }, null)}
       onRetryDetail={() => setSelection(current => current && { ...current, status:'loading' })}
+      carousel={{ index:navIndex, total:nav.length, prev:prevRoad, next:nextRoad, onCommit:commitSwipe, tick:cacheTick }}
       scrub={track && { track, distance:glidingDistance, target:distance, change:setDistance, readout, bestView, onBest:() => fitRoad(selectedRoad, null, true) }}/>
     {!frozen&&!desktop&&<div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>}
   </main>;

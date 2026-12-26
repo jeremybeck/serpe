@@ -89,7 +89,26 @@
 .browse-detail-body > .browse-sheet-scroll { padding-bottom:16px; }
 .browse-detail-nav { display:flex; align-items:center; min-height:44px; padding:0 8px; }
 .browse-shell .browse-list-button { display:flex; align-items:center; gap:2px; padding:0 8px; background:none; color:var(--color-serpe-accent); font-size:15px; }
-.browse-detail-card { padding:0 16px 8px; }
+/* F4b carousel (restyle 1.5): a real three-card track; neighbours peek 18 px each side. */
+.browse-carousel { padding:4px 0 16px; overflow:hidden; outline:none; touch-action:pan-y; -webkit-user-select:none; user-select:none; }
+@media (pointer:fine) { .browse-carousel { cursor:grab; } }
+.browse-carousel[data-dragging=true] { cursor:grabbing; }
+.browse-carousel[data-dragging=true] .browse-card-current .browse-ribbon { pointer-events:none; }
+.browse-track { display:flex; width:100%; gap:8px; transform:translateX(calc(-100% + 70px + var(--browse-swipe,0px))); will-change:transform; }
+.browse-detail-card { flex:0 0 calc(100% - 52px); min-width:0; padding:8px 12px 16px; border-radius:20px; background:var(--color-serpe-surface); border:1px solid rgba(60,60,67,.16); }
+.browse-card-current { box-shadow:0 2px 8px #00000012; cursor:auto; }
+.browse-card-neighbor { overflow:hidden; box-shadow:0 3px 12px #00000024; pointer-events:none; }
+.browse-card-empty { visibility:hidden; }
+.browse-ribbon-static { cursor:default; }
+.browse-best-static { margin:0; font-size:13px; line-height:18px; color:var(--color-serpe-secondary); }
+.browse-detail-nav { justify-content:space-between; }
+.browse-paging { display:flex; align-items:center; }
+.browse-shell .browse-paging button { width:44px; display:grid; place-items:center; background:none; color:var(--color-serpe-ink); }
+.browse-shell .browse-paging button:disabled { opacity:.3; }
+.browse-counter { font-size:13px; font-weight:600; color:var(--color-serpe-accent); background:var(--color-serpe-tint); border-radius:20px; padding:5px 12px; }
+@keyframes browse-fade { from { opacity:0; } to { opacity:1; } }
+/* Reduced motion replaces the slide with a 150 ms crossfade (no movement). */
+@media (prefers-reduced-motion:reduce) { .browse-shell .browse-track[data-fade] .browse-card-current { animation:browse-fade 150ms linear !important; } }
 .browse-detail-card h1,.browse-detail-missing h1 { margin:0; font:600 28px/32px var(--font-serpe-display); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .browse-detail-sub { margin:2px 0 0; font-size:13px; line-height:18px; color:var(--color-serpe-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .browse-score-row { display:flex; align-items:center; gap:10px; min-height:40px; margin:6px 0 2px; }

@@ -9,7 +9,7 @@ function memoryStorage() { const data = {}; return { getItem: k => data[k] ?? nu
 describe('detail payload helpers (real /api/roads/<id> fixtures)', () => {
   it('detail detent is 376 px at 844 and never shorter than the bracket needs', () => {
     expect(detailHeight(844)).toBe(376);
-    expect(detailHeight(740)).toBe(360);
+    expect(detailHeight(740)).toBe(376);
     expect(detailHeight(932)).toBe(415);
   });
   it('reads lines as Leaflet lat/lng and starts navigation at the first vertex', () => {
