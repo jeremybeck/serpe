@@ -199,6 +199,10 @@ backend/cache/
 *.pkl
 *.json
 !backend/fixtures/surface_colorado.json
+!backend/fixtures/score_prototype.json
+!backend/fixtures/score_calibration.json
+!backend/pipeline/reports/score-calibration.json
+!backend/pipeline/reports/hairpin-audit.json
 !backend/pipeline/reports/colorado-surface.json
 
 # Generated data artifacts (large files, regenerate via notebook)

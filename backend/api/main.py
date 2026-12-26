@@ -510,6 +510,15 @@ def discover_roads():
     min_speed = data.get('min_speed', 20.0)
     peak_window = data.get('peak_window', 1.0)
     max_roads = data.get('max_roads', 50)  # Limit for performance
+    score_filters = {}
+    if 'min_step' in data:
+        try:
+            step = int(data['min_step'])
+        except (TypeError, ValueError):
+            return jsonify({'error': 'min_step must be an integer from 1 to 5'}), 400
+        if step not in range(1, 6) or str(step) != str(data['min_step']):
+            return jsonify({'error': 'min_step must be an integer from 1 to 5'}), 400
+        score_filters['min_step'] = step
     
     try:
         if is_postgis_enabled():
@@ -523,6 +532,7 @@ def discover_roads():
                 min_len_mi=min_len,
                 min_speed_kph=min_speed_kph,
                 max_roads=max_roads,
+                **score_filters,
             )
             logger.info("Serving %s roads from PostGIS", len(roads))
             return jsonify({'roads': roads, 'source': 'postgis'})

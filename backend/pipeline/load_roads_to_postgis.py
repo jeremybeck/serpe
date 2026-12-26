@@ -26,8 +26,9 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 from core.surface import classify_path
+from core.score_config import FLOAT_COLUMNS, INT_COLUMNS, SCORE_COLUMNS
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
-PIPELINE_VERSION = "postgis-connected-paths-surface-v3"
+PIPELINE_VERSION = "postgis-turn-radius-v4"
 
 
 class LoadPostGISError(RuntimeError):
@@ -291,6 +292,10 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
         "curvature_peak": clean_value(row.get("curvature_peak")),
         "score": score,
     }
+    score_values = {key: clean_value(row.get(key)) for key in SCORE_COLUMNS}
+    if score_values["peak_density"] is not None:
+        metrics.update(score_values, turn_score_version="turn-radius-v1")
+        metrics["display_runs"] = json.loads(row.get("display_runs") or "[]")
     raw_properties = clean_value(row.get("properties"))
     properties = json.loads(raw_properties) if isinstance(raw_properties, str) else dict(raw_properties or {})
     properties["source_columns"] = sorted(str(col) for col in row.index if col != "geometry")
@@ -305,6 +310,8 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
     surface_values = classify_path(ways)
     return {
         **surface_values,
+        **score_values,
+        "heatmap_segments": clean_value(row.get("heatmap_segments")),
         "stable_id": str(pipeline_id),
         "stretch_id": clean_value(row.get("stretch_id")) or str(pipeline_id),
         "path_index": clean_value(row.get("path_index")) or 1,
@@ -354,6 +361,17 @@ CREATE_STAGING_SQL = text(
       unpaved_share double precision,
       unknown_share double precision,
       surface_assumed boolean,
+      peak_density double precision,
+      overall_density double precision,
+      score_0_100 double precision,
+      best_stretch_start_m double precision,
+      best_stretch_end_m double precision,
+      complexity double precision,
+      scored_length_m double precision,
+      curvy_length_m double precision,
+      label_step integer,
+      hairpin_count integer,
+      hairpin_window_count integer,
 
       pipeline_run_id uuid not null,
       road_name text not null,
@@ -372,6 +390,7 @@ CREATE_STAGING_SQL = text(
       geom_wkt text not null,
       geom_simplified_wkt text not null,
       properties text not null,
+      heatmap_segments text,
       metrics text not null
     ) on commit delete rows
     """
@@ -396,6 +415,17 @@ INSERT_STAGING_SQL = text(
       unpaved_share,
       unknown_share,
       surface_assumed,
+      peak_density,
+      overall_density,
+      score_0_100,
+      best_stretch_start_m,
+      best_stretch_end_m,
+      complexity,
+      scored_length_m,
+      curvy_length_m,
+      label_step,
+      hairpin_count,
+      hairpin_window_count,
       pipeline_run_id,
       road_name,
       highway,
@@ -413,6 +443,7 @@ INSERT_STAGING_SQL = text(
       geom_wkt,
       geom_simplified_wkt,
       properties,
+      heatmap_segments,
       metrics
     )
     values (
@@ -431,6 +462,17 @@ INSERT_STAGING_SQL = text(
       :unpaved_share,
       :unknown_share,
       :surface_assumed,
+      :peak_density,
+      :overall_density,
+      :score_0_100,
+      :best_stretch_start_m,
+      :best_stretch_end_m,
+      :complexity,
+      :scored_length_m,
+      :curvy_length_m,
+      :label_step,
+      :hairpin_count,
+      :hairpin_window_count,
       :pipeline_run_id,
       :road_name,
       :highway,
@@ -448,6 +490,7 @@ INSERT_STAGING_SQL = text(
       :geom_wkt,
       :geom_simplified_wkt,
       :properties,
+      :heatmap_segments,
       :metrics
     )
     """
@@ -472,6 +515,17 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       unpaved_share,
       unknown_share,
       surface_assumed,
+      peak_density,
+      overall_density,
+      score_0_100,
+      best_stretch_start_m,
+      best_stretch_end_m,
+      complexity,
+      scored_length_m,
+      curvy_length_m,
+      label_step,
+      hairpin_count,
+      hairpin_window_count,
       pipeline_run_id,
       road_name,
       highway,
@@ -506,6 +560,17 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       unpaved_share,
       unknown_share,
       surface_assumed,
+      peak_density,
+      overall_density,
+      score_0_100,
+      best_stretch_start_m,
+      best_stretch_end_m,
+      complexity,
+      scored_length_m,
+      curvy_length_m,
+      label_step,
+      hairpin_count,
+      hairpin_window_count,
       pipeline_run_id,
       road_name,
       highway,
@@ -539,6 +604,17 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       unpaved_share = excluded.unpaved_share,
       unknown_share = excluded.unknown_share,
       surface_assumed = excluded.surface_assumed,
+      peak_density = excluded.peak_density,
+      overall_density = excluded.overall_density,
+      score_0_100 = excluded.score_0_100,
+      best_stretch_start_m = excluded.best_stretch_start_m,
+      best_stretch_end_m = excluded.best_stretch_end_m,
+      complexity = excluded.complexity,
+      scored_length_m = excluded.scored_length_m,
+      curvy_length_m = excluded.curvy_length_m,
+      label_step = excluded.label_step,
+      hairpin_count = excluded.hairpin_count,
+      hairpin_window_count = excluded.hairpin_window_count,
       pipeline_run_id = excluded.pipeline_run_id,
       road_name = excluded.road_name,
       highway = excluded.highway,
@@ -563,16 +639,18 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
 
 UPSERT_DETAILS_FROM_STAGING_SQL = text(
     """
-    insert into road_details (road_id, full_geom, metrics)
+    insert into road_details (road_id, full_geom, metrics, heatmap_segments)
     select
       roads.id,
       ST_SetSRID(ST_GeomFromText(road_load_staging.geom_wkt), 4326),
-      cast(road_load_staging.metrics as jsonb)
+      cast(road_load_staging.metrics as jsonb),
+      cast(road_load_staging.heatmap_segments as jsonb)
     from road_load_staging
     join roads on roads.stable_id = road_load_staging.stable_id
     on conflict (road_id) do update set
       full_geom = excluded.full_geom,
       metrics = excluded.metrics,
+      heatmap_segments = excluded.heatmap_segments,
       updated_at = now()
     """
 )
@@ -598,6 +676,17 @@ CREATE_ROAD_SEARCH_SQL = text(
       unpaved_share double precision,
       unknown_share double precision,
       surface_assumed boolean,
+      peak_density double precision,
+      overall_density double precision,
+      score_0_100 double precision,
+      best_stretch_start_m double precision,
+      best_stretch_end_m double precision,
+      complexity double precision,
+      scored_length_m double precision,
+      curvy_length_m double precision,
+      label_step integer,
+      hairpin_count integer,
+      hairpin_window_count integer,
       region text,
       length_mi double precision,
       avg_speed_kph double precision,
@@ -633,6 +722,17 @@ REFRESH_ROAD_SEARCH_SQL = text(
       unpaved_share,
       unknown_share,
       surface_assumed,
+      peak_density,
+      overall_density,
+      score_0_100,
+      best_stretch_start_m,
+      best_stretch_end_m,
+      complexity,
+      scored_length_m,
+      curvy_length_m,
+      label_step,
+      hairpin_count,
+      hairpin_window_count,
       highway,
       region,
       length_mi,
@@ -663,6 +763,17 @@ REFRESH_ROAD_SEARCH_SQL = text(
       unpaved_share,
       unknown_share,
       surface_assumed,
+      peak_density,
+      overall_density,
+      score_0_100,
+      best_stretch_start_m,
+      best_stretch_end_m,
+      complexity,
+      scored_length_m,
+      curvy_length_m,
+      label_step,
+      hairpin_count,
+      hairpin_window_count,
       highway,
       region,
       length_mi,
@@ -694,6 +805,17 @@ REFRESH_ROAD_SEARCH_SQL = text(
       unpaved_share = excluded.unpaved_share,
       unknown_share = excluded.unknown_share,
       surface_assumed = excluded.surface_assumed,
+      peak_density = excluded.peak_density,
+      overall_density = excluded.overall_density,
+      score_0_100 = excluded.score_0_100,
+      best_stretch_start_m = excluded.best_stretch_start_m,
+      best_stretch_end_m = excluded.best_stretch_end_m,
+      complexity = excluded.complexity,
+      scored_length_m = excluded.scored_length_m,
+      curvy_length_m = excluded.curvy_length_m,
+      label_step = excluded.label_step,
+      hairpin_count = excluded.hairpin_count,
+      hairpin_window_count = excluded.hairpin_window_count,
       highway = excluded.highway,
       region = excluded.region,
       length_mi = excluded.length_mi,

@@ -13,6 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from .road_interest import min_interesting_complexity, min_interesting_curvature_peak
+from . import score_config
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +150,18 @@ def road_summary_from_row(row: Any) -> dict[str, Any]:
         value = getattr(row, field, None)
         if value is not None:
             result[field] = _float_or_none(value) if field == "score" else value
+    if scored_row(row):
+        for field in score_config.FLOAT_COLUMNS:
+            result[field] = float(getattr(row, field))
+        result['label_step'] = int(row.label_step)
+        result['label'] = score_config.LABELS[int(row.label_step)-1]
+        if score_config.SHOW_HAIRPINS:
+            result['hairpin_count'] = int(row.hairpin_count)
     return result
+
+
+def scored_row(row):
+    return all(getattr(row, key, None) is not None for key in score_config.SCORE_COLUMNS)
 
 
 def _heatmap_from_json(value: Any) -> list[dict[str, Any]]:
@@ -169,7 +181,7 @@ def road_details_from_row(row: Any) -> dict[str, Any]:
     length_mi = summary["length_mi"]
     avg_speed_mph = avg_speed_kph * 0.621371 if avg_speed_kph else 0.0
     drive_time_min = (length_mi / avg_speed_mph) * 60 if avg_speed_mph else 0.0
-    return {
+    details = {
         "id": summary["id"],
         "road_name": summary["road_name"],
         "source": "postgis",
@@ -184,6 +196,17 @@ def road_details_from_row(row: Any) -> dict[str, Any]:
         "geometry": summary["geometry"],
         "heatmap": _heatmap_from_json(getattr(row, "heatmap_segments", None)),
     }
+    if not scored_row(row) and metrics_json.get('turn_score_version') == 'turn-radius-v1':
+        # A partial/unranked load must not leave scored colors on legacy rows.
+        # Returning no stored map lets the existing API build its legacy map.
+        details['heatmap'] = []
+    if scored_row(row):
+        details['metrics'].update({key: summary[key] for key in score_config.FLOAT_COLUMNS})
+        details['metrics'].update(label_step=summary['label_step'], label=summary['label'])
+        details['display_runs'] = metrics_json.get('display_runs') or []
+        if score_config.SHOW_HAIRPINS:
+            details['metrics']['hairpin_count'] = int(row.hairpin_count)
+    return details
 
 
 DISCOVERY_SQL = text(
@@ -283,11 +306,60 @@ DETAIL_SQL = text(
 )
 
 
+SCORE_CAPABILITIES_SQL = text("""
+    select table_name,column_name from information_schema.columns
+    where table_schema=current_schema() and table_name in ('roads','road_search')
+""")
+
+
+def supports_turn_scores(conn):
+    """Probe instead of assuming Render applied migrations (it does not)."""
+    columns = {(getattr(r, 'table_name', None), getattr(r, 'column_name', None))
+               for r in conn.execute(SCORE_CAPABILITIES_SQL).all()}
+    return all((table, field) in columns for table in ('roads', 'road_search')
+               for field in score_config.SCORE_COLUMNS)
+
+
+def _valid_score_sql(alias):
+    return '('+' and '.join(f'{alias}.{key} is not null' for key in score_config.SCORE_COLUMNS)+')'
+
+
+def _scored_discovery_sql():
+    source = str(DISCOVERY_SQL)
+    source = source.replace('        road_search.score\n', '        road_search.score,\n'+
+                            ',\n'.join(f'        road_search.{key}' for key in score_config.SCORE_COLUMNS)+'\n')
+    source = source.replace('      candidates.score,\n', '      candidates.score,\n'+
+                            ''.join(f'      candidates.{key},\n' for key in score_config.SCORE_COLUMNS))
+    legacy_filter = '''(
+          coalesce(road_search.curvature_peak, 0) >= :min_interesting_curvature_peak
+          or coalesce(road_search.fd_peak, 1) >= :min_interesting_complexity
+          or coalesce(road_search.fd_overall, 1) >= :min_interesting_complexity
+        )'''
+    ready = _valid_score_sql('road_search')
+    source = source.replace(legacy_filter, f'(({ready} and road_search.label_step >= :min_step) or (not {ready} and {legacy_filter}))')
+    for alias in ('road_search', 'candidates'):
+        valid = _valid_score_sql(alias)
+        source = source.replace(f'order by {alias}.curvature_peak desc nulls last,',
+            f'order by case when {valid} then {alias}.peak_density end desc nulls last,\n'
+            f'             case when {valid} then {alias}.curvy_length_m end desc nulls last,\n'
+            f'             {alias}.curvature_peak desc nulls last,')
+    return text(source)
+
+
+SCORED_DISCOVERY_SQL = _scored_discovery_sql()
+SCORED_DETAIL_SQL = text(str(DETAIL_SQL).replace('      r.score,\n', '      r.score,\n'+
+                        ''.join(f'      r.{key},\n' for key in score_config.SCORE_COLUMNS)).replace(
+    'order by r.curvature_peak desc nulls last,',
+    f'order by case when {_valid_score_sql("r")} then r.peak_density end desc nulls last,\n'
+    '             r.curvature_peak desc nulls last,'))
+
+
 def query_roads_by_bbox(
     bbox: tuple[float, float, float, float],
     min_len_mi: float,
     min_speed_kph: float,
     max_roads: int = 50,
+    min_step: int = 2,
 ) -> list[dict[str, Any]]:
     min_lon, min_lat, max_lon, max_lat = bbox
     base_params = {
@@ -300,14 +372,16 @@ def query_roads_by_bbox(
         "max_roads": max_roads,
         "min_interesting_curvature_peak": min_interesting_curvature_peak(),
         "min_interesting_complexity": min_interesting_complexity(),
+        "min_step": min_step,
     }
     candidate_limit = discovery_candidate_limit(max_roads)
     try:
         with get_engine().connect() as conn:
-            rows = conn.execute(DISCOVERY_SQL, {**base_params, "candidate_limit": candidate_limit}).all()
+            statement = SCORED_DISCOVERY_SQL if supports_turn_scores(conn) else DISCOVERY_SQL
+            rows = conn.execute(statement, {**base_params, "candidate_limit": candidate_limit}).all()
             retry_candidate_limit = discovery_retry_candidate_limit(max_roads)
             if len(rows) < max_roads and candidate_limit < retry_candidate_limit:
-                rows = conn.execute(DISCOVERY_SQL, {**base_params, "candidate_limit": retry_candidate_limit}).all()
+                rows = conn.execute(statement, {**base_params, "candidate_limit": retry_candidate_limit}).all()
     except (SQLAlchemyError, PostGISConfigError) as exc:
         raise PostGISQueryError(f"PostGIS road discovery failed: {exc}") from exc
     return [road_summary_from_row(row) for row in rows]
@@ -318,7 +392,8 @@ def get_road_details(road_id: str | None = None, road_name: str | None = None) -
         raise ValueError("road_id or road_name is required")
     try:
         with get_engine().connect() as conn:
-            row = conn.execute(DETAIL_SQL, {"road_id": road_id, "road_name": road_name}).first()
+            statement = SCORED_DETAIL_SQL if supports_turn_scores(conn) else DETAIL_SQL
+            row = conn.execute(statement, {"road_id": road_id, "road_name": road_name}).first()
     except (SQLAlchemyError, PostGISConfigError) as exc:
         raise PostGISQueryError(f"PostGIS road detail lookup failed: {exc}") from exc
     if row is None:

@@ -1,0 +1,1065 @@
+{
+  "seed": 722026,
+  "total_accepted_candidates": 4473,
+  "sample_size": 50,
+  "input_sha256": "dc79c0044056727a4b4f5395468d2b151c4bdb29b3fdd9054b448e2b792b911f",
+  "method": "Uniform sample of accepted candidates; geometry plots include full drivable context. Uncertain counts against precision.",
+  "precision": 0.78,
+  "unlabelled": 0,
+  "target": 0.9,
+  "passes": false,
+  "SHOW_HAIRPINS": false,
+  "decision": "Keep hairpin counts and floor hidden pending independent audit/review; no automatic flag change.",
+  "candidates": [
+    {
+      "path_id": "daf07afc054fd0abc78c6fe095356c4c9758eea043bb7a0663b5d3c099f21d9f",
+      "road_name": "Butte Drive",
+      "event": {
+        "distance_m": 610.0,
+        "angle_degrees": 155.9638658340922,
+        "start_m": 550.0,
+        "end_m": 670.0,
+        "point": [
+          526.5627066539043,
+          -89.92209983905163
+        ]
+      },
+      "center": [
+        -105.33959262101779,
+        39.90680081224466
+      ],
+      "audit_id": 1,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "c2f448e4639079e7da1a24ae22ab34daaa7a9a3fdcb4119361d3ea1836beedef",
+      "road_name": "County Road 41.6",
+      "event": {
+        "distance_m": 2260.0,
+        "angle_degrees": 157.49814194075344,
+        "start_m": 2200.0,
+        "end_m": 2320.0,
+        "point": [
+          -474.87314762474665,
+          -1662.0775467467906
+        ]
+      },
+      "center": [
+        -104.78156813000086,
+        37.26564499816122
+      ],
+      "audit_id": 2,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "8ea1e0403cf1ca10fce8f41a4f6cf57c55095b8b77d42a6a3bdad338abce750e",
+      "road_name": "West Squaw Creek Road",
+      "event": {
+        "distance_m": 220.0,
+        "angle_degrees": 156.3512558023651,
+        "start_m": 160.0,
+        "end_m": 280.0,
+        "point": [
+          48.984904804412054,
+          -16.281120354700654
+        ]
+      },
+      "center": [
+        -106.69131396422688,
+        39.63181958056921
+      ],
+      "audit_id": 3,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "d60f2588e11f0b9e792798864fb1e9c285c315cbbca706bb9a9914289c32adcb",
+      "road_name": "Fox Mountain Road",
+      "event": {
+        "distance_m": 5320.0,
+        "angle_degrees": 161.9340717452255,
+        "start_m": 5260.0,
+        "end_m": 5380.0,
+        "point": [
+          -2100.968105651785,
+          312.53655797563823
+        ]
+      },
+      "center": [
+        -106.73644499909678,
+        37.56399190490996
+      ],
+      "audit_id": 4,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "53273764bd7989812683550ddfa66afb77a7b8da7ba60129016ef2ea817a318c",
+      "road_name": "County Road 56",
+      "event": {
+        "distance_m": 3230.0,
+        "angle_degrees": 175.21722892079094,
+        "start_m": 3170.0,
+        "end_m": 3290.0,
+        "point": [
+          -242.77878848224947,
+          3072.8542324461555
+        ]
+      },
+      "center": [
+        -102.13017626098731,
+        38.89901080385996
+      ],
+      "audit_id": 5,
+      "label": "other",
+      "note": "Terminal turnaround loop; not a through-road hairpin."
+    },
+    {
+      "path_id": "6cf5a193f9d6dcfecac6eca7678465ad2ca119b7743776fecff8d7fb9ef700a3",
+      "road_name": "Indian Route 258",
+      "event": {
+        "distance_m": 4850.0,
+        "angle_degrees": 153.423524260398,
+        "start_m": 4790.0,
+        "end_m": 4910.0,
+        "point": [
+          -2920.2688717961923,
+          -1398.4176593677896
+        ]
+      },
+      "center": [
+        -108.78879541441616,
+        37.27126644521939
+      ],
+      "audit_id": 6,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "5e59ec07ce37ab79701d6b5d5de3fc545ba081178d18286c265fa3a61211a311",
+      "road_name": "Elk Meadow Court",
+      "event": {
+        "distance_m": 60.0,
+        "angle_degrees": 157.6864910929842,
+        "start_m": 0.0,
+        "end_m": 120.0,
+        "point": [
+          6.594831353914161,
+          59.51123465556721
+        ]
+      },
+      "center": [
+        -105.50769116126881,
+        40.36427719665196
+      ],
+      "audit_id": 7,
+      "label": "other",
+      "note": "Cul-de-sac bulb at road end."
+    },
+    {
+      "path_id": "b94e629f64e339166ed50b897920934f0a6ced07d9811e199aa407fcbbd7fcfc",
+      "road_name": "Bench Road",
+      "event": {
+        "distance_m": 840.0,
+        "angle_degrees": 154.49457264124055,
+        "start_m": 780.0,
+        "end_m": 900.0,
+        "point": [
+          423.8796139580932,
+          243.3368106091865
+        ]
+      },
+      "center": [
+        -108.7648044423185,
+        39.96020447749025
+      ],
+      "audit_id": 8,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "83cc93fccd4a929778728de038a44666a33472455ca7aa2164c84b80ca9b0eb8",
+      "road_name": "Sailcrest Court",
+      "event": {
+        "distance_m": 130.0,
+        "angle_degrees": 171.74334537768246,
+        "start_m": 70.0,
+        "end_m": 190.0,
+        "point": [
+          127.6751836472717,
+          11.775787948206943
+        ]
+      },
+      "center": [
+        -105.100916296893,
+        40.53148590205901
+      ],
+      "audit_id": 9,
+      "label": "other",
+      "note": "Terminal bulb/turnaround geometry."
+    },
+    {
+      "path_id": "4b2966809bc0f97d4417adb568b3e3d87025d84d91ec8119c03f1bdfee7426b4",
+      "road_name": "Conifer Hill Road",
+      "event": {
+        "distance_m": 720.0,
+        "angle_degrees": 154.21552913530266,
+        "start_m": 660.0,
+        "end_m": 780.0,
+        "point": [
+          599.1819638384513,
+          -7.829577421035412
+        ]
+      },
+      "center": [
+        -105.41335668252984,
+        40.17973258701585
+      ],
+      "audit_id": 10,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "080d3fcad22a9e294cca490136cbbd1923f7432020f9ae421045d164c0fda6fd",
+      "road_name": "Circle Drive",
+      "event": {
+        "distance_m": 180.0,
+        "angle_degrees": 163.59355142776195,
+        "start_m": 120.0,
+        "end_m": 240.0,
+        "point": [
+          -172.1962738950403,
+          -8.822220614660989
+        ]
+      },
+      "center": [
+        -107.09349471012916,
+        39.39873545997347
+      ],
+      "audit_id": 11,
+      "label": "uncertain",
+      "note": "Rounded rectangular neighbourhood loop; composite turns versus hairpin ambiguous."
+    },
+    {
+      "path_id": "32eea4eff59943098d6f8e27f25a8f5ac67c7d15d1660b8e413612f5793b9b9b",
+      "road_name": "Prospect Drive",
+      "event": {
+        "distance_m": 220.0,
+        "angle_degrees": 154.3706804153101,
+        "start_m": 160.0,
+        "end_m": 280.0,
+        "point": [
+          118.63826558217056,
+          -168.66316537282918
+        ]
+      },
+      "center": [
+        -106.9438073278832,
+        38.9060693778077
+      ],
+      "audit_id": 12,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "f92e8fadbe7f320242a2b24cb081f0771630f319c87319f2ccee2eb3069a20b2",
+      "road_name": "Echo Basin Road",
+      "event": {
+        "distance_m": 8140.0,
+        "angle_degrees": 159.62565111238743,
+        "start_m": 8080.0,
+        "end_m": 8200.0,
+        "point": [
+          4022.8920487159994,
+          5200.276770853096
+        ]
+      },
+      "center": [
+        -108.20165654508553,
+        37.406160047970324
+      ],
+      "audit_id": 13,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "1f8bd8bc2cf6b81bf79bc8c2de3c8308feda5fabade4ba566c0d885346bb091c",
+      "road_name": "Surrey Street",
+      "event": {
+        "distance_m": 220.0,
+        "angle_degrees": 153.54590263266596,
+        "start_m": 160.0,
+        "end_m": 280.0,
+        "point": [
+          -193.5399953469391,
+          2.874293006805825
+        ]
+      },
+      "center": [
+        -104.81067232020867,
+        40.43988114910232
+      ],
+      "audit_id": 14,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "a63986657ecec431ad31d09d43ff6e7399b379e5d4043ba2ed75f1cf1a2ac8ca",
+      "road_name": "Raven Ridge Road",
+      "event": {
+        "distance_m": 2270.0,
+        "angle_degrees": 150.3024752501195,
+        "start_m": 2210.0,
+        "end_m": 2330.0,
+        "point": [
+          -611.4268097690217,
+          -591.4552968009808
+        ]
+      },
+      "center": [
+        -105.48102658996913,
+        39.67462332207354
+      ],
+      "audit_id": 15,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "45ecd3e23afe1802a26589b02b9dd62f8081a01bd4b608f22f0dbc3f09c0febd",
+      "road_name": "Pioneer Resort Road",
+      "event": {
+        "distance_m": 420.0,
+        "angle_degrees": 165.72566324092463,
+        "start_m": 360.0,
+        "end_m": 480.0,
+        "point": [
+          275.2092762650278,
+          33.578683660174015
+        ]
+      },
+      "center": [
+        -106.85954328051149,
+        38.82147497994003
+      ],
+      "audit_id": 16,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "2a2bc778b6e245a2f435bb7e466da1df367af852b0d7c05671730a1857ec1ed6",
+      "road_name": "West Dolores Road",
+      "event": {
+        "distance_m": 2030.0,
+        "angle_degrees": 162.85588311511503,
+        "start_m": 1970.0,
+        "end_m": 2090.0,
+        "point": [
+          -1647.642970834451,
+          -840.7928939220866
+        ]
+      },
+      "center": [
+        -107.99978705990534,
+        37.76478557828821
+      ],
+      "audit_id": 17,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "a8d02a21fbe372852ecf3e9642ca03861577166cd353c571a4f260f0d79af13b",
+      "road_name": "Dark Gulch Road",
+      "event": {
+        "distance_m": 2210.0,
+        "angle_degrees": 155.86365758887334,
+        "start_m": 2150.0,
+        "end_m": 2270.0,
+        "point": [
+          143.93713015374027,
+          2127.602747790236
+        ]
+      },
+      "center": [
+        -106.71729720073664,
+        38.891223364770035
+      ],
+      "audit_id": 18,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "fa70c44616fdc25e31d828fda20976e2d85f8189c13cfdbfc38d807e35eaa71a",
+      "road_name": "Lookout Road",
+      "event": {
+        "distance_m": 650.0,
+        "angle_degrees": 152.59695261502256,
+        "start_m": 590.0,
+        "end_m": 710.0,
+        "point": [
+          338.99034756499924,
+          -277.21578614371464
+        ]
+      },
+      "center": [
+        -105.23129324135618,
+        38.81312714198375
+      ],
+      "audit_id": 19,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "a6debe45aa8f9ab1a8dcb1ea867b3152ab1f4396fb5e32c7ffe9dbbf7c700d92",
+      "road_name": "West Brush Creek Road",
+      "event": {
+        "distance_m": 13220.0,
+        "angle_degrees": 150.4835319062387,
+        "start_m": 13160.0,
+        "end_m": 13280.0,
+        "point": [
+          4692.291861922729,
+          -9591.172804133636
+        ]
+      },
+      "center": [
+        -106.69798866687438,
+        39.45309722985241
+      ],
+      "audit_id": 20,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "38af0ce92bd5aa4dc6766113b44ab0850e833aa007f4ba3c6ae9502b91524517",
+      "road_name": "County Road 2414",
+      "event": {
+        "distance_m": 1540.0,
+        "angle_degrees": 156.56037054674465,
+        "start_m": 1480.0,
+        "end_m": 1600.0,
+        "point": [
+          -651.9066200050163,
+          762.0056842404182
+        ]
+      },
+      "center": [
+        -106.29209242676009,
+        40.19533367229111
+      ],
+      "audit_id": 21,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "d1fe1fefbcc31261a3e3b0d33cbec674ec6d6136eb9be21cd5a86071816bd2f0",
+      "road_name": "Tamuche Drive",
+      "event": {
+        "distance_m": 110.0,
+        "angle_degrees": 154.24293126116152,
+        "start_m": 50.0,
+        "end_m": 170.0,
+        "point": [
+          -89.8992182323533,
+          38.40508825823238
+        ]
+      },
+      "center": [
+        -107.6310834334763,
+        37.13500278477941
+      ],
+      "audit_id": 22,
+      "label": "other",
+      "note": "Terminal loop at residential road end."
+    },
+    {
+      "path_id": "1d12a91471ac3e4d19699d98e5e5e59ef3e600c4f915dacec0bcc09df54704c3",
+      "road_name": "Everett Circle",
+      "event": {
+        "distance_m": 100.0,
+        "angle_degrees": 150.3406134096007,
+        "start_m": 40.0,
+        "end_m": 160.0,
+        "point": [
+          -36.93686791575191,
+          68.06142044034833
+        ]
+      },
+      "center": [
+        -105.09729801655726,
+        39.85580779021387
+      ],
+      "audit_id": 23,
+      "label": "uncertain",
+      "note": "Rectangular street loop; ambiguity counted against precision."
+    },
+    {
+      "path_id": "1b197ced888632611c9f679537e136a7c678b16c61a07ce07a734080663ada75",
+      "road_name": "Slopeside Lane",
+      "event": {
+        "distance_m": 360.0,
+        "angle_degrees": 161.73922734273438,
+        "start_m": 300.0,
+        "end_m": 420.0,
+        "point": [
+          -251.1082879197046,
+          -172.7527280106063
+        ]
+      },
+      "center": [
+        -106.92229464771265,
+        39.20785319953811
+      ],
+      "audit_id": 24,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "50160f3d9686498d41141127d3c62701775407cb52165f958f677fc8ed482cfe",
+      "road_name": "Whitecotton Lane",
+      "event": {
+        "distance_m": 1320.0,
+        "angle_degrees": 153.81342340897874,
+        "start_m": 1260.0,
+        "end_m": 1380.0,
+        "point": [
+          -1151.7160237416751,
+          -215.98774398097905
+        ]
+      },
+      "center": [
+        -106.91487771201317,
+        40.36688407823523
+      ],
+      "audit_id": 25,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "68e6bd1fe21a107634638049c6f1608de04fe2620a705b819ab6e6f3f540d89e",
+      "road_name": "Trail Gulch Road 2",
+      "event": {
+        "distance_m": 8840.0,
+        "angle_degrees": 151.89241882320903,
+        "start_m": 8780.0,
+        "end_m": 8900.0,
+        "point": [
+          -5749.182195303744,
+          -3034.744255049506
+        ]
+      },
+      "center": [
+        -107.03033272251248,
+        39.66724392692738
+      ],
+      "audit_id": 26,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "b9e7ca364afa102e7b480ec2a01e1de0acfbd465599506924da140186d8b4157",
+      "road_name": "Forest Service Trail 1171",
+      "event": {
+        "distance_m": 4090.0,
+        "angle_degrees": 152.69383453269523,
+        "start_m": 4030.0,
+        "end_m": 4150.0,
+        "point": [
+          -1490.2404079986384,
+          -2356.1349550085865
+        ]
+      },
+      "center": [
+        -106.88555132945689,
+        40.56468569855278
+      ],
+      "audit_id": 27,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "8e0e573d22a9bad92f42427c3e143eb0aca7b367810d9802824c13034a2d82eb",
+      "road_name": "Missionary Ridge Road",
+      "event": {
+        "distance_m": 12690.0,
+        "angle_degrees": 159.3228322290915,
+        "start_m": 12630.0,
+        "end_m": 12750.0,
+        "point": [
+          47.95432386636095,
+          -5869.941256535947
+        ]
+      },
+      "center": [
+        -107.72955047727315,
+        37.4586490229413
+      ],
+      "audit_id": 28,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "9404e510855cfe5ada336f490a872963b5bf99d2082a92c3e2568255db059023",
+      "road_name": "New Castle Buford Road",
+      "event": {
+        "distance_m": 18130.0,
+        "angle_degrees": 167.61562027695751,
+        "start_m": 18070.0,
+        "end_m": 18190.0,
+        "point": [
+          -4238.792156628306,
+          12829.3154218623
+        ]
+      },
+      "center": [
+        -107.62815189879322,
+        39.94410474611526
+      ],
+      "audit_id": 29,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "eac51e4ef010d8571242398c343eebf23e9013d19e71d1bb47e238603f2f5a1b",
+      "road_name": "Pikes Peak Highway",
+      "event": {
+        "distance_m": 6780.0,
+        "angle_degrees": 162.52623707137158,
+        "start_m": 6720.0,
+        "end_m": 6840.0,
+        "point": [
+          -1775.5163177669156,
+          2920.930244832234
+        ]
+      },
+      "center": [
+        -105.06443834244931,
+        38.86621982050196
+      ],
+      "audit_id": 30,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "d3ae2934137659a0473b3821a78c44535213bfdb77c589607f00e6202448ba4b",
+      "road_name": "County Road 62",
+      "event": {
+        "distance_m": 750.0,
+        "angle_degrees": 154.16289276507246,
+        "start_m": 690.0,
+        "end_m": 810.0,
+        "point": [
+          -623.8737343159767,
+          109.64432632010742
+        ]
+      },
+      "center": [
+        -105.14438107932672,
+        38.890391053754264
+      ],
+      "audit_id": 31,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "adc3673b2f8a9784ecd6f789b1faf2714455e9f34e4c3897fd2560682301af8f",
+      "road_name": "Cross Timbers Trail",
+      "event": {
+        "distance_m": 150.0,
+        "angle_degrees": 170.1625964613456,
+        "start_m": 90.0,
+        "end_m": 210.0,
+        "point": [
+          68.20881422728444,
+          -120.68778426333841
+        ]
+      },
+      "center": [
+        -106.80108406258654,
+        40.4534641301796
+      ],
+      "audit_id": 32,
+      "label": "uncertain",
+      "note": "Small residential loop/turnaround is ambiguous in geometry-only view."
+    },
+    {
+      "path_id": "f0cde3d9c42cc13cd83a9550763b5b76fa07803105b48bc5541d49bb9855b833",
+      "road_name": "Aspen Place",
+      "event": {
+        "distance_m": 1300.0,
+        "angle_degrees": 160.30808831578912,
+        "start_m": 1240.0,
+        "end_m": 1360.0,
+        "point": [
+          829.2258400386922,
+          -362.00539553162986
+        ]
+      },
+      "center": [
+        -105.41835363462867,
+        39.656915311760194
+      ],
+      "audit_id": 33,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "ae58e1d5c255925510d132a39d764a23441a00357ece43f03c3127c706f39ef6",
+      "road_name": "Miller Fork Road",
+      "event": {
+        "distance_m": 3120.0,
+        "angle_degrees": 161.178183113951,
+        "start_m": 3060.0,
+        "end_m": 3180.0,
+        "point": [
+          -752.083656351926,
+          1795.953663595252
+        ]
+      },
+      "center": [
+        -105.44457609799281,
+        40.47997307701977
+      ],
+      "audit_id": 34,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "735c284e11e68facd3cb4d87cbcbc71e2579896e3e2988908353599adccedad4",
+      "road_name": "West Pipeline Road",
+      "event": {
+        "distance_m": 9380.0,
+        "angle_degrees": 156.00115917437603,
+        "start_m": 9320.0,
+        "end_m": 9440.0,
+        "point": [
+          -3694.1498057421595,
+          4390.584792608403
+        ]
+      },
+      "center": [
+        -108.11065166149878,
+        38.85816142312652
+      ],
+      "audit_id": 35,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "a48be351d7f067f54a000087002a17a1832cc5c732fc74856beb7eef979fa72e",
+      "road_name": "County Road 373",
+      "event": {
+        "distance_m": 600.0,
+        "angle_degrees": 150.01478132057377,
+        "start_m": 540.0,
+        "end_m": 660.0,
+        "point": [
+          -176.35586057503323,
+          -367.5629065340324
+        ]
+      },
+      "center": [
+        -106.24466786162313,
+        39.974441731932046
+      ],
+      "audit_id": 36,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "11f21df17dd1371d7ca48d4682e4739ccb6c1045f5dfff55c94856c3702288d7",
+      "road_name": "Cimarron Drive",
+      "event": {
+        "distance_m": 170.0,
+        "angle_degrees": 153.6433484633653,
+        "start_m": 110.0,
+        "end_m": 230.0,
+        "point": [
+          -60.82595373179451,
+          149.27930242755343
+        ]
+      },
+      "center": [
+        -107.74877867343402,
+        38.157817399165566
+      ],
+      "audit_id": 37,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "e51837bc21478316ce7c714d0158e8e3ec31b63f7b8ee885b4d9d953658a573d",
+      "road_name": "Malton Court",
+      "event": {
+        "distance_m": 90.0,
+        "angle_degrees": 168.4142867212933,
+        "start_m": 30.0,
+        "end_m": 150.0,
+        "point": [
+          23.987739155532193,
+          79.42556972581389
+        ]
+      },
+      "center": [
+        -104.85360061047535,
+        39.35404519032256
+      ],
+      "audit_id": 38,
+      "label": "other",
+      "note": "Cul-de-sac bulb."
+    },
+    {
+      "path_id": "e25b83cb52f3c5090898f1cdb77670dcaee7bda697f787712d8859ab13317bdd",
+      "road_name": "South Rampart Range Road",
+      "event": {
+        "distance_m": 12230.0,
+        "angle_degrees": 165.50209943233884,
+        "start_m": 12170.0,
+        "end_m": 12290.0,
+        "point": [
+          -2828.551308060001,
+          -9700.86454423473
+        ]
+      },
+      "center": [
+        -105.1103836350054,
+        39.271917049696356
+      ],
+      "audit_id": 39,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "38c6391533f7936cfee55d6afae9441ea03fd4d9dc1e118e19d94930aa16ffb3",
+      "road_name": "Trappers Way",
+      "event": {
+        "distance_m": 2320.0,
+        "angle_degrees": 151.56396868518175,
+        "start_m": 2260.0,
+        "end_m": 2380.0,
+        "point": [
+          -1432.074178381462,
+          557.8672297950197
+        ]
+      },
+      "center": [
+        -107.00991277764811,
+        38.87520201360009
+      ],
+      "audit_id": 40,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "eeabed4470ea9061acb75ef8400f1974c5730f8c081455a6d77ef33627acf052",
+      "road_name": "Dove Creek Court",
+      "event": {
+        "distance_m": 70.0,
+        "angle_degrees": 176.3444549272549,
+        "start_m": 10.0,
+        "end_m": 130.0,
+        "point": [
+          65.19969968297593,
+          -7.630073251852388
+        ]
+      },
+      "center": [
+        -105.0999656288021,
+        40.43582638119748
+      ],
+      "audit_id": 41,
+      "label": "other",
+      "note": "Terminal residential turnaround bulb."
+    },
+    {
+      "path_id": "fdda8eead2836dc94981caa677516d9f233a4b889c7911b38d10270877ba8dda",
+      "road_name": "Valley Drive",
+      "event": {
+        "distance_m": 570.0,
+        "angle_degrees": 153.10219366766995,
+        "start_m": 510.0,
+        "end_m": 630.0,
+        "point": [
+          -333.87772318741565,
+          284.1936555577385
+        ]
+      },
+      "center": [
+        -105.24561924784531,
+        39.08664631141684
+      ],
+      "audit_id": 42,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "d7d24f1399182c88650d07039bac1bdd856947e8c2a0dff154b8b65bb87e013e",
+      "road_name": "Triangle Road",
+      "event": {
+        "distance_m": 28630.0,
+        "angle_degrees": 154.1472437120009,
+        "start_m": 28570.0,
+        "end_m": 28690.0,
+        "point": [
+          -13976.256506300791,
+          -8286.183388368823
+        ]
+      },
+      "center": [
+        -109.2329893210352,
+        38.861157265412835
+      ],
+      "audit_id": 43,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "7c395cc68145c567ed14d53baeeede80dc2ed032d41ad2447568eda44d50d96f",
+      "road_name": "Gibson Gulch Road",
+      "event": {
+        "distance_m": 100.0,
+        "angle_degrees": 162.33802014870503,
+        "start_m": 40.0,
+        "end_m": 160.0,
+        "point": [
+          82.59928293471533,
+          -20.13460548818843
+        ]
+      },
+      "center": [
+        -107.52332916326012,
+        39.45295382539269
+      ],
+      "audit_id": 44,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "f2272a5400dc6cdc409638c3f488ef3b68f8f344b79006e726946110875358d0",
+      "road_name": "Meadow Brook Lane",
+      "event": {
+        "distance_m": 230.0,
+        "angle_degrees": 157.8911324800767,
+        "start_m": 170.0,
+        "end_m": 290.0,
+        "point": [
+          -62.59357270146871,
+          72.27322187741073
+        ]
+      },
+      "center": [
+        -105.38357976150971,
+        39.635739167801866
+      ],
+      "audit_id": 45,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "a4e8d7dd6cd82f97c19bf2db435add43a9b6c2e71ef11af143cb2156a3d8a934",
+      "road_name": "Old Man Mountain Lane",
+      "event": {
+        "distance_m": 150.0,
+        "angle_degrees": 151.20515336827157,
+        "start_m": 90.0,
+        "end_m": 210.0,
+        "point": [
+          -117.90171825543467,
+          91.59794784159216
+        ]
+      },
+      "center": [
+        -105.53933186736894,
+        40.37863175899769
+      ],
+      "audit_id": 46,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "fbfca96d72bc08fb38a1e70acb2afe2663dac7a20d16b97b0b6622a2430b41f2",
+      "road_name": "South Fork Arapaho Creek Rpad",
+      "event": {
+        "distance_m": 26030.0,
+        "angle_degrees": 156.63759331114903,
+        "start_m": 25970.0,
+        "end_m": 26090.0,
+        "point": [
+          -432.83055379505885,
+          -15594.051195018405
+        ]
+      },
+      "center": [
+        -106.39539605985524,
+        40.38295402207356
+      ],
+      "audit_id": 47,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "1c03d34f200973d2cdd38d6e2bae463762a7dc5ca134d95fb3eaa4517da7c610",
+      "road_name": "Elk Wallow Campground Road",
+      "event": {
+        "distance_m": 80.0,
+        "angle_degrees": 179.70626418218168,
+        "start_m": 20.0,
+        "end_m": 140.0,
+        "point": [
+          77.073075826223,
+          21.360865858738602
+        ]
+      },
+      "center": [
+        -106.61333902465947,
+        39.34450270261653
+      ],
+      "audit_id": 48,
+      "label": "other",
+      "note": "Campground terminal turnaround loop."
+    },
+    {
+      "path_id": "32a402d299ecfd4ed3c2c6ce0dd62a80e134e9fd04490512281ffc3e163efce3",
+      "road_name": "BLM 8480",
+      "event": {
+        "distance_m": 190.0,
+        "angle_degrees": 151.55002284035027,
+        "start_m": 130.0,
+        "end_m": 250.0,
+        "point": [
+          19.46891540027697,
+          -178.75444962461643
+        ]
+      },
+      "center": [
+        -106.89679948138912,
+        39.68728242483346
+      ],
+      "audit_id": 49,
+      "label": "hairpin",
+      "note": "Continuous sharp reversal visible in full drivable context; no nearby junction at the apex."
+    },
+    {
+      "path_id": "472484fa7d06d1a81660c47171f82979caff9b11ffbd03f95dcf84359843f32e",
+      "road_name": "Alexander Court",
+      "event": {
+        "distance_m": 60.0,
+        "angle_degrees": 166.9912127522488,
+        "start_m": 0.0,
+        "end_m": 120.0,
+        "point": [
+          -0.3125004920837133,
+          59.99865642582958
+        ]
+      },
+      "center": [
+        -105.06526519868008,
+        40.550687380135194
+      ],
+      "audit_id": 50,
+      "label": "other",
+      "note": "Terminal court loop; not a mountain-style through-road reversal."
+    }
+  ]
+}
