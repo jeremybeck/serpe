@@ -1,4 +1,4 @@
-# Two-minute owner device check: sheet, scrub and swipe (F2 + F4a + F4b)
+# Owner device check: sheet, scrub, swipe and install (F2 + F4a + F4b + F6)
 
 **Status: owner device check pending.** Engineering can't hold a phone, so this
 checks physical feel only. It does not authorize a merge or deploy. The automated
@@ -53,6 +53,31 @@ off; the Front Range fallback is expected.
 4. **Screen reader (optional, about 30 s).**
    - With VoiceOver or TalkBack on, swipe to the ribbon. It should read "Distance along <road>", then "Mile x.x · <step> along <road>". Swipe up or down to adjust it.
    - "Previous road" and "Next road" are buttons beside the counter.
+
+5. **Install (F6), about 1 minute per phone.** This needs the **production build**; the
+   dev server has the service worker switched off. Stop `npm run dev` and, from `frontend/`, run:
+
+   ```sh
+   VITE_API_URL=http://192.168.4.30:5058/api npm run build
+   npm run preview -- --host 0.0.0.0 --port 3118 --strictPort
+   ```
+
+   - **Android Chrome.** A service worker needs HTTPS or localhost. For this LAN check,
+     open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add
+     `http://192.168.4.30:3118`, enable it, then relaunch Chrome.
+     - Then: open the app, then ⋮ → **Install app** (or "Add to Home screen").
+     - Launch it from the home-screen icon. Check: no browser bar, the Racing green S
+       icon and splash, and the search capsule and sheet clear of the status bar and
+       gesture bar.
+   - **iPhone Safari.** Share → **Add to Home Screen**, then launch it from the icon.
+     Check: no Safari bars, the green S icon, and nothing under the notch or home
+     indicator. Over plain HTTP iOS registers no service worker, so the update prompt
+     can't be checked here (see the next point).
+   - **Update prompt (Android here; iPhone at release prep over HTTPS).** With the app
+     installed and open, run `npm run build` again with the same `VITE_API_URL` (a new
+     deploy), then bring the app back to the foreground. A dark "New version · Reload"
+     pill should appear, and tapping Reload loads the new build. It should never reload
+     on its own while you're using it.
 
 **Record** the device and browser, plus anything that lags, jumps, covers the
 road, pages by accident, or reads badly.
