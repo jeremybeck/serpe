@@ -96,6 +96,7 @@ test('S6: locating outside coverage explains the empty map and returns to covera
   await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=ok=>ok({coords:{latitude:41.88,longitude:-87.63}});});
   await page.getByRole('button',{name:'Locate me'}).click();
   await expect(page.getByRole('heading',{name:'Outside road coverage'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Show all surfaces and steps',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'View coverage',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Outside road coverage'})).toHaveCount(0);
   await expect(page.locator('.browse-shell')).toHaveAttribute('data-road-count','4');
