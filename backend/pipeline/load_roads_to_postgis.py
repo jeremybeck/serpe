@@ -27,8 +27,9 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 from core.surface import classify_path
 from core.score_config import FLOAT_COLUMNS, INT_COLUMNS, SCORE_COLUMNS
+from core.section_config import SECTION_FIELDS
 DEFAULT_INPUT = BACKEND_DIR / "data" / "precomputed_roads.parquet"
-PIPELINE_VERSION = "postgis-turn-radius-v4"
+PIPELINE_VERSION = "postgis-county-sections-v5"
 
 
 class LoadPostGISError(RuntimeError):
@@ -90,6 +91,7 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Refresh road_search from existing roads and exit without loading Parquet.",
     )
+    parser.add_argument("--coverage", type=Path, help="Optional coverage.geojson from the same section build.")
     parser.add_argument("--notes", default=None)
     return parser.parse_args()
 
@@ -257,6 +259,17 @@ def finish_pipeline_run(engine: Engine, run_id: str, status: str, road_count: in
         )
 
 
+def section_values(row):
+    values = {}
+    for key in SECTION_FIELDS:
+        value = row.get(key)
+        if key in ('counties','states'):
+            values[key] = list(value) if isinstance(value,(list,tuple)) or getattr(value,'ndim',0)>0 else None
+        else:
+            values[key] = clean_value(value)
+    return values
+
+
 def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolerance: float) -> dict[str, Any] | None:
     pipeline_id = next((clean_value(row.get(key)) for key in ("section_id", "path_id", "stretch_id", "stable_id")
                         if clean_value(row.get(key))), None)
@@ -311,6 +324,7 @@ def road_params(row: pd.Series, run_id: str, region: str | None, simplify_tolera
     return {
         **surface_values,
         **score_values,
+        **section_values(row),
         "heatmap_segments": clean_value(row.get("heatmap_segments")),
         "stable_id": str(pipeline_id),
         "stretch_id": clean_value(row.get("stretch_id")) or str(pipeline_id),
@@ -372,6 +386,17 @@ CREATE_STAGING_SQL = text(
       label_step integer,
       hairpin_count integer,
       hairpin_window_count integer,
+      section_id text,
+      path_id text,
+      parent_stretch_id text,
+      section_index integer,
+      section_count integer,
+      prev_section_id text,
+      next_section_id text,
+      title text,
+      subtitle text,
+      counties text[],
+      states text[],
 
       pipeline_run_id uuid not null,
       road_name text not null,
@@ -426,6 +451,17 @@ INSERT_STAGING_SQL = text(
       label_step,
       hairpin_count,
       hairpin_window_count,
+      section_id,
+      path_id,
+      parent_stretch_id,
+      section_index,
+      section_count,
+      prev_section_id,
+      next_section_id,
+      title,
+      subtitle,
+      counties,
+      states,
       pipeline_run_id,
       road_name,
       highway,
@@ -473,6 +509,17 @@ INSERT_STAGING_SQL = text(
       :label_step,
       :hairpin_count,
       :hairpin_window_count,
+      :section_id,
+      :path_id,
+      :parent_stretch_id,
+      :section_index,
+      :section_count,
+      :prev_section_id,
+      :next_section_id,
+      :title,
+      :subtitle,
+      :counties,
+      :states,
       :pipeline_run_id,
       :road_name,
       :highway,
@@ -526,6 +573,17 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       label_step,
       hairpin_count,
       hairpin_window_count,
+      section_id,
+      path_id,
+      parent_stretch_id,
+      section_index,
+      section_count,
+      prev_section_id,
+      next_section_id,
+      title,
+      subtitle,
+      counties,
+      states,
       pipeline_run_id,
       road_name,
       highway,
@@ -571,6 +629,17 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       label_step,
       hairpin_count,
       hairpin_window_count,
+      section_id,
+      path_id,
+      parent_stretch_id,
+      section_index,
+      section_count,
+      prev_section_id,
+      next_section_id,
+      title,
+      subtitle,
+      counties,
+      states,
       pipeline_run_id,
       road_name,
       highway,
@@ -615,6 +684,17 @@ UPSERT_ROADS_FROM_STAGING_SQL = text(
       label_step = excluded.label_step,
       hairpin_count = excluded.hairpin_count,
       hairpin_window_count = excluded.hairpin_window_count,
+      section_id = excluded.section_id,
+      path_id = excluded.path_id,
+      parent_stretch_id = excluded.parent_stretch_id,
+      section_index = excluded.section_index,
+      section_count = excluded.section_count,
+      prev_section_id = excluded.prev_section_id,
+      next_section_id = excluded.next_section_id,
+      title = excluded.title,
+      subtitle = excluded.subtitle,
+      counties = excluded.counties,
+      states = excluded.states,
       pipeline_run_id = excluded.pipeline_run_id,
       road_name = excluded.road_name,
       highway = excluded.highway,
@@ -687,6 +767,17 @@ CREATE_ROAD_SEARCH_SQL = text(
       label_step integer,
       hairpin_count integer,
       hairpin_window_count integer,
+      section_id text,
+      path_id text,
+      parent_stretch_id text,
+      section_index integer,
+      section_count integer,
+      prev_section_id text,
+      next_section_id text,
+      title text,
+      subtitle text,
+      counties text[],
+      states text[],
       region text,
       length_mi double precision,
       avg_speed_kph double precision,
@@ -733,6 +824,17 @@ REFRESH_ROAD_SEARCH_SQL = text(
       label_step,
       hairpin_count,
       hairpin_window_count,
+      section_id,
+      path_id,
+      parent_stretch_id,
+      section_index,
+      section_count,
+      prev_section_id,
+      next_section_id,
+      title,
+      subtitle,
+      counties,
+      states,
       highway,
       region,
       length_mi,
@@ -774,6 +876,17 @@ REFRESH_ROAD_SEARCH_SQL = text(
       label_step,
       hairpin_count,
       hairpin_window_count,
+      section_id,
+      path_id,
+      parent_stretch_id,
+      section_index,
+      section_count,
+      prev_section_id,
+      next_section_id,
+      title,
+      subtitle,
+      counties,
+      states,
       highway,
       region,
       length_mi,
@@ -816,6 +929,17 @@ REFRESH_ROAD_SEARCH_SQL = text(
       label_step = excluded.label_step,
       hairpin_count = excluded.hairpin_count,
       hairpin_window_count = excluded.hairpin_window_count,
+      section_id = excluded.section_id,
+      path_id = excluded.path_id,
+      parent_stretch_id = excluded.parent_stretch_id,
+      section_index = excluded.section_index,
+      section_count = excluded.section_count,
+      prev_section_id = excluded.prev_section_id,
+      next_section_id = excluded.next_section_id,
+      title = excluded.title,
+      subtitle = excluded.subtitle,
+      counties = excluded.counties,
+      states = excluded.states,
       highway = excluded.highway,
       region = excluded.region,
       length_mi = excluded.length_mi,
@@ -959,6 +1083,20 @@ def load_to_postgis(
     return loaded
 
 
+def load_coverage(engine, path, run_id):
+    feature = json.loads(Path(path).read_text())
+    geometry = feature['geometry']
+    properties = feature.get('properties') or {}
+    with engine.begin() as conn:
+        conn.execute(text("""
+          insert into coverage_areas(name,geom,properties,pipeline_run_id)
+          values (:name,ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geometry),4326)),cast(:properties as jsonb),cast(:run_id as uuid))
+          on conflict(name) do update set geom=excluded.geom,properties=excluded.properties,
+            pipeline_run_id=excluded.pipeline_run_id,updated_at=now()
+        """), dict(name=properties.get('name') or 'coverage',geometry=json.dumps(geometry),
+                    properties=json.dumps(properties),run_id=run_id))
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = parse_args()
@@ -999,6 +1137,8 @@ def main() -> int:
             progress_interval=args.progress_interval,
             refresh_search=not args.skip_road_search_refresh,
         )
+        if args.coverage:
+            load_coverage(engine, args.coverage, run_id)
         finish_pipeline_run(engine, run_id, "completed", loaded)
         LOGGER.info("Loaded %s roads into PostGIS", loaded)
         return 0

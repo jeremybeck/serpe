@@ -51,7 +51,7 @@ def enrich(input_path, output_path, index_path):
                     for key in JSON_FIELDS:
                         row[key] = json.dumps(result[key], separators=(',', ':'))
                     ranks.execute('insert into scores values (?,?,?)',
-                                   (row['path_id'], result['peak_density'], result['curvy_length_m']))
+                                   (row.get('section_id') or row['path_id'], result['peak_density'], result['curvy_length_m']))
                 writer.write_table(pa.Table.from_pydict({key: [r.get(key) for r in rows] for key in schema.names}, schema=schema))
                 ranks.commit()
                 rows_written += len(rows)
@@ -65,7 +65,7 @@ def enrich(input_path, output_path, index_path):
                 rows = batch.to_pylist()
                 for row in rows:
                     row['score_0_100'] = ranks.execute('select percentile from percentiles where path_id=?',
-                                                      (row['path_id'],)).fetchone()[0]
+                                                      (row.get('section_id') or row['path_id'],)).fetchone()[0]
                 writer.write_table(pa.Table.from_pydict({key: [r.get(key) for r in rows] for key in schema.names}, schema=schema))
     finally:
         index.close()

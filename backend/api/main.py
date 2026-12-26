@@ -667,6 +667,17 @@ def get_road_details():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/coverage', methods=['GET'])
+def get_coverage():
+    if not is_postgis_enabled():
+        return jsonify({'available':False,'type':'FeatureCollection','features':[]})
+    try:
+        return jsonify(road_repository.get_coverage())
+    except road_repository.PostGISQueryError as exc:
+        logger.error('Coverage query failed: %s', exc)
+        return jsonify({'error':'Coverage is temporarily unavailable'}), 503
+
+
 @app.route('/api/status', methods=['GET'])
 def get_status():
     """Get current application status"""

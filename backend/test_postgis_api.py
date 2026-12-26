@@ -7,6 +7,8 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(__file__))
 
 from core import precomputed, road_interest, road_repository
+from core import score_config
+from core.section_config import SECTION_FIELDS
 from core.geocoding_service import GeocodingRateLimitError
 
 
@@ -30,6 +32,18 @@ ROAD_ROW = SimpleNamespace(
 
 
 class RoadRepositoryConversionTest(unittest.TestCase):
+    def test_section_fields_are_optional_and_preserved_only_when_complete(self):
+        fields=dict(section_id='path-08059',path_id='path',parent_stretch_id='stretch',
+                    section_index=1,section_count=2,prev_section_id=None,next_section_id='path-08013',
+                    title='CO 92',subtitle='CO-92 · Jefferson Co., CO',counties=['08059'],states=['CO'])
+        row=SimpleNamespace(**{**ROAD_ROW.__dict__,**fields})
+        details=road_repository.road_details_from_row(row)
+        self.assertEqual(details['subtitle'],fields['subtitle'])
+        self.assertEqual(details['next_section_id'],'path-08013')
+        row.section_count=None
+        summary=road_repository.road_summary_from_row(row)
+        self.assertFalse(set(SECTION_FIELDS)&set(summary))
+
     def test_partial_score_row_does_not_serve_scored_colors_or_hairpins(self):
         row = SimpleNamespace(**{**ROAD_ROW.__dict__, 'peak_density': 1200,
                                   'heatmap_segments': [{'bucket':5,'color':'#3A0E60'}],
@@ -154,6 +168,24 @@ class FakeEngine:
 
 
 class RoadRepositoryQueryTest(unittest.TestCase):
+    def test_complete_score_capability_selects_scored_sql(self):
+        conn = FakeConnection([ROAD_ROW])
+        original = conn.execute
+        def execute(statement, *args):
+            if statement is road_repository.SCORE_CAPABILITIES_SQL:
+                return FakeResult([SimpleNamespace(table_name=table,column_name=field)
+                                   for table in ('roads','road_search') for field in score_config.SCORE_COLUMNS])
+            return original(statement,*args)
+        conn.execute = execute
+        engine = SimpleNamespace(connect=lambda:conn)
+        with patch.object(road_repository,'get_engine',return_value=engine):
+            road_repository.query_roads_by_bbox((-108,38,-107,39),0,0,1)
+        statements = [statement for statement,_ in conn.executions]
+        self.assertIn(road_repository.SCORED_DISCOVERY_SQL,statements)
+        self.assertNotIn(road_repository.DISCOVERY_SQL,statements)
+        self.assertIn('road_search.peak_density',str(road_repository.SCORED_DISCOVERY_SQL))
+        self.assertEqual(conn.executions[-1][1]['min_step'],2)
+
     def test_query_roads_by_bbox_returns_serialized_rows(self):
         with patch.object(road_repository, "get_engine", return_value=FakeEngine([ROAD_ROW])):
             roads = road_repository.query_roads_by_bbox((-108, 38, -107, 39), 5.0, 40.0, 10)
