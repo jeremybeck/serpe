@@ -12,6 +12,12 @@ const apiClient = axios.create({
   },
 });
 
+// Capability failure preserves Load Roads while the section dataset rolls out.
+export const getCoverage = async signal =>
+  (await apiClient.get('/coverage', { signal, timeout: 5000 })).data;
+export const getViewportRoads = async (params, signal) =>
+  (await apiClient.get('/roads', { params, signal, timeout: 15000 })).data;
+
 // API service functions
 export const loadRoads = async ({ place, min_len = 0, min_speed = 0, max_roads = 1000 }) => {
   try {

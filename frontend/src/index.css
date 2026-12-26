@@ -4,6 +4,24 @@
 
 /* Retain the current UI palette and dimensions through the v4 migration. */
 @theme {
+  --color-serpe-accent: #14532D;
+  --color-serpe-tint: #EDF4EF;
+  --color-serpe-surface: #FAF9F6;
+  --color-serpe-ink: #111114;
+  --color-serpe-secondary: #62666B;
+  --font-serpe-display: 'Barlow Semi Condensed', system-ui, sans-serif;
+  --font-serpe-body: -apple-system, 'SF Pro Text', system-ui, Roboto, 'Segoe UI', sans-serif;
+  --text-serpe-title: 28px;
+  --text-serpe-heading: 22px;
+  --text-serpe-body: 17px;
+  --text-serpe-callout: 15px;
+  --text-serpe-footnote: 13px;
+  --radius-serpe-sheet: 28px;
+  --radius-serpe-card: 16px;
+  --radius-serpe-pill: 999px;
+  --shadow-serpe-glass: 0 4px 16px #0000001f;
+  --blur-serpe-glass: 20px;
+  --ease-serpe-spring: cubic-bezier(.22, 1, .36, 1);
   --color-gray-50: #f9fafb;
   --color-gray-100: #f3f4f6;
   --color-gray-200: #e5e7eb;
