@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, GeoJSON, Polyline, CircleMarker, useMapEvents } from 'react-leaflet';
-import { Navigation, Info } from 'lucide-react';
+import { Navigation, Info, ChevronDown, Maximize2 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import '@fontsource/barlow-semi-condensed/600.css';
 import '@fontsource/barlow-semi-condensed/700.css';
@@ -14,7 +14,7 @@ import { Step } from './RoadDetail';
 import SearchBox from './SearchBox';
 import { FilterButton, FilterChips, FilterSheets } from './Filters';
 import { DEFAULT_FILTERS, applySuggestion, filterParams } from './filtersModel';
-import { TOOL_CLEARANCE, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
+import { GRABBER_OVERHANG, SCRUB_FIT, SCRUB_PX, TOOL_CLEARANCE, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
   pointAt, readoutText, roadPath, roadTrack, roadsNear, segmentAt } from './detailModel';
 import { RoadViewport, useGlidingDistance, useReadoutSpring, useReducedMotion } from './heroMotion';
 import './browse.css';
@@ -51,7 +51,7 @@ export default function BrowseShell({ coverage }) {
   // F4b: the roads a swipe walks through (the list the road was opened from), and
   // prefetched neighbour details so the card that slides in is the real next road.
   const [nav,setNav] = useState([]), detailCache = useRef(new Map()), [cacheTick,setCacheTick] = useState(0), arrivalMs = useRef(700);
-  const capsuleRef = useRef(null), arrivedRoad = useRef(null), drawCleanup = useRef(()=>{}), layout = useRef({});
+  const capsuleRef = useRef(null), topRowRef = useRef(null), arrivedRoad = useRef(null), drawCleanup = useRef(()=>{}), layout = useRef({});
   useEffect(()=>{
     if(!container)return;
     const probe=document.createElement('div');probe.setAttribute('aria-hidden','true');
@@ -141,7 +141,7 @@ export default function BrowseShell({ coverage }) {
     setChooser(null);
     setSelection(current => current?.id===request.id&&current.status!=='error' ? current
       : { id:request.id, request, summary, road, status:road ? 'ready' : 'loading' });
-    setSnap('detail');
+    setSnap('scrub'); // S18: a road opens at the compact Scrub detent
     // Re-opening the road already shown (a second tap, the chooser) must not stack a duplicate history entry.
     if (history!=='none' && parseRoadLocation(window.location)?.id!==request.id) window.history[history==='replace'?'replaceState':'pushState']({ serpeRoad:request.id }, '',
       roadPath({ id:request.id, title:request.name, center:request.center }));
@@ -166,20 +166,30 @@ export default function BrowseShell({ coverage }) {
     getRoadDetail(selection.request, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setSelection(current => current?.id!==id ? current : result.missing ? { ...current, status:'missing', missing:result } : { ...current, status:'ready', road:result.road });
+      // S18: Scrub has no room for "Road not found" and its hint, and there is no road to scrub.
+      if (result.missing) setSnap(current => current==='scrub' ? 'detail' : current);
       if (result.road) {
         setLastSelected(result.road.id); detailCache.current.set(result.road.id, result.road);
         // A bare stretch id resolves to its first section; keep the link canonical and self-describing.
         if (parseRoadLocation(window.location)?.id===id) window.history.replaceState({ serpeRoad:result.road.id }, '', roadPath(result.road));
       }
-    }).catch(() => { if (!controller.signal.aborted) setSelection(current => current?.id===id ? { ...current, status:'error' } : current); });
+    }).catch(() => { if (!controller.signal.aborted) { setSelection(current => current?.id===id ? { ...current, status:'error' } : current); setSnap(current => current==='scrub' ? 'detail' : current); } });
     return () => controller.abort();
   }, [selection?.id, selection?.status]);
 
   const detailPx = detailHeight(height);
-  const mapTop = useCallback(() => {
-    const capsule = capsuleRef.current?.getBoundingClientRect(), shell = container?.getBoundingClientRect();
-    return (capsule && shell ? capsule.bottom - shell.top : 68) + READOUT_BAND_HEIGHT + 16;
+  // The top of the open map. With a road open on a phone (S18) the search capsule gives way to one
+  // top row (Back, readout, Whole road): the road is clipped 18 px below it and fitted 24 px below it.
+  // Otherwise the reserved readout band sits under the capsule, as before.
+  const chromeBottom = useCallback(() => {
+    const shell = container?.getBoundingClientRect();
+    if (layout.current.roadOpen) { const row = topRowRef.current?.getBoundingClientRect(); return row && shell ? row.bottom - shell.top : 52; }
+    const capsule = capsuleRef.current?.getBoundingClientRect();
+    return (capsule && shell ? capsule.bottom - shell.top : 68) + READOUT_BAND_HEIGHT;
   }, [container]);
+  const mapTop = useCallback(() => chromeBottom() + (layout.current.roadOpen ? SCRUB_FIT.top : 16), [chromeBottom]);
+  // The road stays 18 px clear of the readout (as under the v1 band); the fit's 24 px leaves the whole road unclipped.
+  const clipTop = useCallback(() => chromeBottom() + (layout.current.roadOpen ? 18 : 12), [chromeBottom]);
   const fitRoad = useCallback((road, after, best=false) => {
     const map = mapRef.current, lines = detailLines(road.geometry);
     setBestView(best);
@@ -188,8 +198,10 @@ export default function BrowseShell({ coverage }) {
     let timeout, finished = false;
     const finish = () => { if (finished) return; finished = true; clearTimeout(timeout); map.off('moveend', finish); after?.(); };
     if (after) map.once('moveend', finish);
-    const reduced = reducedMotion(), { desktop:wide, sheetPx } = layout.current;
-    const options = { paddingTopLeft:[24, mapTop()], paddingBottomRight:[24, (wide ? 0 : sheetPx) + 24 + TOOL_CLEARANCE], maxZoom:15, animate:!reduced, duration:.55 };
+    const reduced = reducedMotion(), { desktop:wide, sheetPx, scrub } = layout.current;
+    // Scrub: the visible map less 16 px sides and 24 px below; the map tools are hidden there (README §12.5).
+    const side = scrub ? SCRUB_FIT.side : 24, below = (wide ? 0 : sheetPx) + (scrub ? SCRUB_FIT.bottom : 24 + TOOL_CLEARANCE);
+    const options = { paddingTopLeft:[side, mapTop()], paddingBottomRight:[side, below], maxZoom:15, animate:!reduced, duration:.55 };
     const track = best ? roadTrack(road) : null;
     const bounds = L.latLngBounds(track ? bestStretchPoints(track, road) : lines.flat());
     if (reduced) map.fitBounds(bounds, options); else map.flyToBounds(bounds, options);
@@ -215,7 +227,7 @@ export default function BrowseShell({ coverage }) {
     // data-arrived names the road whose fit and draw-in have finished (tests and tools wait on it).
     if (container) delete container.dataset.arrived;
     if (!selectedRoad || !container) { arrivedRoad.current = null; setArrival('ready'); return; }
-    if (!desktop && snap!=='detail') { setArrival('ready'); return; }
+    if (!desktop && snap!=='detail' && snap!=='scrub') { setArrival('ready'); return; }
     const isNew = arrivedRoad.current!==selectedRoad.id; arrivedRoad.current = selectedRoad.id;
     if (!isNew || reducedMotion()) {
       container.style.setProperty('--serpe-reveal','100%'); container.dataset.reveal='1'; setArrival('ready');
@@ -273,32 +285,40 @@ export default function BrowseShell({ coverage }) {
     // Swiping replaces the history entry: Back still returns to the list.
     openRoad({ id:target.id, name:target.title, center:target.center }, target, 'replace', detailCache.current.get(target.id) || null);
   }, [nav, navIndex, openRoad]);
-  const sheetHeight=snap==='peek'?64+bottomInset:snap===1?height-52:snap==='detail'?detailPx:height*.45;
-  layout.current={ desktop, sheetPx:sheetHeight, visible, selectedId:selection?.id };
+  const sheetHeight=snap==='peek'?64+bottomInset:snap==='scrub'?SCRUB_PX+bottomInset:snap===1?height-52:snap==='detail'?detailPx:height*.45;
+  const roadOpen = !desktop && !!selection, scrubbing = roadOpen && snap==='scrub';
+  layout.current={ desktop, sheetPx:sheetHeight, visible, selectedId:selection?.id, roadOpen, scrub:scrubbing };
   const endPills = useMemo(() => {
     const map = mapRef.current;
-    if (!selectedRoad || !map || arrival==='fitting' || (!desktop && snap!=='detail')) return [];
+    if (!selectedRoad || !map || arrival==='fitting' || (!desktop && snap!=='detail' && snap!=='scrub')) return [];
     const points = detailLines(selectedRoad.geometry).flat().map(point => map.latLngToContainerPoint(point));
     const size = map.getSize(), offset = map.getContainer().getBoundingClientRect().left - (container?.getBoundingClientRect().left || 0);
-    return placeEndPills(points, { left:12, right:size.x-12, top:mapTop()-20, bottom:size.y-(desktop?0:sheetHeight)-84 })
+    // Scrub: no map tools to clear, only the grabber's 20 px overhang (plus 8).
+    const below = desktop ? 84 : sheetHeight + (scrubbing ? GRABBER_OVERHANG + 8 : 84);
+    return placeEndPills(points, { left:12, right:size.x-12, top:roadOpen ? clipTop() : mapTop()-20, bottom:size.y-below })
       .map(label => ({ ...label, rect:{ ...label.rect, left:label.rect.left+offset } }));
   // viewTick: recompute after every settled map move.
-  }, [selectedRoad, viewTick, snap, desktop, arrival, sheetHeight, container, mapTop]);
+  }, [selectedRoad, viewTick, snap, desktop, arrival, sheetHeight, container, mapTop, clipTop, roadOpen, scrubbing]);
   // Heading chevron and readout: the camera stays still; only these follow the scrub.
-  const heroVisible = !!(track && mapRef.current && (desktop || snap==='detail'));
+  const heroVisible = !!(track && mapRef.current && (desktop || snap==='detail' || snap==='scrub'));
   const mapLeft = heroVisible ? mapRef.current.getContainer().getBoundingClientRect().left - (container?.getBoundingClientRect().left || 0) : 0;
   const shellWidth = container?.clientWidth || window.innerWidth;
   const marker = heroVisible ? (() => { const p = mapRef.current.latLngToContainerPoint(pointAt(track, glidingDistance)); return { x:p.x+mapLeft, y:p.y }; })() : null;
   const heading = track ? headingAt(track, glidingDistance) : 0;
-  const markerHidden = !marker || marker.y < mapTop()-1 || marker.y > height-(desktop?0:sheetHeight)-20 || marker.x < mapLeft || marker.x > shellWidth;
+  const markerHidden = !marker || marker.y < clipTop()+3 || marker.y > height-(desktop?0:sheetHeight)-(roadOpen?22:20) || marker.x < mapLeft || marker.x > shellWidth;
   const readoutWidth = Math.min(210, shellWidth - mapLeft - 32);
   const readoutTarget = Math.max(mapLeft+16, Math.min(shellWidth-16-readoutWidth, (marker?.x ?? (mapLeft+shellWidth)/2) - readoutWidth/2));
   const readoutRef = useReadoutSpring(readoutTarget, reduced);
+  const readoutFace = <>
+    <span>Mile {miles(glidingDistance)} ·</span>
+    <span key={tick} className="serpe-step-tick" data-tick={tick}>{activeSegment && <Step step={activeSegment.step} small />}</span>
+    <span>{activeSegment ? SCALE[activeSegment.step-1].label : ''}</span>
+  </>;
   const attributionLinks=<><a href="https://openfreemap.org">OpenFreeMap</a> · <a href="https://openmaptiles.org">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></>;
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
-    data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
+    data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='scrub'?'scrub':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
     data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
-    data-map-mode={bestView?'best':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
+    data-road-open={roadOpen} data-map-mode={bestView?'best':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
@@ -332,7 +352,7 @@ export default function BrowseShell({ coverage }) {
           <CircleMarker center={lines.at(-1).at(-1)} radius={3} interactive={false} pathOptions={{ renderer:svgRenderer, className:'serpe-road-end', color:'#333', weight:1, fillColor:'#fff', fillOpacity:1 }} />
         </React.Fragment>;
       })()}
-      <RoadViewport active={!!selectedRoad} top={mapTop()-4} bottom={height-(desktop?0:sheetHeight)-12} view={viewTick} />
+      <RoadViewport active={!!selectedRoad} top={clipTop()} bottom={height-(desktop?0:sheetHeight)-12} view={viewTick} />
     </MapContainer>
     <header className="browse-top">
       <div className="browse-capsule browse-glass" ref={capsuleRef}>
@@ -368,15 +388,19 @@ export default function BrowseShell({ coverage }) {
         style={{ display:markerHidden?'none':undefined, left:marker.x, top:marker.y, transform:`translate(-50%,-50%) rotate(${heading}deg)` }}>
         <circle cx="14" cy="14" r="12" fill="#14532D" opacity=".15"/><circle cx="14" cy="14" r="9" fill="white" stroke="#14532D" strokeWidth="2"/><path d="m14 7 5 12-5-3-5 3Z" fill="#14532D"/>
       </svg>
-      <div className="serpe-readout-band" style={{ top:mapTop()-READOUT_BAND_HEIGHT-16 }}>
-        <output ref={readoutRef} className="serpe-map-readout" aria-label={readout} style={{ top:6, width:readoutWidth }}>
-          <span>Mile {miles(glidingDistance)} ·</span>
-          <span key={tick} className="serpe-step-tick" data-tick={tick}>{activeSegment && <Step step={activeSegment.step} small />}</span>
-          <span>{activeSegment ? SCALE[activeSegment.step-1].label : ''}</span>
-        </output>
-      </div>
-      {bestView && <button className="serpe-whole-pill browse-glass" onClick={() => fitRoad(selectedRoad)}>Whole road</button>}
+      {!roadOpen && <div className="serpe-readout-band" style={{ top:mapTop()-READOUT_BAND_HEIGHT-16 }}>
+        <output ref={readoutRef} className="serpe-map-readout" aria-label={readout} style={{ top:6, width:readoutWidth }}>{readoutFace}</output>
+      </div>}
+      {!roadOpen && bestView && <button className="serpe-whole-pill browse-glass" onClick={() => fitRoad(selectedRoad)}>Whole road</button>}
     </>}
+    {/* S18 (README §12.2): with a road open on a phone, one top row replaces the search capsule,
+        the chips and the readout band: Back to list, the readout, and Whole road when the camera
+        isn't on the whole road. It is the readout band, moved up into this row. */}
+    {roadOpen && <div className="serpe-readout-band serpe-top-row" ref={topRowRef}>
+      <button className="serpe-top-button browse-glass" aria-label="Back to list" onClick={() => closeRoad()}><ChevronDown size={24} aria-hidden="true" /></button>
+      {heroVisible ? <output className="serpe-map-readout browse-glass" aria-label={readout}>{readoutFace}</output> : <span className="serpe-map-readout serpe-readout-empty browse-glass" aria-hidden="true" />}
+      {bestView && heroVisible && <button className="serpe-top-button browse-glass" aria-label="Whole road" onClick={() => fitRoad(selectedRoad)}><Maximize2 size={19} aria-hidden="true" /></button>}
+    </div>}
     {endPills.map(label => {
       // A last-resort pill may sit on the road casing, but never on the chevron: it steps
       // aside (stays laid out, invisible) while the chevron passes under it.
@@ -402,6 +426,12 @@ export default function BrowseShell({ coverage }) {
       onRetryDetail={() => setSelection(current => current && { ...current, status:'loading' })}
       carousel={{ index:navIndex, total:nav.length, prev:prevRoad, next:nextRoad, onCommit:commitSwipe, tick:cacheTick }}
       scrub={track && { track, distance:glidingDistance, target:distance, change:setDistance, readout, bestView, onBest:() => fitRoad(selectedRoad, null, true) }}/>
-    {!frozen&&!desktop&&<div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>}
+    {/* S18: at Scrub the map tools are hidden and attribution collapses to a chip that expands on tap. */}
+    {!frozen&&!desktop&&(scrubbing
+      ? <div className="browse-attribution browse-attribution-chip" data-expanded={attribution}>
+          {attribution && <span>{attributionLinks}</span>}
+          <button aria-expanded={attribution} aria-label={attribution ? 'Hide map attribution' : undefined} onClick={() => setAttribution(value => !value)}>{attribution ? '×' : '© OpenStreetMap'}</button>
+        </div>
+      : <div className="browse-attribution" data-expanded={attribution}>{attributionLinks}</div>)}
   </main>;
 }

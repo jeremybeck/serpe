@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
 import { SCALE } from './roadStyle';
 import { RoadDetailActions, RoadDetailBody } from './RoadDetail';
+import { SCRUB_PX } from './detailModel';
 
 
 export function RoadList({ roads, loading, capped, onSelect, lastSelected }) {
@@ -28,8 +29,9 @@ const inView = n => `${n.toLocaleString()} ${n===1?'road':'roads'} in view`;
 
 export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, detailPx, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter, selection, onSelect, onBack, onOpen, onRetryDetail, lastSelected, scrub, carousel }) {
   const [picker, setPicker] = useState(false), [draft, setDraft] = useState(sort);
-  const detents=selection?['peek','detail',1]:['peek',.45,1];
-  const points=useMemo(()=>[`${64+bottomInset}px`,selection?`${detailPx}px`:.45,1],[bottomInset,selection,detailPx]);
+  // S18: with a road open, Scrub (192 + safe bottom) takes Peek's place: Scrub → Detail → Full.
+  const detents=selection?['scrub','detail',1]:['peek',.45,1];
+  const points=useMemo(()=>[selection?`${SCRUB_PX+bottomInset}px`:`${64+bottomInset}px`,selection?`${detailPx}px`:.45,1],[bottomInset,selection,detailPx]);
   const detailBody = selection && <div className="browse-sheet-body browse-detail-body" data-base-ui-swipe-ignore="">
     <div className="browse-sheet-scroll" data-base-ui-swipe-ignore=""><RoadDetailBody selection={selection} onBack={onBack} onOpen={onOpen} onRetry={onRetryDetail} scrub={scrub} carousel={carousel}/></div>
     <RoadDetailActions road={selection.road} container={container}/>
@@ -62,12 +64,12 @@ export default function RoadSheet({ container, desktop, snap, onSnap, bottomInse
   </Drawer.Root>;
   if (desktop) return <aside className="browse-rail" aria-label={selection?'Road detail':'Road list'}>{body}{sortPicker}</aside>;
   return <Drawer.Root open modal={false} disablePointerDismissal snapPoints={points} snapPoint={points[Math.max(0,detents.indexOf(snap))]}
-    onSnapPointChange={value=>{const i=points.indexOf(value);onSnap(i<0?'peek':detents[i]);}} onOpenChange={open=>{if(!open)onSnap('peek');}}>
+    onSnapPointChange={value=>{const i=points.indexOf(value);onSnap(i<0?detents[0]:detents[i]);}} onOpenChange={open=>{if(!open)onSnap(detents[0]);}}>
     {container && <Drawer.Portal container={container}><Drawer.Viewport className="browse-sheet-viewport">
       <Drawer.Popup className="browse-sheet" initialFocus={false} finalFocus={false}>
         <Drawer.Title className="browse-sr">{selection?'Road detail':'Road list'}</Drawer.Title>
         <Drawer.Description className="browse-sr">{selection?'Drag the handle or use its arrow keys to resize. Detail shows the whole road on the map above.':'Drag the handle or use its arrow keys to resize. Scroll the list to browse roads.'}</Drawer.Description>
-        <button className="browse-grabber" aria-label="Resize road sheet" title={snap===1?'Full height':snap==='peek'?'Peek height':snap==='detail'?'Detail height':'Half height'}
+        <button className="browse-grabber" aria-label="Resize road sheet" title={snap===1?'Full height':snap==='peek'?'Peek height':snap==='scrub'?'Scrub height':snap==='detail'?'Detail height':'Half height'}
           onClick={()=>onSnap(detents[(detents.indexOf(snap)+1)%3])}
           onKeyDown={event=>{if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();onSnap(detents[Math.max(0,Math.min(2,detents.indexOf(snap)+(event.key==='ArrowUp'?1:-1)))]);}}}><i/></button>
         {body}

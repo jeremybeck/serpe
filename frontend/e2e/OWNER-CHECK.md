@@ -1,4 +1,4 @@
-# Owner device check: sheet, scrub, swipe and install (F2 + F4a + F4b + F6)
+# Owner device check: sheet, scrub, swipe and install (F2 + F4a + F4b + F6 + S18)
 
 **Status: owner device check pending.** Engineering can't hold a phone, so this
 checks physical feel only. It does not authorize a merge or deploy. The automated
@@ -39,20 +39,21 @@ off; the Front Range fallback is expected.
    - Drag only the green grabber, slowly and then quickly, between peek, half and full. After you pick it up, the sheet should stay with your finger, not fall steadily behind.
    - Scroll the list rows; the sheet must stay at its height.
 2. **Scrub (F4a).**
-   - Tap a Technical road and wait for it to draw in.
-   - Drag your thumb slowly along the coloured ribbon, then quickly. The map must not move. The green chevron should ride the road and turn through the hairpins. The white readout should slide sideways only, never covering the road. The sheet must not resize.
-   - Tap "Best 2 mi"; the map should glide in with a green wash. Then tap "Whole road".
+   - Tap a Technical road and wait for it to draw in. **S18:** it opens at the compact Scrub sheet. The search bar gives way to one top row (⌄ Back, the readout, and ⤢ Whole road when you're zoomed in). The road should fill most of the screen.
+   - Drag your thumb slowly along the coloured ribbon, then quickly. The map must not move. The green chevron should ride the road and turn through the hairpins. The readout in the top row updates in place and never covers the road. The sheet must not resize.
+   - **S18, the two things only a phone can tell:** (a) does the thin grabber, with its touch area reaching a little above the sheet, feel easy to grab and drag up to Detail and Full? (b) is the one-line title, with its step tile and score, enough at a glance?
+   - Tap "Best 2 mi"; the map should glide in with a green wash. Then tap ⤢ Whole road at the top right.
    - On Android you should feel a short tick at step changes. iOS has no vibration API.
 3. **Swipe (F4b).**
    - Drag the road card (its title area) left, slowly. The next road's real card should slide in under your finger.
-   - Let go past about a quarter of the card's width and it should settle on the next road. The counter becomes "2 of n", then the map glides to it and the road draws in.
+   - Let go past about a quarter of the card's width and it should settle on the next road. The header shows the next road (the "2 of n" counter is at Detail), then the map glides to it and the road draws in.
    - Drag a little and let go: the card should spring back.
    - Flick quickly: it should page even on a short flick.
    - On the first road, a right drag should resist and spring back, never wrapping round.
    - **The key check:** scrub the ribbon again. It must never change the road.
 4. **Screen reader (optional, about 30 s).**
    - With VoiceOver or TalkBack on, swipe to the ribbon. It should read "Distance along <road>", then "Mile x.x · <step> along <road>". Swipe up or down to adjust it.
-   - "Previous road" and "Next road" are buttons beside the counter.
+   - "Previous road" and "Next road" are the ‹ › buttons in the card's header row (beside the counter at Detail).
 
 5. **Install (F6), about 1 minute per phone.** This needs the **production build**; the
    dev server has the service worker switched off. Stop `npm run dev` and, from `frontend/`, run:

@@ -40,7 +40,7 @@ async function vertexReport(page, road) {
   const coords = road.geometry.type === 'LineString' ? road.geometry.coordinates : road.geometry.coordinates.flat();
   return page.evaluate(coords => {
     const map = window.__serpeMap, box = map.getContainer().getBoundingClientRect();
-    const band = document.querySelector('.browse-readout-band').getBoundingClientRect();
+    const band = (document.querySelector('.serpe-top-row') || document.querySelector('.browse-readout-band')).getBoundingClientRect(); // S18: the phone's top row
     const sheet = document.querySelector('.browse-sheet');
     const rect = { left: box.left, right: box.right, top: band.bottom, bottom: sheet ? sheet.getBoundingClientRect().top : box.bottom };
     const outside = coords.filter(([lon, lat]) => {
@@ -68,7 +68,24 @@ test('B5 selecting from the list opens Detail with the whole road, ribbon bracke
   await expect(card.locator('.browse-best-label')).toHaveText('⌜ Best 2 mi · 3.6–5.6 mi');
   await expect(shell(page)).toHaveAttribute('data-focus', 'true');
   if (info.project.name !== 'desktop') {
+    // S18: a road opens at Scrub, 192 px: header row, ribbon and a slim Open in Maps row. Open in Maps stays one tap.
+    await expect(shell(page)).toHaveAttribute('data-detent', 'scrub');
+    const scrubTop = (await page.locator('.browse-sheet').boundingBox()).y;
+    expect(Math.round(page.viewportSize().height - scrubTop)).toBe(192);
+    expect((await page.getByRole('button', { name: 'Open in Maps' }).boundingBox()).height).toBe(44);
+    await expect(card.locator('.browse-card-head .browse-step')).toHaveText('5');
+    await expect(card.locator('.browse-head-score')).toHaveText('1,490');
+    await expect(card.locator('.browse-best')).toHaveText('Best 2 mi · 3.6–5.6 mi · 6.2 mi', { useInnerText: true });
+    await expect(card.locator('.browse-detail-sub')).toBeHidden(); await expect(page.locator('.browse-counter')).toBeHidden();
+    await expect(page.locator('.browse-capsule')).toBeHidden(); await expect(page.getByRole('button', { name: 'Locate me' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Back to list' })).toBeVisible();
+    expect((await vertexReport(page, lookout)).outside).toBe(0);
+    await page.screenshot({ path: info.outputPath('scrub.png') });
+    await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp');
     await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
+    await expect(card.locator('.browse-detail-sub')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Locate me' })).toBeVisible();
+    await expect(shell(page)).toHaveAttribute('data-arrived', lookout.id); // the camera re-fits on the detent change
     const sheetTop = (await page.locator('.browse-sheet').boundingBox()).y;
     expect(Math.round(page.viewportSize().height - sheetTop)).toBe(Math.round(Math.max(376, page.viewportSize().height * .445)));
     // VISUAL.md §7 follow-up: the best-stretch bracket and its label are visible at Detail without dragging.
@@ -79,7 +96,7 @@ test('B5 selecting from the list opens Detail with the whole road, ribbon bracke
     }
   }
   const open = await page.getByRole('button', { name: 'Open in Maps' }).boundingBox();
-  expect(open.height).toBe(52);
+  expect(open.height).toBe(52); // Detail (and the desktop rail) keep the 52 px footer
   expect(await page.getByRole('button', { name: 'Open in Maps' }).evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(20, 83, 45)');
   const report = await vertexReport(page, lookout);
   expect(report.outside, JSON.stringify(report)).toBe(0);
@@ -171,12 +188,12 @@ test('B8 Save is local and Share carries name and center', async ({ page, contex
   expect(Object.fromEntries(copied.searchParams)).toEqual({ name: 'Lookout Mountain Road', center: '-105.24146,39.73678' });
 });
 
-test('deep link round trip: open, reload, back to the list and forward again', async ({ page }) => {
+test('deep link round trip: open, reload, back to the list and forward again', async ({ page }, info) => {
   await setup(page);
   await page.goto(`${path(lookout)}?name=Lookout%20Mountain%20Road&center=-105.24146,39.73678`); await arrived(page, lookout);
   await page.reload(); await arrived(page, lookout);
   await expect(page.locator('.browse-card-current h1')).toHaveText('Lookout Mountain Road');
-  await page.getByRole('button', { name: 'Back to road list' }).click();
+  await page.getByRole('button', { name: info.project.name === 'desktop' ? 'Back to road list' : 'Back to list' }).click(); // S18: the phone's top row
   expect(new URL(page.url()).pathname).toBe('/');
   await expect(page.getByRole('heading', { name: '24 roads in view' })).toBeVisible();
   await expect(page.locator(`.browse-road-row[data-road-id="${lookout.id}"]`)).toHaveAttribute('data-last-selected', 'true');
@@ -188,13 +205,13 @@ test('deep link round trip: open, reload, back to the list and forward again', a
 test('Continues links walk the split Trail Ridge Road (Larimer ↔ Grand)', async ({ page }, info) => {
   await setup(page); await page.goto(path(trail1)); await arrived(page, trail1);
   await expect(page.locator('.browse-card-current .browse-detail-sub')).toHaveText('US-34 · Larimer Co., CO');
-  if (info.project.name !== 'desktop') { await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp'); await expect(shell(page)).toHaveAttribute('data-detent', 'full'); }
+  if (info.project.name !== 'desktop') { await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await expect(shell(page)).toHaveAttribute('data-detent', 'full'); }
   await expect(page.locator('.browse-continues button')).toHaveCount(1);
   await page.getByRole('button', { name: /Continues into.*Grand Co\., CO/ }).click();
   await arrived(page, trail2);
   expect(new URL(page.url()).pathname).toBe(path(trail2));
   await expect(page.locator('.browse-card-current .browse-detail-sub')).toHaveText('US-34 · Grand Co., CO');
-  if (info.project.name !== 'desktop') { await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp'); }
+  if (info.project.name !== 'desktop') { await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); }
   await page.getByRole('button', { name: /Continues from.*Larimer Co\., CO/ }).click();
   await arrived(page, trail1);
   expect(new URL(page.url()).pathname).toBe(path(trail1));

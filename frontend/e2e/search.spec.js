@@ -75,7 +75,7 @@ test('S2 a road result opens its detail and the map shows the whole road', async
   await arrived(page, first.sections[0].id);
   await expect(page.locator('.browse-card-current h1')).toHaveText('Million Dollar Highway');
   const outside = await page.evaluate(coords => {
-    const map = window.__serpeMap, box = map.getContainer().getBoundingClientRect(), top = document.querySelector('.browse-readout-band').getBoundingClientRect().bottom;
+    const map = window.__serpeMap, box = map.getContainer().getBoundingClientRect(), top = (document.querySelector('.serpe-top-row') || document.querySelector('.browse-readout-band')).getBoundingClientRect().bottom;
     const bottom = document.querySelector('.browse-sheet')?.getBoundingClientRect().top ?? box.bottom;
     return coords.filter(([lon, lat]) => { const p = map.latLngToContainerPoint([lat, lon]); return p.y + box.top < top || p.y + box.top > bottom || p.x < 0 || p.x > box.width; }).length;
   }, DETAILS[first.sections[0].id].geometry.coordinates);

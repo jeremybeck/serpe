@@ -186,8 +186,15 @@ test('the ribbon zone is isolated: dragging on it scrubs and never resizes the s
   const b = await page.getByRole('slider').boundingBox();
   await page.mouse.move(b.x + 10, b.y + 28); await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2, b.y - 150, { steps: 12 }); await page.mouse.up(); await settle(page);
-  await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
+  await expect(shell(page)).toHaveAttribute('data-detent', 'scrub'); // S18: no auto-compact or resize while scrubbing
   expect(Number(await shell(page).getAttribute('data-distance'))).toBeGreaterThan(lookout.scored_length_m * .4);
+  await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp');
+  await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
+  // Scrubbing at Detail moves nothing either.
+  const d = await page.getByRole('slider').boundingBox();
+  await page.mouse.move(d.x + d.width / 2, d.y + 28); await page.mouse.down();
+  await page.mouse.move(d.x + 20, d.y - 150, { steps: 12 }); await page.mouse.up(); await settle(page);
+  await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
   await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp');
   await expect(shell(page)).toHaveAttribute('data-detent', 'full');
   await expect(page.locator('.serpe-readout-band')).toBeHidden(); await expect(page.locator('.serpe-heading-marker')).toBeHidden();
