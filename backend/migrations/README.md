@@ -11,9 +11,12 @@ keeps serving. Nothing has to be run by hand.
 2. Write plain SQL. The runner wraps the whole file and its `schema_migrations` row in one
    transaction, so don't add `begin`/`commit`, and don't use statements that can't run inside a
    transaction (`create index concurrently`, `vacuum`).
-3. Never edit a file once it has been deployed; it won't run again. Fix it with a new numbered file.
+3. Make it safe for the version already serving. The new schema goes live before the new code
+   starts, and if a later file in the same deploy fails, the earlier ones stay applied while the old
+   version keeps serving. Add before you remove; drop old columns in a later deploy.
+4. Never edit a file once it has been deployed; it won't run again. Fix it with a new numbered file.
    The runner warns when an applied file's checksum changes.
-4. Test it locally: `DATABASE_URL=<local url> python backend/migrate.py`, then run the opt-in
+5. Test it locally: `DATABASE_URL=<local url> python backend/migrate.py`, then run the opt-in
    tests in `backend/test_migrate.py`.
 
 Files without a number, like `drop_road_indexes_for_bulk_load.sql`, are manual scripts for the

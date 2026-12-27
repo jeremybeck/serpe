@@ -27,7 +27,8 @@ drop_road_indexes_for_bulk_load.sql, are never touched.
 
 Each migration runs in its own transaction together with its schema_migrations row, so a failed
 migration leaves no partial schema and no record; the next deploy retries it. A session advisory
-lock keeps two runners from migrating at once.
+lock keeps two runners from migrating at once; a runner
+that cannot get it within LOCK_WAIT_SECONDS fails without changing anything.
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ import hashlib
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +51,7 @@ ADOPT_THROUGH = 11
 SERPE_TABLES = ('pipeline_runs', 'roads', 'road_details', 'road_segments', 'road_search',
                 'road_storage_version', 'road_browse', 'road_browse_version')
 LOCK_KEY = 0x5E2BE_A02  # arbitrary, stable: "Serpe A02"
+LOCK_WAIT_SECONDS = 300  # a stuck runner holding the lock fails this deploy instead of hanging it
 
 
 class MigrationError(RuntimeError):
@@ -128,9 +131,23 @@ CREATE_TABLE = '''create table schema_migrations(
   adopted boolean not null default false)'''
 
 
-def migrate(conn, migrations: list[Migration], log=print) -> list[Migration]:
+def _lock(conn, wait_seconds: float, log) -> None:
+    deadline = time.monotonic() + wait_seconds
+    waiting = False
+    while not conn.execute('select pg_try_advisory_lock(%s)', (LOCK_KEY,)).fetchone()[0]:
+        if time.monotonic() >= deadline:
+            raise MigrationError(f'another migration runner held the lock for {wait_seconds:g}s; '
+                                 'nothing was changed. Check for a stuck deploy, then deploy again.')
+        if not waiting:
+            log('waiting for another migration runner to finish ...')
+            waiting = True
+        time.sleep(1)
+
+
+def migrate(conn, migrations: list[Migration], log=print,
+            lock_wait: float = LOCK_WAIT_SECONDS) -> list[Migration]:
     """Apply what is pending. Returns the migrations executed (adopted ones are not executed)."""
-    conn.execute('select pg_advisory_lock(%s)', (LOCK_KEY,))
+    _lock(conn, lock_wait, log)
     try:
         state = classify(conn)
         if state != 'tracked':

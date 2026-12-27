@@ -195,3 +195,16 @@ def test_command_line_exit_codes_and_status(database):
     assert shown.returncode == 0 and shown.stdout.count('applied ') == len(REAL)
     env['DATABASE_URL'] = ''
     assert run().returncode == 2
+
+
+@postgis
+def test_a_held_lock_fails_the_deploy_instead_of_hanging(database):
+    url, conn = database
+    with psycopg.connect(url, autocommit=True) as other:
+        other.execute('select pg_advisory_lock(%s)', (migrate.LOCK_KEY,))
+        messages = []
+        with pytest.raises(migrate.MigrationError, match='held the lock'):
+            migrate.migrate(conn, REAL, log=messages.append, lock_wait=1.5)
+        assert messages == ['waiting for another migration runner to finish ...']
+        assert not exists(conn, 'schema_migrations')
+    assert len(migrate.migrate(conn, REAL, log=lambda _: None)) == len(REAL)  # lock released: proceeds
