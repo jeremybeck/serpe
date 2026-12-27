@@ -192,6 +192,15 @@ def test_writes_without_the_csrf_token_are_rejected(browser, google, sql, method
     assert (sql('select road_id, name from saved_roads'), sql('select count(*) from users')) == before
 
 
+@pytest.mark.parametrize('bad', ['\u00e9' * 64, 'F' * 64, 'f' * 63, 'f' * 65, ' ' + 'f' * 63, '\u00e9'])
+def test_malformed_or_non_ascii_csrf_tokens_are_403_not_500(browser, google, sql, bad):
+    browser.sign_in(google.token())
+    for method, path, body in (('PUT', '/api/me/saved/r', {}), ('POST', '/api/auth/logout', None), ('DELETE', '/api/me', None)):
+        response = browser.call(method, path, json=body, csrf=False, headers={'X-CSRF-Token': bad})
+        assert response.status_code == 403, (method, path, response.status_code)
+    assert sql('select count(*) from saved_roads') == [(0,)] and sql('select count(*) from user_sessions') == [(1,)]
+
+
 def test_another_sessions_csrf_token_does_not_work(app, google):
     alice, mallory = Browser(app), Browser(app)
     alice.sign_in(google.token(sub='a'))
@@ -341,6 +350,8 @@ def test_redirect_mode_checks_googles_double_submit_cookie(browser, google, sql)
                             data={'credential': token, 'g_csrf_token': field})
     assert post('abc', 'xyz', google.token()).status_code == 403
     assert post('', '', google.token()).status_code == 403
+    assert post('abc', '\u00e9\u00e9\u00e9', google.token()).status_code == 403  # non-ASCII field: 403, not 500
+    assert post('\u00e9', 'abc', google.token()).status_code == 403
     failed = post('abc', 'abc', google.token(aud='other'))
     assert failed.status_code == 303 and failed.headers['Location'] == '/?signin=failed'
     assert sql('select count(*) from users') == [(0,)]

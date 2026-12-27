@@ -36,22 +36,33 @@ class InvalidGoogleToken(Exception):
 
 
 class GoogleCerts:
-    """Google's public signing certificates, cached per their Cache-Control max-age."""
+    """Google's public signing certificates, cached per their Cache-Control max-age.
 
-    def __init__(self, url: str = GOOGLE_CERTS_URL, timeout: float = 5.0):
-        self.url, self.timeout = url, timeout
+    A forced refresh (a token names a key id we don't have) happens at most once per
+    FORCED_REFRESH_SECONDS, whatever the key id, so a stream of made-up key ids can't make us
+    hammer Google. Inside the window the cached set is returned and such a token fails."""
+
+    FORCED_REFRESH_SECONDS = 60.0
+
+    def __init__(self, url: str = GOOGLE_CERTS_URL, timeout: float = 5.0, clock=time.monotonic):
+        self.url, self.timeout, self.clock = url, timeout, clock
         self._certs: dict[str, str] = {}
         self._expires = 0.0
+        self._fetched_at: float | None = None
         self._lock = threading.Lock()
 
     def __call__(self, force: bool = False) -> Mapping[str, str]:
         with self._lock:
-            if force or time.monotonic() >= self._expires:
+            now = self.clock()
+            stale = now >= self._expires
+            may_force = self._fetched_at is None or now - self._fetched_at >= self.FORCED_REFRESH_SECONDS
+            if stale or (force and may_force):
                 response = requests.get(self.url, timeout=self.timeout)
                 response.raise_for_status()
                 match = re.search(r'max-age=(\d+)', response.headers.get('Cache-Control', ''))
                 self._certs = response.json()
-                self._expires = time.monotonic() + (int(match.group(1)) if match else 3600)
+                self._fetched_at = now
+                self._expires = now + (int(match.group(1)) if match else 3600)
             return self._certs
 
 

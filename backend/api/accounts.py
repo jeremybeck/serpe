@@ -24,6 +24,7 @@ import hmac
 import logging
 import math
 import os
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -124,6 +125,17 @@ def _csrf_for(token: str) -> str:
     return _digest('csrf', token)
 
 
+CSRF_SHAPE = re.compile(r'[0-9a-f]{64}')
+
+
+def _csrf_ok(token: str) -> bool:
+    """The X-CSRF-Token header matches this session's token. Anything not shaped like one
+    (missing, non-ASCII, wrong length) is refused before the constant-time compare, which would
+    raise TypeError on non-ASCII str and turn a forgery attempt into a 500."""
+    sent = request.headers.get(CSRF_HEADER, '')
+    return bool(CSRF_SHAPE.fullmatch(sent)) and hmac.compare_digest(sent.encode(), _csrf_for(token).encode())
+
+
 def _request_token() -> tuple[str | None, str]:
     """(token, how) where how is 'cookie' or 'bearer'. The only place a session is read from."""
     token = request.cookies.get(_cookie_name())
@@ -173,8 +185,7 @@ def signed_in(view):
             session = _load_session(conn, token)
             if session is None:
                 raise AccountsError(401, 'Sign in required')
-            if writing and how == 'cookie' and not hmac.compare_digest(
-                    request.headers.get(CSRF_HEADER, ''), _csrf_for(token)):
+            if writing and how == 'cookie' and not _csrf_ok(token):
                 raise AccountsError(403, 'CSRF check failed')
             refresh = session['expires_at'] - timedelta(days=SESSION_DAYS) + REFRESH_AFTER \
                 < datetime.now(timezone.utc)
@@ -238,7 +249,8 @@ def sign_in_with_google_redirect():
     Protected by Google's double-submit cookie: the g_csrf_token cookie must equal the form field."""
     _secret()
     cookie, field = request.cookies.get('g_csrf_token', ''), request.form.get('g_csrf_token', '')
-    if not cookie or not hmac.compare_digest(cookie, field):
+    # Compare bytes: compare_digest raises on non-ASCII str, which would be a 500, not a 403.
+    if not cookie or not hmac.compare_digest(cookie.encode(), field.encode()):
         raise AccountsError(403, 'CSRF check failed')
     try:
         token, _ = _sign_in(request.form.get('credential'))
@@ -259,7 +271,7 @@ def sign_out():
     if token:
         with _engine().begin() as conn:
             if _load_session(conn, token) is not None:
-                if how == 'cookie' and not hmac.compare_digest(request.headers.get(CSRF_HEADER, ''), _csrf_for(token)):
+                if how == 'cookie' and not _csrf_ok(token):
                     raise AccountsError(403, 'CSRF check failed')
                 conn.execute(text('delete from user_sessions where token_hash = :h'), {'h': _digest('session', token)})
     response = make_response('', 204)

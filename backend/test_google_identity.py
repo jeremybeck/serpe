@@ -96,8 +96,67 @@ def test_google_certs_are_cached_per_max_age(monkeypatch):
         def json(self): return {'k': 'cert'}
 
     monkeypatch.setattr(requests, 'get', lambda url, timeout: fetched.append(url) or Response())
-    certs = GoogleCerts()
+    now = [0.0]
+    certs = GoogleCerts(clock=lambda: now[0])
     assert certs() == {'k': 'cert'} and certs() == {'k': 'cert'}
     assert len(fetched) == 1
-    certs(force=True)
+    now[0] = 119
+    certs()
+    assert len(fetched) == 1          # still within max-age=120
+    now[0] = 120
+    certs()
     assert len(fetched) == 2 and fetched[0] == 'https://www.googleapis.com/oauth2/v1/certs'
+
+
+class FakeCertsEndpoint:
+    """requests.get stand-in for Google's certs URL that counts fetches."""
+
+    def __init__(self, certs):
+        self.certs, self.fetches = certs, 0
+
+    def __call__(self, url, timeout):
+        self.fetches += 1
+        certs = self.certs
+
+        class Response:
+            headers = {'Cache-Control': 'public, max-age=3600'}
+            def raise_for_status(self): pass
+            def json(self): return dict(certs)
+        return Response()
+
+
+def test_forced_refresh_happens_at_most_once_a_minute(monkeypatch):
+    endpoint = FakeCertsEndpoint({'k': 'cert'})
+    monkeypatch.setattr(requests, 'get', endpoint)
+    now = [1000.0]
+    certs = GoogleCerts(clock=lambda: now[0])
+    certs()
+    assert endpoint.fetches == 1
+    now[0] += 30
+    certs(force=True)
+    certs(force=True)
+    assert endpoint.fetches == 1          # inside the 60 s window: cached set, no call to Google
+    now[0] += 31
+    certs(force=True)
+    assert endpoint.fetches == 2          # window over: one refetch
+    certs(force=True)
+    assert endpoint.fetches == 2
+
+
+def test_unknown_key_ids_inside_the_window_fail_without_calling_google(google, monkeypatch):
+    endpoint = FakeCertsEndpoint({google.key_id: google.public})
+    monkeypatch.setattr(requests, 'get', endpoint)
+    now = [1000.0]
+    verifier = GoogleTokenVerifier(CLIENT_ID, certs=GoogleCerts(clock=lambda: now[0]))
+    assert verifier(google.token())['sub']
+    assert endpoint.fetches == 1
+    strangers = [FakeGoogle(key_id=f'made-up-{n}') for n in range(4)]
+    for stranger in strangers:            # within 60 s of the last fetch: 401, Google not called
+        assert reject(verifier, stranger.token()) == 'invalid'
+    assert endpoint.fetches == 1
+    now[0] += 61
+    for stranger in strangers:            # window over: exactly one refetch, whatever the kids
+        assert reject(verifier, stranger.token()) == 'invalid'
+    assert endpoint.fetches == 2
+    assert verifier(google.token())['sub']  # real tokens still verify from the cache
+    assert endpoint.fetches == 2
