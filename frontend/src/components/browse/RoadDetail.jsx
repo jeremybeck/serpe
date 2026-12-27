@@ -51,9 +51,11 @@ function Ribbon({ road, scrub }) {
     </div>
     {best && <button className="browse-best" data-base-ui-swipe-ignore="" aria-pressed={scrub?.bestView || false} onClick={() => scrub?.onBest()}>
       <span className="browse-best-label"><span className="browse-best-mark" aria-hidden="true">⌜ </span>{best.label} mi</span>
-      {Number.isFinite(road.length_mi) && <span className="browse-best-length">{`\u00a0· ${road.length_mi.toFixed(1)} mi`}</span>}
       <span className="browse-best-arrow" aria-hidden="true">↗</span>
     </button>}
+    {/* S18 follow-up (Design, a231f62): at Scrub the best stretch is one line of plain text; its action is
+        the top row's 44 px toggle. The button above is for Detail and Full. */}
+    {best && <p className="browse-best-line">{best.label} mi{Number.isFinite(road.length_mi) ? ` · ${road.length_mi.toFixed(1)} mi` : ''}</p>}
   </div>;
 }
 

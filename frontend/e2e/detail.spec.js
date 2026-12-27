@@ -75,7 +75,8 @@ test('B5 selecting from the list opens Detail with the whole road, ribbon bracke
     expect((await page.getByRole('button', { name: 'Open in Maps' }).boundingBox()).height).toBe(44);
     await expect(card.locator('.browse-card-head .browse-step')).toHaveText('5');
     await expect(card.locator('.browse-head-score')).toHaveText('1,490');
-    await expect(card.locator('.browse-best')).toHaveText('Best 2 mi · 3.6–5.6 mi · 6.2 mi', { useInnerText: true });
+    await expect(card.locator('.browse-best-line')).toHaveText('Best 2 mi · 3.6–5.6 mi · 6.2 mi'); // plain text at Scrub
+    await expect(card.locator('.browse-best')).toBeHidden();
     await expect(card.locator('.browse-detail-sub')).toBeHidden(); await expect(page.locator('.browse-counter')).toBeHidden();
     await expect(page.locator('.browse-capsule')).toBeHidden(); await expect(page.getByRole('button', { name: 'Locate me' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Back to list' })).toBeVisible();

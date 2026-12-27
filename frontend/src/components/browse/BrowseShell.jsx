@@ -14,7 +14,7 @@ import { Step } from './RoadDetail';
 import SearchBox from './SearchBox';
 import { FilterButton, FilterChips, FilterSheets } from './Filters';
 import { DEFAULT_FILTERS, applySuggestion, filterParams } from './filtersModel';
-import { GRABBER_OVERHANG, SCRUB_FIT, SCRUB_PX, TOOL_CLEARANCE, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
+import { GRABBER_OVERHANG, SCRUB_FIT, SCRUB_PX, TOOL_CLEARANCE, bestStretch, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
   pointAt, readoutText, roadPath, roadTrack, roadsNear, segmentAt } from './detailModel';
 import { RoadViewport, useGlidingDistance, useReadoutSpring, useReducedMotion } from './heroMotion';
 import './browse.css';
@@ -24,8 +24,8 @@ import './browse.css';
 const svgRenderer = L.svg({ padding: .5 });
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function Viewport({ onView, mapRef, onTap }) {
-  const map = useMapEvents({ moveend: () => onView(map), click: event => onTap(map, event.containerPoint) });
+function Viewport({ onView, mapRef, onTap, onMoveStart }) {
+  const map = useMapEvents({ moveend: () => onView(map), movestart: () => onMoveStart?.(), click: event => onTap(map, event.containerPoint) });
   useEffect(() => {
     mapRef.current = map; onView(map);
     if (import.meta.env.DEV) window.__serpeMap = map; // e2e geometry checks only
@@ -47,6 +47,8 @@ export default function BrowseShell({ coverage }) {
   const [arrival,setArrival] = useState('ready'), [viewTick,setViewTick] = useState(0);
   // F4a: scrub position (metres along the scored length), best-stretch focus and the step tick.
   const [distance,setDistance] = useState(0), [bestView,setBestView] = useState(false), [tick,setTick] = useState(0);
+  // S18 follow-up: the camera left the fitted view by hand (pan or zoom). Moves our own fits start are ignored.
+  const [freeView,setFreeView] = useState(false), fittingUntil = useRef(0);
   const lastStep = useRef(null), reduced = useReducedMotion();
   // F4b: the roads a swipe walks through (the list the road was opened from), and
   // prefetched neighbour details so the card that slides in is the real next road.
@@ -192,9 +194,11 @@ export default function BrowseShell({ coverage }) {
   const clipTop = useCallback(() => chromeBottom() + (layout.current.roadOpen ? 18 : 12), [chromeBottom]);
   const fitRoad = useCallback((road, after, best=false) => {
     const map = mapRef.current, lines = detailLines(road.geometry);
-    setBestView(best);
+    setBestView(best); setFreeView(false);
     if (!map || !lines.length) { after?.(); return () => {}; }
     map.stop();
+    fittingUntil.current = performance.now() + 1500; // a fit that doesn't move the map fires no moveend
+    map.once('moveend', () => { fittingUntil.current = 0; });
     let timeout, finished = false;
     const finish = () => { if (finished) return; finished = true; clearTimeout(timeout); map.off('moveend', finish); after?.(); };
     if (after) map.once('moveend', finish);
@@ -318,12 +322,12 @@ export default function BrowseShell({ coverage }) {
   return <main ref={setContainer} className="browse-shell" aria-label="Serpe road map" data-road-count={visible.length} data-total-count={count}
     data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='scrub'?'scrub':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
     data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
-    data-road-open={roadOpen} data-map-mode={bestView?'best':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
+    data-road-open={roadOpen} data-map-mode={bestView?'best':freeView?'free':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
       <VectorBasemap onError={setBasemapError} />
-      <Viewport onView={onView} mapRef={mapRef} onTap={onTap} />
+      <Viewport onView={onView} mapRef={mapRef} onTap={onTap} onMoveStart={() => { if (performance.now() > fittingUntil.current) setFreeView(true); }} />
       <GeoJSON ref={coverageRef} data={coverage} interactive={false} style={{ color: '#62666B', weight: 1.5, dashArray: '6 6', fill: false }} />
       {visible.map(road => {
         const style = roadStyle(road);
@@ -399,7 +403,17 @@ export default function BrowseShell({ coverage }) {
     {roadOpen && <div className="serpe-readout-band serpe-top-row" ref={topRowRef}>
       <button className="serpe-top-button browse-glass" aria-label="Back to list" onClick={() => closeRoad()}><ChevronDown size={24} aria-hidden="true" /></button>
       {heroVisible ? <output className="serpe-map-readout browse-glass" aria-label={readout}>{readoutFace}</output> : <span className="serpe-map-readout serpe-readout-empty browse-glass" aria-hidden="true" />}
-      {bestView && heroVisible && <button className="serpe-top-button browse-glass" aria-label="Whole road" onClick={() => fitRoad(selectedRoad)}><Maximize2 size={19} aria-hidden="true" /></button>}
+      {/* S18 follow-up (Design a231f62): one 44 px toggle, always present. Fitted to the whole road it shows the
+          best-stretch bracket and glides there; in best view or after a manual pan or zoom it re-fits the whole road. */}
+      {selectedRoad && (() => {
+        const best = bestStretch(selectedRoad), toBest = !!best && !bestView && !freeView;
+        return <button className="serpe-top-button browse-glass" data-toggle={toBest ? 'best' : 'whole'}
+          aria-label={toBest ? (best.label.startsWith('Best 2 mi') ? 'Show best 2 miles' : 'Show best stretch') : 'Show whole road'}
+          onClick={() => toBest ? fitRoad(selectedRoad, null, true) : fitRoad(selectedRoad)}>
+          {toBest ? <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 8v6h16V8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/></svg>
+            : <Maximize2 size={19} aria-hidden="true" />}
+        </button>;
+      })()}
     </div>}
     {endPills.map(label => {
       // A last-resort pill may sit on the road casing, but never on the chevron: it steps

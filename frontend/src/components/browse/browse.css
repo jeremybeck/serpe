@@ -213,7 +213,7 @@
 /* S18 scrub focus layout (design README §12, ruling 89b766c). Phone only: the desktop rail is unchanged. */
 .browse-card-head { display:flex; align-items:center; gap:8px; min-width:0; }
 .browse-card-head h1 { flex:1; min-width:0; }
-.browse-shell .browse-head-chevron,.browse-card-head > .browse-step,.browse-head-score,.browse-best-length { display:none; }
+.browse-shell .browse-head-chevron,.browse-card-head > .browse-step,.browse-head-score,.browse-best-line { display:none; }
 .browse-shell[data-road-open=true] .browse-top { display:none; }
 .serpe-top-row { top:calc(env(safe-area-inset-top) + 8px); left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right)); display:flex; gap:8px; align-items:center; }
 .browse-shell .serpe-top-button { pointer-events:auto; flex:0 0 44px; width:44px; height:44px; padding:0; border-radius:50%; display:grid; place-items:center; color:var(--color-serpe-ink); }
@@ -240,10 +240,10 @@
 .browse-shell[data-detent=scrub] .browse-ribbon-paint { top:8px; height:32px; border-radius:8px; }
 .browse-shell[data-detent=scrub] .browse-ribbon-cursor::after { top:24px; width:26px; height:26px; border-width:3px; }
 .browse-shell[data-detent=scrub] .browse-best-bracket { top:41px; height:6px; }
-.browse-shell[data-detent=scrub] .browse-thumb-label,.browse-shell[data-detent=scrub] .browse-best-mark,.browse-shell[data-detent=scrub] .browse-best-arrow { display:none; }
-.browse-shell[data-detent=scrub] .browse-best { min-height:16px; height:16px; padding:0; justify-content:flex-start; border-bottom:0; font-size:12px; line-height:16px; }
-.browse-shell[data-detent=scrub] .browse-best-label,.browse-shell[data-detent=scrub] .browse-best-static { font-size:12px; line-height:16px; }
-.browse-shell[data-detent=scrub] .browse-best-length { display:inline; }
+.browse-shell[data-detent=scrub] .browse-thumb-label { display:none; }
+.browse-shell[data-detent=scrub] .browse-best { display:none; }
+.browse-shell[data-detent=scrub] .browse-best-line { display:block; margin:0; font-size:12px; line-height:16px; color:var(--color-serpe-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.browse-shell[data-detent=scrub] .browse-best-static { font-size:12px; line-height:16px; }
 .browse-shell[data-detent=scrub] .browse-ribbon-pending { height:56px; margin:4px 16px; }
 .browse-shell[data-detent=scrub] .browse-detail-actions { height:calc(60px + env(safe-area-inset-bottom)); padding:8px 16px calc(8px + env(safe-area-inset-bottom)); border-top:0; }
 .browse-shell[data-detent=scrub] .browse-actions { height:44px; }
