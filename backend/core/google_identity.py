@@ -38,31 +38,40 @@ class InvalidGoogleToken(Exception):
 class GoogleCerts:
     """Google's public signing certificates, cached per their Cache-Control max-age.
 
-    A forced refresh (a token names a key id we don't have) happens at most once per
-    FORCED_REFRESH_SECONDS, whatever the key id, so a stream of made-up key ids can't make us
-    hammer Google. Inside the window the cached set is returned and such a token fails."""
+    Google is contacted at most once per RETRY_SECONDS, counted from the last attempt (successful
+    or not). Inside that window:
+    - a forced refresh (a token names a key id we don't have) returns the cached set, and such a
+      token fails, whatever the key id, so made-up key ids can't make us hammer Google;
+    - if the last attempt failed and the cache has expired, it raises at once without calling
+      Google, so a Google outage costs one 5 s timeout per window, not one per sign-in."""
 
-    FORCED_REFRESH_SECONDS = 60.0
+    RETRY_SECONDS = 60.0
 
     def __init__(self, url: str = GOOGLE_CERTS_URL, timeout: float = 5.0, clock=time.monotonic):
         self.url, self.timeout, self.clock = url, timeout, clock
         self._certs: dict[str, str] = {}
         self._expires = 0.0
-        self._fetched_at: float | None = None
+        self._attempted_at: float | None = None
+        self._last_failed = False
         self._lock = threading.Lock()
 
     def __call__(self, force: bool = False) -> Mapping[str, str]:
         with self._lock:
             now = self.clock()
             stale = now >= self._expires
-            may_force = self._fetched_at is None or now - self._fetched_at >= self.FORCED_REFRESH_SECONDS
-            if stale or (force and may_force):
-                response = requests.get(self.url, timeout=self.timeout)
-                response.raise_for_status()
-                match = re.search(r'max-age=(\d+)', response.headers.get('Cache-Control', ''))
-                self._certs = response.json()
-                self._fetched_at = now
-                self._expires = now + (int(match.group(1)) if match else 3600)
+            if not (stale or force):
+                return self._certs
+            if self._attempted_at is not None and now - self._attempted_at < self.RETRY_SECONDS:
+                if stale and self._last_failed:
+                    raise requests.ConnectionError('Google certs unavailable; waiting before retrying')
+                return self._certs
+            self._attempted_at, self._last_failed = now, True
+            response = requests.get(self.url, timeout=self.timeout)
+            response.raise_for_status()
+            match = re.search(r'max-age=(\d+)', response.headers.get('Cache-Control', ''))
+            self._certs = response.json()
+            self._last_failed = False
+            self._expires = now + (int(match.group(1)) if match else 3600)
             return self._certs
 
 
