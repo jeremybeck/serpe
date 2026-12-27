@@ -13,6 +13,7 @@ GeoAlchemy2
 pyarrow
 pyproj
 requests
+google-auth>=2.40,<3
 tomli
 gunicorn
 psutil

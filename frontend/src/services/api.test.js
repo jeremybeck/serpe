@@ -4,7 +4,7 @@ import axios from 'axios';
 afterEach(() => vi.resetModules());
 
 describe('API configuration and existing request contract', () => {
-  for (const configured of ['', 'https://serpe-api.onrender.com/api']) {
+  for (const configured of ['', 'https://serpe-api.onrender.com/api', '/api']) {
     it(`uses ${configured || 'the localhost fallback'} without changing payloads`, async () => {
       vi.stubEnv('VITE_API_URL', configured);
       const client = axios.create();

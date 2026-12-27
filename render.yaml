@@ -23,6 +23,12 @@ services:
         value: openrouteservice
       - key: OPENROUTESERVICE_API_KEY
         sync: false
+      # A03 accounts. Set both in the Render dashboard (never in this file). Until they are set,
+      # the sign-in endpoints answer 503 and everything else works as before.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: SESSION_SECRET   # 32+ random characters, e.g. `python -c "import secrets;print(secrets.token_urlsafe(48))"`
+        sync: false
       - key: FLASK_ENV
         value: production
       - key: PYTHON_VERSION
@@ -35,6 +41,12 @@ services:
     staticPublishPath: frontend/dist
     # F3 Save/Share links are /road/<id>?name=…&center=…; the app resolves them client-side.
     routes:
+      # A03: the API is served on the app's own origin, so the sign-in cookie is first-party
+      # (serpe.onrender.com and serpe-api.onrender.com are different sites to a browser, and
+      # Safari blocks third-party cookies). Must stay above the /* SPA rewrite.
+      - type: rewrite
+        source: /api/*
+        destination: https://serpe-api.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
@@ -64,7 +76,7 @@ services:
       - key: NODE_VERSION
         value: "24.3.0"
       - key: VITE_API_URL
-        value: https://serpe-api.onrender.com/api
+        value: /api
 
 databases:
   - name: serpe-postgis
