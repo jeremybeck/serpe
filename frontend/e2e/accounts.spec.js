@@ -243,10 +243,11 @@ test('a failed merge keeps the device saves and retries on the next launch', asy
   await page.goto('/');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('.account-signin .gis-stub').click();
-  await expect(toast(page)).toHaveText('Signed in as Alex.');
+  // These toasts wait on /me, the merge and the list load: allow a slow dev server (one 8 s run timed out at 5 s).
+  await expect(toast(page)).toHaveText('Signed in as Alex.', { timeout: 10000 });
   expect(await deviceList(page)).toHaveLength(1);                    // nothing lost
   await page.reload();
-  await expect(toast(page)).toHaveText('1 road from this phone was added to your saved roads.');
+  await expect(toast(page)).toHaveText('1 road from this phone was added to your saved roads.', { timeout: 10000 });
   expect(await deviceList(page)).toEqual([]);
   expect(accounts.saved.map(road => road.id)).toEqual([lookout.id]);
 });
