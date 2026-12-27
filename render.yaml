@@ -4,6 +4,9 @@ services:
     runtime: python
     plan: starter
     buildCommand: cd backend && pip install -r requirements.txt
+    # A02: apply pending backend/migrations/NNN_*.sql before the new version starts.
+    # A failed migration exits non-zero and Render stops the deploy (the old version keeps serving).
+    preDeployCommand: cd backend && python migrate.py
     startCommand: cd backend && gunicorn wsgi:app --bind 0.0.0.0:$PORT
     envVars:
       - key: DATABASE_URL

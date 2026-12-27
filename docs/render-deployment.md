@@ -50,17 +50,14 @@ Create a free OpenRouteService API key from the ORS dashboard and set it on the 
 
 ## Migrate Render Postgres
 
-Run migrations explicitly from a trusted machine with `psql` installed. Use the Render external database URL for this step:
+Migrations run automatically. `serpe-api`'s `preDeployCommand` runs `cd backend && python migrate.py` before each deploy. It applies any numbered `backend/migrations/NNN_*.sql` not yet recorded in `schema_migrations`, and a failed migration stops the deploy. On the first run against a database migrated by hand (001–011, no tracking table), the runner adopts those files without re-running them. See [backend/migrations/README.md](../backend/migrations/README.md) for how to add a migration and how to check what ran:
 
 ```bash
 export DATABASE_URL="<render-external-postgres-url>"
-
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/004_create_road_search.sql
+python backend/migrate.py --status
 ```
 
-For the first bulk load, run `003_create_road_indexes.sql` only after road data is loaded. Loading into an indexed empty schema is much slower because every inserted geometry must also maintain GiST and filter indexes. `004_create_road_search.sql` can run before or after the load; the table is populated by the loader's post-load refresh.
+For a first bulk load into a brand-new database, the deploy has already created the indexes from `003_create_road_indexes.sql`. Drop the secondary ones before loading (below), and recreate them afterwards from the trusted machine.
 
 Verify the core extensions and tables:
 
