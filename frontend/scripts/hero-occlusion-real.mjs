@@ -36,7 +36,7 @@ try {
       await page.goto(`${APP}/road/${road.id}`);
       await page.waitForFunction(id => document.querySelector('.browse-shell')?.dataset.arrived === id, road.id, { timeout: 30000 });
       const whole = await sweep(coords);
-      await page.getByRole('button', { name: /Best (2 mi|stretch)/ }).click(); await page.waitForTimeout(1000);
+      await page.getByRole('button', { name: /^(Best (2 mi|stretch)|Show best)/ }).click(); await page.waitForTimeout(1000); // S18: the top-row toggle at Scrub
       const best = await sweep(coords);
       const wholeViolations = whole.flatMap(s => [...s.violations, ...(s.markerVisible ? [] : ['missing-whole-road-chevron']), ...(s.pills === 2 ? [] : [`whole-road-pills-${s.pills}`])]);
       const row = { region, id: road.id, title: road.title, subtitle: road.subtitle, vertices: coords.length, lengthMi: Number(road.length_mi.toFixed(1)),

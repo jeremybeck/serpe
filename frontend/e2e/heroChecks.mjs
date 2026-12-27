@@ -1,6 +1,7 @@
 // Port of the prototype's 1.4 occlusion check (72479f3 scripts/serpe14-check.mjs), run in the page.
 // The readout and the Start/End pills must never overlap the painted road (12 px buffer, the road
-// clipped to the actual SVG viewport) or the heading chevron. Shared by hero.spec.js and
+// clipped to the actual SVG viewport) or the heading chevron. S18 adds: no road, chevron or pill under
+// the phone's top row or the sheet. Shared by hero.spec.js and
 // scripts/hero-occlusion-real.mjs.
 export function occlusionInPage(coords) {
     const root = document.querySelector('.browse-shell'), map = window.__serpeMap, mapBox = map.getContainer().getBoundingClientRect();
@@ -49,8 +50,19 @@ export function occlusionInPage(coords) {
       if (chevron && overlaps(p.rect, chevron)) violations.push(`${p.text}-chevron`);
       if (overlaps(readout, p.rect)) violations.push(`readout-${p.text}`);
     }
-    const capsule = root.querySelector('.browse-capsule').getBoundingClientRect();
-    if (Math.abs(clip.top - (capsule.bottom + 56)) > 1.1) violations.push('wrong-road-viewport');
+    // S18: with a road open on a phone, the top row (Back · readout · Whole road) replaces the capsule
+    // and the road is clipped 18 px under it. Nothing may sit under the top row or the sheet.
+    const row = root.querySelector('.serpe-top-row');
+    if (row) {
+      const top = box(row), sheet = root.querySelector('.browse-sheet').getBoundingClientRect().top;
+      if (Math.abs(clip.top - (top.bottom + 18)) > 1.1) violations.push('wrong-road-viewport');
+      if (clip.bottom > sheet + 0.5) violations.push('road-under-sheet');
+      if (chevron && (overlaps(chevron, top) || chevron.bottom > sheet)) violations.push('chevron-under-chrome');
+      for (const p of pills) if (overlaps(p.rect, top) || p.rect.bottom > sheet) violations.push(`${p.text}-under-chrome`);
+    } else {
+      const capsule = root.querySelector('.browse-capsule').getBoundingClientRect();
+      if (Math.abs(clip.top - (capsule.bottom + 56)) > 1.1) violations.push('wrong-road-viewport');
+    }
     return { mode: root.dataset.mapMode, distance: Number(root.querySelector('[role=slider]').getAttribute('aria-valuenow')),
       readoutTop: readout.top, markerVisible, pills: pills.length, fallbackPills: pills.filter(p => p.fallback).length, overlapPills: pills.filter(p => p.fallback === 'overlap').length, violations };
 }

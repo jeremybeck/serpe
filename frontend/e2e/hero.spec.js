@@ -37,6 +37,8 @@ async function setup(page) {
   });
 }
 const shell = page => page.locator('.browse-shell');
+// The best-stretch action: the in-sheet button on desktop (and at Detail), the top row's toggle at Scrub (S18 follow-up).
+const bestButton = page => page.getByRole('button', { name: /^(Best (2 mi|stretch)|Show best)/ });
 async function open(page, road) {
   await page.goto(`/road/${road.id}`);
   await expect(shell(page)).toHaveAttribute('data-arrived', road.id, { timeout: 10000 });
@@ -112,7 +114,7 @@ for (const road of ROADS) {
     test.setTimeout(120000);
     await open(page, road);
     const whole = await sweep(page, road, 120);
-    await page.getByRole('button', { name: /Best (2 mi|stretch)/ }).click();
+    await bestButton(page).click();
     await expect(shell(page)).toHaveAttribute('data-map-mode', 'best'); await page.waitForTimeout(900);
     const best = await sweep(page, road, 120);
     const frames = await page.evaluate(() => ({ maxXDelta: window.readoutFrames.maxXDelta, frames: window.readoutFrames.frames, tops: [...window.readoutFrames.tops] }));
@@ -129,7 +131,7 @@ for (const road of ROADS) {
 
 test('best stretch: the camera glides to the 2-mile window with an accent wash; Whole road returns', async ({ page }, info) => {
   await open(page, lookout);
-  await page.getByRole('button', { name: 'Best 2 mi · 3.6–5.6 mi' }).click();
+  await bestButton(page).click();
   await expect(shell(page)).toHaveAttribute('data-map-mode', 'best'); await page.waitForTimeout(900);
   await expect(page.locator('path.serpe-best-highlight')).toHaveCount(1);
   expect(await page.locator('path.serpe-best-highlight').getAttribute('stroke')).toBe('#14532D');
@@ -186,8 +188,15 @@ test('the ribbon zone is isolated: dragging on it scrubs and never resizes the s
   const b = await page.getByRole('slider').boundingBox();
   await page.mouse.move(b.x + 10, b.y + 28); await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2, b.y - 150, { steps: 12 }); await page.mouse.up(); await settle(page);
-  await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
+  await expect(shell(page)).toHaveAttribute('data-detent', 'scrub'); // S18: no auto-compact or resize while scrubbing
   expect(Number(await shell(page).getAttribute('data-distance'))).toBeGreaterThan(lookout.scored_length_m * .4);
+  await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp');
+  await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
+  // Scrubbing at Detail moves nothing either.
+  const d = await page.getByRole('slider').boundingBox();
+  await page.mouse.move(d.x + d.width / 2, d.y + 28); await page.mouse.down();
+  await page.mouse.move(d.x + 20, d.y - 150, { steps: 12 }); await page.mouse.up(); await settle(page);
+  await expect(shell(page)).toHaveAttribute('data-detent', 'detail');
   await page.getByRole('button', { name: 'Resize road sheet' }).focus(); await page.keyboard.press('ArrowUp');
   await expect(shell(page)).toHaveAttribute('data-detent', 'full');
   await expect(page.locator('.serpe-readout-band')).toBeHidden(); await expect(page.locator('.serpe-heading-marker')).toBeHidden();
@@ -215,5 +224,43 @@ test('negative control: the occlusion check catches a readout moved onto the roa
     document.querySelector('.serpe-readout-band').style.top = `${mark.top - shellTop - 6}px`;
   });
   const result = await occlusion(page, lookout);
-  expect(result.violations).toContain('readout-road'); expect(result.violations).toContain('readout-chevron');
+  expect(result.violations).toContain('readout-road');
+  // S18: on a phone the moved band is the whole top row; the chevron may land under its toggle rather than the readout.
+  expect(result.violations.filter(v => v === 'readout-chevron' || v === 'chevron-under-chrome')).not.toEqual([]);
+});
+
+test('S18 top-row toggle: fitted -> best -> whole, and a manual pan offers the whole road', async ({ page }, info) => {
+  test.skip(info.project.name === 'desktop', 'The desktop rail keeps its Whole road pill');
+  await open(page, lookout);
+  await expect(shell(page)).toHaveAttribute('data-detent', 'scrub');
+  // At Scrub the best stretch is plain text, not a button (Design a231f62).
+  const line = page.locator('.browse-card-current .browse-best-line');
+  await expect(line).toBeVisible(); await expect(line).toHaveText('Best 2 mi · 3.6–5.6 mi · 6.2 mi');
+  expect(await line.evaluate(el => el.closest('button,[role=button]'))).toBeNull();
+  await expect(page.locator('.browse-card-current .browse-best')).toBeHidden();
+  const toggle = page.locator('.serpe-top-row .serpe-top-button[data-toggle]');
+  await expect(toggle).toHaveAttribute('aria-label', 'Show best 2 miles');
+  const box = await toggle.boundingBox(), row = await page.locator('.serpe-top-row').boundingBox();
+  expect([Math.round(box.width), Math.round(box.height)]).toEqual([44, 44]);
+  expect(box.y).toBeGreaterThanOrEqual(row.y); expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height + .5);
+  expect((await occlusion(page, lookout)).violations).toEqual([]); // the road is clipped below the top row
+  await toggle.click();
+  await expect(shell(page)).toHaveAttribute('data-map-mode', 'best'); await page.waitForTimeout(900);
+  await expect(toggle).toHaveAttribute('aria-label', 'Show whole road');
+  await toggle.click();
+  await expect(shell(page)).toHaveAttribute('data-map-mode', 'whole'); await page.waitForTimeout(900);
+  await expect(toggle).toHaveAttribute('aria-label', 'Show best 2 miles');
+  // A manual pan (drag on the map) leaves the fitted view: the toggle offers the whole road again.
+  const map = await page.locator('.leaflet-container').boundingBox();
+  await page.mouse.move(map.x + map.width / 2, map.y + 200); await page.mouse.down();
+  await page.mouse.move(map.x + map.width / 2 + 60, map.y + 260, { steps: 8 }); await page.mouse.up();
+  await expect(shell(page)).toHaveAttribute('data-map-mode', 'free');
+  await expect(toggle).toHaveAttribute('aria-label', 'Show whole road');
+  await page.screenshot({ path: info.outputPath('toggle-after-pan.png') });
+  await toggle.click();
+  await expect(shell(page)).toHaveAttribute('data-map-mode', 'whole'); await page.waitForTimeout(900);
+  await expect(toggle).toHaveAttribute('aria-label', 'Show best 2 miles');
+  // ...and so does a zoom by hand.
+  await page.mouse.move(map.x + map.width / 2, map.y + 250); await page.mouse.wheel(0, -300);
+  await expect(toggle).toHaveAttribute('aria-label', 'Show whole road');
 });

@@ -50,8 +50,12 @@ function Ribbon({ road, scrub }) {
       <span className="browse-thumb-label" aria-hidden="true" style={{ left: `clamp(24px,${pct}%,calc(100% - 24px))` }}>{(distance / 1609.344).toFixed(1)} mi</span>
     </div>
     {best && <button className="browse-best" data-base-ui-swipe-ignore="" aria-pressed={scrub?.bestView || false} onClick={() => scrub?.onBest()}>
-      <span className="browse-best-label"><span aria-hidden="true">⌜ </span>{best.label} mi</span><span aria-hidden="true">↗</span>
+      <span className="browse-best-label"><span className="browse-best-mark" aria-hidden="true">⌜ </span>{best.label} mi</span>
+      <span className="browse-best-arrow" aria-hidden="true">↗</span>
     </button>}
+    {/* S18 follow-up (Design, a231f62): at Scrub the best stretch is one line of plain text; its action is
+        the top row's 44 px toggle. The button above is for Detail and Full. */}
+    {best && <p className="browse-best-line">{best.label} mi{Number.isFinite(road.length_mi) ? ` · ${road.length_mi.toFixed(1)} mi` : ''}</p>}
   </div>;
 }
 
@@ -98,7 +102,8 @@ function NeighborCard({ road }) {
   if (!road) return <article className="browse-detail-card browse-card-neighbor browse-card-empty" aria-hidden="true" />;
   const best = road.display_runs ? bestStretch(road) : null;
   return <article className="browse-detail-card browse-card-neighbor" aria-hidden="true" inert data-road-id={road.id}>
-    <h1 title={road.title}>{road.title || 'Unnamed road'}</h1>
+    <div className="browse-card-head"><span className="browse-head-chevron" /><Step step={road.label_step} small />
+      <h1 title={road.title}>{road.title || 'Unnamed road'}</h1><b className="browse-head-score">{score(road.peak_density)}</b><span className="browse-head-chevron" /></div>
     <p className="browse-detail-sub">{road.subtitle || '\u00a0'}</p>
     <div className="browse-score-row"><Step step={road.label_step} /><span>{SCALE[road.label_step - 1]?.label || ''}</span><b className="browse-big-score">{score(road.peak_density)}</b></div>
     <div className="browse-ribbon-block"><div className="browse-ribbon browse-ribbon-static">
@@ -137,7 +142,15 @@ export function RoadDetailBody({ selection, onBack, onOpen, onRetry, scrub, caro
         <NeighborCard road={nav.prev} />
         <article key={selection.id} className="browse-detail-card browse-card-current" data-road-id={face?.id} aria-busy={status === 'loading'}
           aria-roledescription="slide" aria-label={nav.index >= 0 ? `${nav.index + 1} of ${nav.total}` : face?.title}>
-          <h1 title={face?.title}>{face?.title || (status === 'loading' ? 'Loading road…' : 'Unnamed road')}</h1>
+          {/* S18: at Scrub this is the one header row (‹ step title score ›) and the card's swipe zone;
+              at Detail only the title shows and the pager row above keeps the chevrons. */}
+          <div className="browse-card-head">
+            <button className="browse-head-chevron" aria-label="Previous road" disabled={!canPrev} onClick={() => motion.page(-1)}><ChevronLeft size={24} aria-hidden="true" /></button>
+            {face && <Step step={face.label_step} small />}
+            <h1 title={face?.title}>{face?.title || (status === 'loading' ? 'Loading road…' : 'Unnamed road')}</h1>
+            <b className="browse-head-score">{score(face?.peak_density)}</b>
+            <button className="browse-head-chevron" aria-label="Next road" disabled={!canNext} onClick={() => motion.page(1)}><ChevronRight size={24} aria-hidden="true" /></button>
+          </div>
           <p className="browse-detail-sub" title={face?.subtitle}>{face?.subtitle || '\u00a0'}</p>
           <div className="browse-score-row">
             {face && <Step step={face.label_step} />}

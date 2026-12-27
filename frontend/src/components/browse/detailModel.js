@@ -7,6 +7,12 @@ export const DETAIL_FRACTION = .445; // 376 px at 844 (VISUAL.md §7, restyle 1.
 export const DETAIL_MIN_PX = 376;    // the prototype's fixed Detail height; keeps the carousel card's ribbon, bracket and Best row above the footer at 360×740
 export const SHEET_FOOTER = 80;
 export const TOOL_CLEARANCE = 64 + 16; // locate/scale controls and Start/End pill clearance (prototype fit)
+// S18 (design README §12): a road opens at the compact Scrub detent. Grabber 24 + header 44 + ribbon 64 + actions 60,
+// plus the bottom safe area. At Scrub the camera fits the map between the top row and the sheet with 24 px top and
+// bottom and 16 px sides; the map tools are hidden there, so TOOL_CLEARANCE doesn't apply.
+export const SCRUB_PX = 192;
+export const SCRUB_FIT = { side: 16, top: 24, bottom: 24 };
+export const GRABBER_OVERHANG = 20; // the Scrub grabber's 44 px hit area overhangs the map by 20 px
 export const detailHeight = viewport => Math.round(Math.max(DETAIL_MIN_PX, viewport * DETAIL_FRACTION));
 const METERS_PER_MILE = 1609.344;
 export const miles = meters => (meters / METERS_PER_MILE).toFixed(1);
