@@ -115,3 +115,13 @@ describe('end pills never fail (v1 polish)', () => {
       && pills[0].rect.top < pills[1].rect.bottom + 4 && pills[0].rect.bottom > pills[1].rect.top - 4).toBe(false);
   });
 });
+
+describe('readSaved (A04 QA D4)', () => {
+  const store = value => ({ getItem: () => value });
+  it('keeps only object entries, so a corrupt list never blanks the app', () => {
+    expect(readSaved(store(JSON.stringify([null, 'x', 3, [], { id: 'a' }, { id: 'b', name: 'B' }])))).toEqual([{ id: 'a' }, { id: 'b', name: 'B' }]);
+    expect(readSaved(store('{"not":"a list"}'))).toEqual([]);
+    expect(readSaved(store('not json'))).toEqual([]);
+    expect(readSaved(null)).toEqual([]);
+  });
+});

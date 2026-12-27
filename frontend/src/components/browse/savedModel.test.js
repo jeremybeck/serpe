@@ -32,6 +32,14 @@ describe('cleanForMerge (A03 review N2: the merge is all-or-nothing, so the devi
     expect(new Set(batches.flat().map(road => road.id)).size).toBe(MAX_MERGE + 5);
   });
 
+  it('drops dates outside years 0001-9999, which the server would reject (QA D3)', () => {
+    const dates = ['0000-01-01', '0000-01-01T00:00:00Z', '-000001-01-01T00:00:00.000Z', '+275760-09-13T00:00:00.000Z', '0001-01-01T00:00:00Z', '9999-12-31T23:59:59Z'];
+    const { batches } = cleanForMerge(dates.map((saved_at, i) => ({ id: `d${i}`, saved_at })));
+    const kept = Object.fromEntries(batches[0].map(road => [road.id, road.saved_at]));
+    expect(kept).toEqual({ d0: undefined, d1: undefined, d2: undefined, d3: undefined, d4: '0001-01-01T00:00:00.000Z', d5: '9999-12-31T23:59:59.000Z' });
+    for (const value of Object.values(kept).filter(Boolean)) expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
   it('handles an empty or corrupt list', () => {
     expect(cleanForMerge([])).toEqual({ batches: [], dropped: 0 });
     expect(cleanForMerge(null)).toEqual({ batches: [], dropped: 0 });

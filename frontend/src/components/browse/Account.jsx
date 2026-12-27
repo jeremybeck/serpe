@@ -4,7 +4,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { ChevronRight, Heart, LogOut, Shield, UserRound, X } from 'lucide-react';
 import * as api from '../../services/accountApi';
 import { readSaved, toggleSaved, writeSaved } from './detailModel';
-import { cleanForMerge, firstName, initials } from './savedModel';
+import { cleanForMerge, firstName, initials, validId } from './savedModel';
 import { GoogleButton, forgetGoogleSelection, revokeGoogle, setCredentialHandler, signInAvailable } from './GoogleSignIn';
 
 // Accounts v1 (A04): who is signed in, where saves live (the account when signed in, this device
@@ -52,8 +52,17 @@ export function AccountProvider({ children }) {
   const mergeDevice = useCallback(async () => {
     const { batches } = cleanForMerge(readSaved(storage()));
     let added = 0;
-    for (const batch of batches) added += (await api.mergeSaved(batch)).added;
-    if (batches.length) { writeSaved(storage(), []); reloadDevice(); }
+    for (const batch of batches) {
+      added += (await api.mergeSaved(batch)).added;
+      // QA D2: remove only what this batch sent and the server confirmed. A save made meanwhile
+      // (another tab, or this one before the session check finished) stays for the next merge.
+      const sent = new Set(batch.map(road => road.id));
+      writeSaved(storage(), readSaved(storage()).filter(item => !sent.has(item.id)));
+      reloadDevice();
+    }
+    // Entries with no usable road id (never sent) can't be opened or merged: not real saves, so they go too.
+    const list = readSaved(storage());
+    if (list.some(item => !validId(item.id))) { writeSaved(storage(), list.filter(item => validId(item.id))); reloadDevice(); }
     return added;
   }, [reloadDevice]);
 
@@ -160,14 +169,26 @@ export function AccountProvider({ children }) {
   }, [user, server, notify, reloadDevice, restore, lostSession]);
 
   const signOut = useCallback(async () => {
+    // QA D1: device saves that haven't reached the account yet (a failed merge) get one more try while the
+    // session still exists; whatever is confirmed leaves the device, anything still unmerged stays on it.
+    if (readSaved(storage()).length) { try { await mergeDevice(); } catch { /* kept below */ } }
     try { await api.signOut(); } catch (error) {
       if (error.status !== 401) return notify("Couldn't sign out. Check your connection.");
     }
     forgetGoogleSelection();
-    writeSaved(storage(), []); reloadDevice(); // ruling §3 / owner decision 2: a shared phone keeps nothing
+    // Ruling §3 / owner decision 2: a shared phone keeps no copy of the account's list, but a save that
+    // exists only here is never thrown away (ruling §3: "Nothing is lost silently").
+    const inAccount = new Set((server || []).map(item => item.id));
+    const usable = new Set(cleanForMerge(readSaved(storage())).batches.flat().map(road => road.id)); // junk ids can never merge
+    const unmerged = readSaved(storage()).filter(item => usable.has(item.id) && !inAccount.has(item.id));
+    writeSaved(storage(), unmerged); reloadDevice();
     setUser(null); setServer(null); setPanel(null);
+    if (unmerged.length) {
+      const n = unmerged.length;
+      return notify(`Signed out. ${n} ${n === 1 ? 'road' : 'roads'} saved on this phone couldn't be added to your account yet, so ${n === 1 ? 'it stays' : 'they stay'} here.`, null, 8000);
+    }
     return notify('Signed out. Your saved roads are still in your account.', null, 5000);
-  }, [notify, reloadDevice]);
+  }, [notify, reloadDevice, mergeDevice, server]);
 
   const deleteAccount = useCallback(async () => {
     const email = user?.email;

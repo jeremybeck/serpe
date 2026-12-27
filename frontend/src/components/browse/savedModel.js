@@ -7,9 +7,15 @@ export const MAX_MERGE = 1000, MAX_TEXT = 300, ROAD_ID_MAX = 200;
 const text = value => (typeof value === 'string' ? value.slice(0, MAX_TEXT) : null);
 const validCenter = value => Array.isArray(value) && value.length === 2 && value.every(v => typeof v === 'number' && Number.isFinite(v))
   && Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 90 ? value : null;
-const validDate = value => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : null);
+// QA D3: years outside 0001-9999 serialise ("0000-…", "-000001-…", "+275760-…") into strings the server's
+// datetime.fromisoformat rejects, failing the whole merge; such dates are dropped (the server stamps now).
+const validDate = value => {
+  if (typeof value !== 'string') return null;
+  const date = new Date(value), year = date.getUTCFullYear();
+  return Number.isNaN(date.getTime()) || year < 1 || year > 9999 ? null : date.toISOString();
+};
 // Printable, like the server's str.isprintable(): no "Other" or "Separator" characters except the ASCII space.
-const validId = id => typeof id === 'string' && id.length >= 1 && id.length <= ROAD_ID_MAX && !/(?! )[\p{C}\p{Z}]/u.test(id);
+export const validId = id => typeof id === 'string' && id.length >= 1 && id.length <= ROAD_ID_MAX && !/(?! )[\p{C}\p{Z}]/u.test(id);
 
 /**
  * Device list → what POST /api/me/saved:merge accepts: valid ids only, one entry per road

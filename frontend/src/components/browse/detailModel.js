@@ -104,7 +104,8 @@ export function parseRoadLocation(location) {
 
 export const SAVED_KEY = 'serpe.savedRoads.v1';
 export function readSaved(storage) {
-  try { const value = JSON.parse(storage?.getItem(SAVED_KEY) || '[]'); return Array.isArray(value) ? value : []; }
+  // QA D4: only object entries; a null or a string in the stored list must not blank the app on launch.
+  try { const value = JSON.parse(storage?.getItem(SAVED_KEY) || '[]'); return Array.isArray(value) ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item)) : []; }
   catch { return []; }
 }
 /** Replaces the device list; false when storage is blocked (private mode). */

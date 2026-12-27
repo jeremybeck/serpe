@@ -38,6 +38,7 @@ function fakeAccounts({ signedIn = false, saved = [] } = {}) {
     const body = request.postDataJSON?.() ?? null;
     state.log.push({ method, path, body, csrf: request.headers()['x-csrf-token'] || null });
     const key = `${method} ${path.startsWith('/me/saved/') ? '/me/saved/:id' : path}`;
+    if (state.delay?.[key]) { const ms = state.delay[key]; delete state.delay[key]; state.inFlight = key; await new Promise(r => setTimeout(r, ms)); state.inFlight = null; }
     if (state.fail[key]) { state.fail[key] -= 1; return json(route, 500, { error: 'boom' }); }
     if (method === 'POST' && path === '/auth/google') {
       if (body?.credential !== 'stub-credential') return json(route, 401, { error: 'Google sign-in failed' });
@@ -250,6 +251,69 @@ test('a failed merge keeps the device saves and retries on the next launch', asy
   await expect(toast(page)).toHaveText('1 road from this phone was added to your saved roads.', { timeout: 10000 });
   expect(await deviceList(page)).toEqual([]);
   expect(accounts.saved.map(road => road.id)).toEqual([lookout.id]);
+});
+
+test('QA D1: device saves a failed merge left behind survive sign-out (retried first, kept if still unmerged)', async ({ page }) => {
+  const accounts = fakeAccounts();
+  accounts.fail['POST /me/saved:merge'] = 2;                        // fails at sign-in and again at the sign-out retry
+  await setup(page, { accounts, deviceSaves: [device(lookout, '2026-02-01T00:00:00.000Z'), device(million, '2026-03-01T00:00:00.000Z')] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.locator('.account-signin .gis-stub').click();
+  await expect(toast(page)).toHaveText('Signed in as Alex.', { timeout: 10000 });
+  await page.getByRole('button', { name: 'Account: Alex Rivera' }).click();
+  await page.locator('.account-menu').getByRole('button', { name: 'Sign out' }).click();
+  await expect(toast(page)).toHaveText("Signed out. 2 roads saved on this phone couldn't be added to your account yet, so they stay here.");
+  expect((await deviceList(page)).map(road => road.id).sort()).toEqual([lookout.id, million.id].sort());
+  expect(accounts.saved).toEqual([]);
+  // Signed out again, they are still the Saved list on this phone.
+  await page.getByRole('button', { name: 'Saved', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Saved roads · 2' })).toBeVisible();
+});
+
+test('QA D1: when the sign-out retry succeeds, the roads reach the account and the phone keeps nothing', async ({ page }) => {
+  const accounts = fakeAccounts();
+  accounts.fail['POST /me/saved:merge'] = 1;                        // fails at sign-in only
+  await setup(page, { accounts, deviceSaves: [device(lookout, '2026-02-01T00:00:00.000Z')] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.locator('.account-signin .gis-stub').click();
+  await expect(toast(page)).toHaveText('Signed in as Alex.', { timeout: 10000 });
+  await page.getByRole('button', { name: 'Account: Alex Rivera' }).click();
+  await page.locator('.account-menu').getByRole('button', { name: 'Sign out' }).click();
+  await expect(toast(page)).toHaveText('Signed out. Your saved roads are still in your account.');
+  expect(await deviceList(page)).toEqual([]);
+  expect(accounts.saved.map(road => road.id)).toEqual([lookout.id]);
+  const order = accounts.log.filter(e => ['/me/saved:merge', '/auth/logout'].includes(e.path)).map(e => e.path);
+  expect(order.slice(-2)).toEqual(['/me/saved:merge', '/auth/logout']); // merged while the session still existed
+});
+
+test('QA D2: a save made while the merge is in flight is not erased', async ({ page }) => {
+  const accounts = fakeAccounts();
+  accounts.delay = { 'POST /me/saved:merge': 1500 };
+  await setup(page, { accounts, deviceSaves: [device(lookout, '2026-02-01T00:00:00.000Z')] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.locator('.account-signin .gis-stub').click();
+  await expect.poll(() => accounts.inFlight).toBe('POST /me/saved:merge');
+  // Another tab (signed out view) saves a road during the merge.
+  await page.evaluate(road => { const list = JSON.parse(localStorage.getItem('serpe.savedRoads.v1')); list.push(road); localStorage.setItem('serpe.savedRoads.v1', JSON.stringify(list)); },
+    device(million, '2026-05-01T00:00:00.000Z'));
+  await expect(toast(page)).toContainText('Signed in. 1 road from this phone was added', { timeout: 10000 });
+  expect((await deviceList(page)).map(road => road.id)).toEqual([million.id]); // only the merged road left the device
+  await page.reload();                                                         // and the next launch merges it
+  await expect(toast(page)).toHaveText('1 road from this phone was added to your saved roads.', { timeout: 10000 });
+  expect(accounts.saved.map(road => road.id).sort()).toEqual([lookout.id, million.id].sort());
+});
+
+test('QA D4: a corrupt entry in the device list does not blank the app', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await setup(page, { deviceSaves: [null, 'junk', device(lookout, '2026-02-01T00:00:00.000Z')] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Saved', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Saved roads · 1' })).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('signed in: the heart saves to the account optimistically and reverts with Retry on failure', async ({ page }) => {
