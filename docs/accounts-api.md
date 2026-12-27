@@ -6,10 +6,19 @@ Google Client ID (INT-87). The code is in `backend/api/accounts.py`, `backend/co
 
 ## Same origin
 
-The app calls the API at `/api` on its own origin. On Render the static site rewrites `/api/*` to
-`https://serpe-api.onrender.com/api/*` (`render.yaml`), and `VITE_API_URL=/api`. Locally, Vite proxies `/api`
-to `localhost:5050`. That makes the session cookie first-party. `serpe.onrender.com` and
-`serpe-api.onrender.com` are different sites to a browser, so Safari would block the cookie otherwise.
+Only the account calls (`/api/auth/*`, `/api/me`, `/api/me/*`) go through the app's own origin. The app
+(slice 04) sends them to `VITE_ACCOUNT_API_URL=/api`. On Render the static site rewrites just those three
+paths to `https://serpe-api.onrender.com` (`render.yaml`). That makes the session cookie first-party.
+`serpe.onrender.com` and `serpe-api.onrender.com` are different sites to a browser, so Safari would block
+the cookie otherwise.
+
+Browse needs no cookie, so it keeps calling serpe-api directly (`VITE_API_URL`), and map traffic never
+goes through the proxy. Locally, Vite proxies all of `/api` to `localhost:5050`.
+
+Render's rewrite docs say `*` "matches any string that appears starting at that position", so `/api/me/*`
+covers nested ids and `saved:merge`. Rules apply first-match from the top, which is why they sit above
+the `/*` SPA rule. The docs don't say whether `/api/me/*` matches `/api/me`, so that path has its own
+rule. Query strings aren't documented either, and no account endpoint uses one.
 
 ## Endpoints
 
@@ -86,8 +95,9 @@ They don't say whether the response's `Set-Cookie` is passed back. Check on the 
 1. `curl -si -X POST https://serpe.onrender.com/api/auth/google -H 'Content-Type: application/json' -H 'Origin: https://serpe.onrender.com' -d '{"credential":"x"}'`
    returns `401 {"error":"Google sign-in failed"}` from the API (or `503` before the secrets are set). This
    proves POSTs, bodies and Origin reach the API through the rewrite.
-2. `curl -si https://serpe.onrender.com/api/roads?...` still returns browse data, since all API traffic now
-   goes through the rewrite.
+2. `curl -si https://serpe.onrender.com/api/me` returns `401 {"error":"Sign in required"}`, and so does
+   `/api/me/saved`. Both prove the exact and wildcard `/api/me` rules reach the API. Browse is unaffected:
+   it still calls serpe-api directly.
 3. With the real Client ID (slice 05), sign in on the live site. DevTools should show `__Host-serpe_session`
    on `serpe.onrender.com`, and `GET /api/me` should return `200`.
 
