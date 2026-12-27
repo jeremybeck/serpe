@@ -102,10 +102,14 @@ export function parseRoadLocation(location) {
     center: center.length === 2 && center.every(Number.isFinite) ? center : null };
 }
 
-const SAVED_KEY = 'serpe.savedRoads.v1';
+export const SAVED_KEY = 'serpe.savedRoads.v1';
 export function readSaved(storage) {
   try { const value = JSON.parse(storage?.getItem(SAVED_KEY) || '[]'); return Array.isArray(value) ? value : []; }
   catch { return []; }
+}
+/** Replaces the device list; false when storage is blocked (private mode). */
+export function writeSaved(storage, list) {
+  try { if (!storage) return false; storage.setItem(SAVED_KEY, JSON.stringify(list)); return true; } catch { return false; }
 }
 /** Saves or removes a road locally with the name and center needed to find it again. */
 export function toggleSaved(storage, road) {

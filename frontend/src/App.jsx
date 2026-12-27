@@ -4,6 +4,7 @@ import { getCoverage } from './services/api';
 import { registerServiceWorker } from './pwa';
 
 const BrowseShell = lazy(() => import('./components/browse/BrowseShell'));
+const Privacy = lazy(() => import('./components/Privacy'));
 
 /** F6: a new deploy's shell waits for this tap (or the next launch); it never replaces a page mid-use. */
 function UpdatePrompt() {
@@ -41,6 +42,8 @@ function Offline({ onRetry }) {
 }
 
 export default function App() {
+  // A04: /privacy is a plain page that never waits on the road data (Google's branding page links to it).
+  if (window.location.pathname.replace(/\/$/, '') === '/privacy') return <Suspense fallback={null}><Privacy /></Suspense>;
   return <><Shell /><UpdatePrompt /></>;
 }
 

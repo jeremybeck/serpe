@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
-import { Lock, SlidersHorizontal } from 'lucide-react';
+import { Heart, Lock, SlidersHorizontal } from 'lucide-react';
 import { DRIVE_TIMES, LENGTHS, ROAD_TYPES, TWISTINESS, activeFilterCount, driveLabel, lengthLabel } from './filtersModel';
 
 /** Live "Show N roads" for a draft filter state (count_only on the current view, debounced). */
@@ -77,8 +77,10 @@ export function FilterButton({ filters, onOpen }) {
   </button>;
 }
 
-export function FilterChips({ filters, onChange, onPicker, locationKnown, onLocked }) {
+export function FilterChips({ filters, onChange, onPicker, locationKnown, onLocked, savedMode, onSaved }) {
   return <div className="browse-chips" aria-label="Road filters">
+    {/* A04 (ruling §1): the Saved chip leads the row. */}
+    {onSaved && <button className="browse-chip-saved" aria-pressed={!!savedMode} onClick={onSaved}><Heart size={14} aria-hidden="true" fill={savedMode ? 'currentColor' : 'none'} />Saved</button>}
     <button aria-pressed={filters.paved} onClick={() => onChange({ ...filters, paved: !filters.paved })}>{filters.paved ? 'Paved ✓' : 'Any surface'}</button>
     <button aria-pressed={filters.minimum > 1} aria-label="Choose twistiness" onClick={() => onPicker('twist')}>{TWISTINESS[filters.minimum - 1]} ⌄</button>
     <button aria-pressed={filters.minLen !== 5} aria-label="Choose minimum length" onClick={() => onPicker('length')}>{lengthLabel(filters.minLen)} ⌄</button>

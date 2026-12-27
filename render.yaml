@@ -87,6 +87,10 @@ services:
       # A03/A04: account calls (/api/auth/*, /api/me*) go same-origin through the rewrites above.
       - key: VITE_ACCOUNT_API_URL
         value: /api
+      # A04: the Google Web client ID (INT-87), the same value as serpe-api's GOOGLE_CLIENT_ID. Set it in
+      # the dashboard, then redeploy the static site. Without it the app shows no sign-in UI at all.
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
 
 databases:
   - name: serpe-postgis
