@@ -10,6 +10,12 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from core import score_config as cfg
 
 
+def fixture_states(i):
+    """State-filter slice 02: some roads cross the CO/WY line (listed in both), some are WY only,
+    and some carry only the pipeline's unassigned code 'US' (in no state)."""
+    return ['CO','WY'] if i%10==5 else ['WY'] if i%10==9 else ['US'] if i%50==7 else ['CO']
+
+
 def fixture_rows():
     rows=[]
     for i in range(400):
@@ -31,7 +37,7 @@ def fixture_rows():
         row=dict(section_id=section,path_id=path,stretch_id=parent,parent_stretch_id=parent,
             path_index=1,path_count=1,section_index=index,section_count=count,prev_section_id=prev,next_section_id=nxt,
             title=name,road_name=name,subtitle=('I 70' if i==3 else 'CO-72')+' · Jefferson Co., CO',ref=ref,
-            counties=['08059'],states=['CO'],highway='secondary',highway_dominant='secondary',way_ids=[i+1],
+            counties=['08059'],states=fixture_states(i),highway='secondary',highway_dominant='secondary',way_ids=[i+1],
             lanes_min=1 if i%3==0 else 2,lanes_max=2,maxspeed_mph=45.,
             geometry=geometry,length_m=metres,length_mi=length,avg_speed_kph=70.,fd_peak=1.2,fd_overall=1.1,
             curvature_peak=.02,curvature_avg=.004,score=1.2,properties=json.dumps(props),

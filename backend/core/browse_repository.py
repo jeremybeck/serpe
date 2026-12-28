@@ -7,7 +7,7 @@ import re
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
-from . import road_repository as legacy, score_config as cfg
+from . import road_repository as legacy, score_config as cfg, states
 from .section_config import SECTION_FIELDS
 from .sections import display_ref
 from .surface import PAVED_ONLY_UNPAVED_LIMIT, PAVED_ONLY_UNKNOWN_LIMIT
@@ -76,6 +76,7 @@ def where(filters):
     if filters['lanes_2plus']:clauses.append('s.lanes_min>=2')
     if filters['road_types']:clauses.append('s.highway_dominant=any(:road_types)')
     if filters.get('max_away_min'):clauses.append(NEAR.format(center='r.center'))
+    if filters.get('state'):clauses.append(':state=any(s.states)')
     return ' and '.join(clauses)
 
 
@@ -85,6 +86,7 @@ def parameters(filters):
     return {**filters,'west':west,'south':south,'east':east,'north':north,
             'origin_lon':origin[0] if origin else None,'origin_lat':origin[1] if origin else None,
             'radius_m':(filters.get('max_away_min') or 0)/60*DRIVE_MPH*1609.344,
+            'state_bit':states.bit(filters['state']) if filters.get('state') else None,
             'unpaved_limit':PAVED_ONLY_UNPAVED_LIMIT,'unknown_limit':PAVED_ONLY_UNKNOWN_LIMIT,
             'tolerance':.02 if filters['zoom']<=7 else .003 if filters['zoom']<=8 else .001 if filters['zoom']<=9 else 0.,
             'limit':150 if filters['zoom']<=7 else filters['limit']}
@@ -150,6 +152,16 @@ def serving(conn):
                 and conn.execute(text("select to_regclass('road_browse')")).scalar_one())
 
 
+def states_available(conn):
+    """Whether the state filter can be served. road_browse's state_mask is trusted only when
+    the census records serving version 13+ (migration 013 or a 013-aware publication); a
+    publication by older code leaves it empty, so the filter is hidden until the next one.
+    Without the serving table, the 010 view reads roads.states directly."""
+    if not serving(conn):return True
+    dataset,_=legacy._dataset_status(conn)
+    return (dataset['browse_serving'].get('version') or 0)>=states.SERVING_VERSION
+
+
 def browse_where(filters,exact):
     clauses=[f'{BOX} && {ENVELOPE}','b.label_step>=:min_step','b.length_mi>=:min_len_mi']
     if exact:  # Only boxes crossing the view edge need the full geometry.
@@ -159,6 +171,9 @@ def browse_where(filters,exact):
     if filters['lanes_2plus']:clauses.append('b.lanes_min>=2')
     if filters['road_types']:clauses.append('b.highway_dominant=any(:road_types)')
     if filters.get('max_away_min'):clauses.append(NEAR.format(center='b.center'))
+    # State filter: every covering browse index carries state_mask (migration 013), so this
+    # stays index-only. A road that crosses a state line has both bits: listed in both.
+    if filters.get('state'):clauses.append('b.state_mask&:state_bit<>0')
     return ' and '.join(clauses)
 
 
@@ -266,6 +281,8 @@ def browse(filters):
         if drive_bbox(filters) is None:  # the view and the drive radius don't overlap
             return {'roads':[],'count':0,'count_exact':True,'truncated':False,'count_only':filters['count_only'],
                     'suggestion':{'filter':'max_away_min','value':0,'count':None,'label':'Any distance'}}
+        if filters.get('state') and not states_available(conn):
+            raise BrowseUnavailable('state_filter_not_available')
         if serving(conn):
             if filters.get('max_away_min'):
                 # Drive time: the covering 2 mi indexes carry the centre, so the radius test can stay

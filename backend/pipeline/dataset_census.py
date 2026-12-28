@@ -64,7 +64,7 @@ def refresh(conn):
       'untracked_roads':row.untracked_roads,'regions':row.regions,
       'row_counts':counts,'coverage_run_ids':coverage_runs,'observed_at':time.time()}
     if browse_rows is not None:
-        payload['browse_serving'] = {'rows':browse_rows,'version':11}
+        payload['browse_serving'] = {'rows':browse_rows,'version':browse_serving.version(conn)}
     conn.execute(text('''update road_dataset_census set payload=cast(:payload as jsonb),
       valid=true,observed_at=clock_timestamp() where singleton'''), {'payload':json.dumps(payload)})
     return payload

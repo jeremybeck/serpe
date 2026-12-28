@@ -33,7 +33,7 @@ def db_url():
     url = ADMIN_URL.rsplit('/', 1)[0] + '/' + DB
     with psycopg.connect(url, autocommit=True) as conn:
         executed = migrate.migrate(conn, migrate.discover(), log=lambda _: None)
-    assert executed[-1].name == '012_accounts.sql'
+    assert '012_accounts.sql' in [m.name for m in executed]
     yield url
     from core import road_repository
     road_repository.reset_engine_cache()
