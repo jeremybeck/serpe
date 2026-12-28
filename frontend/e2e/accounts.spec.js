@@ -417,7 +417,7 @@ test('/privacy is a plain page from the approved outline', async ({ page }) => {
   await expect(page.getByRole('link', { name: '← Back to Serpe' })).toHaveAttribute('href', '/');
   // Reviewer finding: Drive time does send an approximate position; backup retention isn't claimed precisely.
   await expect(page.getByText('your approximate position, rounded to about 1 km, is sent to Serpe')).toBeVisible();
-  await expect(page.getByText("Serpe doesn't store it or link it to your account.")).toBeVisible();
+  await expect(page.getByText("Serpe doesn't save it or link it to your account. Our hosting provider's request logs may briefly keep the rounded position.")).toBeVisible();
   await expect(page.getByText("Deleted data can remain in Render's encrypted backups for a limited time before it ages out.")).toBeVisible();
   await expect(page.locator('main')).not.toContainText('never sent to Serpe');
   await expect(page.locator('main')).not.toContainText('7 days');
