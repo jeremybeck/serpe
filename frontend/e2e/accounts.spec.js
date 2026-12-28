@@ -309,10 +309,16 @@ test('QA D2: a save made while the merge is in flight is not erased', async ({ p
 test('QA D4: a corrupt entry in the device list does not blank the app', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await setup(page, { deviceSaves: [null, 'junk', device(lookout, '2026-02-01T00:00:00.000Z')] });
+  await setup(page, { deviceSaves: [null, 'junk', device(lookout, '2026-02-01T00:00:00.000Z'),
+    { id: 'gone-odd', name: { evil: true }, subtitle: 42, saved_at: '2026-01-01T00:00:00.000Z' }] }); // review item 2
   await page.goto('/');
   await page.getByRole('button', { name: 'Saved', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Saved roads · 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saved roads · 2' })).toBeVisible();
+  await expect(page.locator('.account-saved-list > li[data-road-id="gone-odd"]')).toContainText('Saved road');
+  await page.getByRole('button', { name: 'Sort saved roads' }).click();
+  await page.getByRole('radio', { name: 'Name' }).check();
+  await page.getByRole('button', { name: 'Apply sort' }).click();
+  await expect(page.locator('.account-saved-list > li')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
 
@@ -409,4 +415,10 @@ test('/privacy is a plain page from the approved outline', async ({ page }) => {
     await expect(page.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'jbeck22@gmail.com' })).toHaveAttribute('href', 'mailto:jbeck22@gmail.com');
   await expect(page.getByRole('link', { name: '← Back to Serpe' })).toHaveAttribute('href', '/');
+  // Reviewer finding: Drive time does send an approximate position; backup retention isn't claimed precisely.
+  await expect(page.getByText('your approximate position, rounded to about 1 km, is sent to Serpe')).toBeVisible();
+  await expect(page.getByText("Serpe doesn't store it or link it to your account.")).toBeVisible();
+  await expect(page.getByText("Deleted data can remain in Render's encrypted backups for a limited time before it ages out.")).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('never sent to Serpe');
+  await expect(page.locator('main')).not.toContainText('7 days');
 });

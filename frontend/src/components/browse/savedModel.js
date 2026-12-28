@@ -41,6 +41,13 @@ export function cleanForMerge(list) {
   return { batches, dropped };
 }
 
+/** A device entry as the Saved list shows it: name and subtitle are strings or null, so a malformed
+ *  localStorage entry (a number, an object) can't crash the list's render or sort (A04 review item 2). */
+export function displayEntry(item) {
+  const asText = value => (typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : null);
+  return { ...item, name: asText(item.name), subtitle: asText(item.subtitle) };
+}
+
 /** Newest first, as the Saved list's default "Recent" order. */
 export function sortSaved(items, sort, details = new Map()) {
   const list = [...items];

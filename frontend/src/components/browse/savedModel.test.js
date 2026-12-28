@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_MERGE, cleanForMerge, firstName, initials, sortSaved } from './savedModel';
+import { MAX_MERGE, cleanForMerge, displayEntry, firstName, initials, sortSaved } from './savedModel';
 
 describe('cleanForMerge (A03 review N2: the merge is all-or-nothing, so the device list is cleaned first)', () => {
   it('sends one entry per road, keeping the earliest date and filling gaps', () => {
@@ -59,5 +59,15 @@ describe('Saved list helpers', () => {
     expect(initials({})).toBe('?');
     expect(firstName({ name: 'Alex Rivera' })).toBe('Alex');
     expect(firstName({ email: 'sam@example.com' })).toBe('sam@example.com');
+  });
+});
+
+describe('displayEntry (A04 review item 2)', () => {
+  it('turns a malformed name or subtitle into a string or null, so the Saved list renders and sorts', () => {
+    expect(displayEntry({ id: 'a', name: { x: 1 }, subtitle: 5 })).toEqual({ id: 'a', name: null, subtitle: '5' });
+    expect(displayEntry({ id: 'b', name: ['n'], subtitle: true })).toEqual({ id: 'b', name: null, subtitle: null });
+    expect(displayEntry({ id: 'c', name: 'Road', subtitle: 'Sub', path: '/road/c' })).toEqual({ id: 'c', name: 'Road', subtitle: 'Sub', path: '/road/c' });
+    const list = [{ id: 'a', name: { x: 1 } }, { id: 'b', name: 'Beta' }].map(displayEntry);
+    expect(sortSaved(list, 'name').map(i => i.id)).toEqual(['a', 'b']);
   });
 });

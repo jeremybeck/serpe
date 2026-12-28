@@ -4,7 +4,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { ChevronRight, Heart, LogOut, Shield, UserRound, X } from 'lucide-react';
 import * as api from '../../services/accountApi';
 import { readSaved, toggleSaved, writeSaved } from './detailModel';
-import { cleanForMerge, firstName, initials, validId } from './savedModel';
+import { cleanForMerge, displayEntry, firstName, initials, validId } from './savedModel';
 import { GoogleButton, forgetGoogleSelection, revokeGoogle, setCredentialHandler, signInAvailable } from './GoogleSignIn';
 
 // Accounts v1 (A04): who is signed in, where saves live (the account when signed in, this device
@@ -205,7 +205,8 @@ export function AccountProvider({ children }) {
 
   const dismissCard = useCallback(() => { flag.set(CARD_KEY, new Date().toISOString()); setCardDismissed(true); }, []);
 
-  const saved = user ? server : device;
+  const deviceView = useMemo(() => device.map(displayEntry), [device]);
+  const saved = user ? server : deviceView;
   const value = useMemo(() => ({
     available, user, checking: user === undefined, saved: saved || [], savedLoading: !!user && server === null && !serverError,
     savedError: !!user && serverError, reloadSaved: loadServer,

@@ -31,7 +31,7 @@ export default function Privacy() {
       <h2>Without an account</h2>
       <p>Nothing about you is stored on our servers. Roads you save stay in your browser on this device.</p>
       <p>Map tiles and searches go to our servers and to map providers, as they would for any website.</p>
-      <p>Your location is used only on your phone, for "Drive time" and the map. It is never sent to Serpe.</p>
+      <p>Your location stays on your phone for the map. When you use the "Drive time" filter, your approximate position, rounded to about 1 km, is sent to Serpe to find roads near you. Serpe doesn't store it or link it to your account. Like any web request, it passes through our hosting provider.</p>
 
       <h2>With Google sign-in: what we store</h2>
       <ul>
@@ -50,7 +50,7 @@ export default function Privacy() {
       <p><b>Account → Delete account</b> removes everything listed above, immediately. Signing out removes the copy on that device. You can also remove Serpe from your Google account's <a href="https://myaccount.google.com/connections">connected apps</a>.</p>
 
       <h2>Where it's stored</h2>
-      <p>Your data is stored with our database host, Render, in the United States. Render keeps automatic backups for recovery, so deleted data is gone from those backups within 7 days.</p>
+      <p>Your data is stored with our database host, Render, in the United States. Deleted data can remain in Render's encrypted backups for a limited time before it ages out.</p>
 
       <h2>Contact</h2>
       <p>For privacy questions, email <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
