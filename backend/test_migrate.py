@@ -18,12 +18,13 @@ import pytest
 import migrate
 
 REAL = migrate.discover()
+HAND = [m for m in REAL if m.version <= migrate.ADOPT_THROUGH]  # what production ran by psql
 ADMIN_URL = os.environ.get('SERPE_MIGRATE_TEST_URL')
 
 
 def test_discovers_numbered_migrations_in_order_and_skips_manual_scripts():
     names = [m.name for m in REAL]
-    assert names[:11] == sorted(names[:11]) and names[0] == '001_enable_postgis.sql'
+    assert names == sorted(names) and len(HAND) == 11 and names[0] == '001_enable_postgis.sql'
     assert [m.version for m in REAL] == sorted(m.version for m in REAL)
     assert 'drop_road_indexes_for_bulk_load.sql' not in names
     assert (migrate.MIGRATIONS_DIR / 'drop_road_indexes_for_bulk_load.sql').exists()
@@ -100,7 +101,7 @@ def with_extra(tmp_path, sql):
     for m in REAL:
         shutil.copy(m.path, tmp_path / m.name)
     (tmp_path / 'drop_road_indexes_for_bulk_load.sql').write_text('select 1/0;')  # must never run
-    (tmp_path / '012_probe.sql').write_text(sql)
+    (tmp_path / '999_probe.sql').write_text(sql)
     return migrate.discover(tmp_path)
 
 
@@ -133,22 +134,25 @@ def test_already_current_database_runs_nothing(database):
 @postgis
 def test_hand_migrated_001_to_011_is_adopted_not_rerun(database, tmp_path):
     _, conn = database
-    hand_apply(conn, REAL)  # production today: 001-011 applied by psql, no schema_migrations
+    hand_apply(conn, HAND)  # production today: 001-011 applied by psql, no schema_migrations
     preview = []
     migrate.status(conn, REAL, log=preview.append)
     assert 'the next deploy adopts 001-011' in preview[0] and preview[1] == 'to adopt 001_enable_postgis.sql'
     conn.execute("insert into pipeline_runs(source_name, highway_classes, pipeline_version, status) values ('prod-like', '{secondary}', 'p4b', 'succeeded')")
     conn.execute(DDL_LOG)
-    migrations = with_extra(tmp_path, 'create table probe_012(id int);')
+    migrations = with_extra(tmp_path, 'create table probe_999(id int);')
     messages = []
     executed = migrate.migrate(conn, migrations, log=messages.append)
-    assert [m.name for m in executed] == ['012_probe.sql']
+    assert [m.name for m in executed] == [m.name for m in migrations if m.version > 11]
+    assert executed[-1].name == '999_probe.sql'
     assert rows(conn) == [(m.version, m.name, m.checksum, m.version <= 11) for m in migrations]
-    # The only DDL was the tracking table and 012. Re-running 003 would have recreated
-    # roads_score_idx (010 dropped it); re-running 002/010 would have logged their DDL.
-    assert conn.execute('select tag, object from ddl_log order by id').fetchall() == [
-        ('CREATE TABLE', 'public.schema_migrations'), ('CREATE INDEX', 'public.schema_migrations_pkey'),
-        ('CREATE TABLE', 'public.probe_012')]
+    # The only DDL was the tracking table and the files after 011. Re-running 003 would have
+    # recreated roads_score_idx (010 dropped it); re-running 002/010 would have logged their DDL.
+    logged = conn.execute('select tag, object from ddl_log order by id').fetchall()
+    assert logged[:2] == [('CREATE TABLE', 'public.schema_migrations'), ('CREATE INDEX', 'public.schema_migrations_pkey')]
+    after_011 = ('public.users', 'public.user_sessions', 'public.saved_roads', 'public.probe_999')
+    assert all(obj.startswith(after_011) for _, obj in logged[2:]), logged
+    assert ('CREATE TABLE', 'public.probe_999') in logged
     assert not exists(conn, 'roads_score_idx')
     assert conn.execute('select count(*) from pipeline_runs').fetchone()[0] == 1
     assert messages[0] == 'adopted 11 hand-applied migrations (001-011) without running them'
@@ -171,12 +175,12 @@ def test_partially_hand_migrated_database_is_refused_untouched(database):
 def test_failed_migration_rolls_back_and_fails_the_deploy(database, tmp_path, monkeypatch):
     url, conn = database
     migrate.migrate(conn, REAL, log=lambda _: None)
-    migrations = with_extra(tmp_path, 'create table probe_012(id int);\nselect no_such_function();')
+    migrations = with_extra(tmp_path, 'create table probe_999(id int);\nselect no_such_function();')
     monkeypatch.setattr(migrate, 'MIGRATIONS_DIR', tmp_path)
     assert migrate.main(['--database-url', url]) == 1
-    assert not exists(conn, 'probe_012')  # no partial schema
-    assert [r[0] for r in rows(conn)] == [m.version for m in REAL]  # 012 not recorded: retried next deploy
-    assert len(migrations) == 12
+    assert not exists(conn, 'probe_999')  # no partial schema
+    assert [r[0] for r in rows(conn)] == [m.version for m in REAL]  # 999 not recorded: retried next deploy
+    assert len(migrations) == len(REAL) + 1
 
 
 @postgis

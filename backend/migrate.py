@@ -120,7 +120,7 @@ def classify(conn) -> str:
         'This database has Serpe tables (' + ', '.join(present) + ') but no schema_migrations '
         f'table and no proof that migrations 001-{ADOPT_THROUGH:03d} ran (road_storage_version=10 '
         f'and road_browse_version={ADOPT_THROUGH}). Nothing was changed. Apply the missing hand '
-        'migrations as docs/render-deployment.md describes, then deploy again.')
+        'migrations as docs/road-browse-production-load.md describes (006-011), then deploy again.')
 
 
 CREATE_TABLE = '''create table schema_migrations(

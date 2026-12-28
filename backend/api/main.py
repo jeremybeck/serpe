@@ -43,6 +43,8 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 from api.browse import api as browse_api
 app.register_blueprint(browse_api)
+from api.accounts import api as accounts_api
+app.register_blueprint(accounts_api)
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:3000",
