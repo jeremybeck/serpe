@@ -264,3 +264,36 @@ test('S18 top-row toggle: fitted -> best -> whole, and a manual pan offers the w
   await page.mouse.move(map.x + map.width / 2, map.y + 250); await page.mouse.wheel(0, -300);
   await expect(toggle).toHaveAttribute('aria-label', 'Show whole road');
 });
+
+test('S18 top-row toggle: tapping Whole road while a manual pan still animates fits the whole road (test-hygiene 01)', async ({ page }, info) => {
+  test.skip(info.project.name === 'desktop', 'The desktop rail keeps its Whole road pill');
+  // The S18 flake's root cause: the fit's map.stop() fired movestart before the fit window opened, so a tap while
+  // a pan still animated (a fling's glide, in the flaky test) fitted the whole road but left the view "free".
+  // A keyboard pan is the same animated panBy, with no timing window to miss: a fling glides only if the release
+  // comes within 50 ms of the last move, which a busy machine's input round trips can miss.
+  await open(page, lookout);
+  const toggle = page.locator('.serpe-top-row .serpe-top-button[data-toggle]');
+  await expect(toggle).toHaveAttribute('aria-label', 'Show best 2 miles');
+  // Tap in the page on the first frame of the pan once the toggle offers the whole road; Playwright's own click
+  // would race the 250 ms pan's end.
+  await page.evaluate(() => {
+    window.tapMidPan = new Promise(resolve => {
+      const until = performance.now() + 5000;
+      const check = () => {
+        const button = document.querySelector('.serpe-top-row .serpe-top-button[data-toggle]');
+        const panning = !!document.querySelector('.leaflet-map-pane.leaflet-pan-anim'), label = button.getAttribute('aria-label');
+        if (panning && label === 'Show whole road') { button.click(); return resolve({ panning, label }); }
+        if (performance.now() > until) return resolve({ panning, label });
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+  });
+  await page.locator('.leaflet-container').focus();
+  await page.keyboard.press('ArrowRight');
+  expect(await page.evaluate(() => window.tapMidPan)).toEqual({ panning: true, label: 'Show whole road' });
+  await expect(shell(page)).toHaveAttribute('data-map-mode', 'whole');
+  await page.waitForTimeout(900); // the fit's own movestart and moveend have passed
+  await expect(shell(page)).toHaveAttribute('data-map-mode', 'whole');
+  await expect(toggle).toHaveAttribute('aria-label', 'Show best 2 miles');
+});
