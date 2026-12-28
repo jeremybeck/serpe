@@ -144,7 +144,10 @@ function Browse({ coverage }) {
     locationTimer.current=setTimeout(fallback,8000);
     navigator.geolocation.getCurrentPosition(position => {
       setUserLocation([position.coords.longitude,position.coords.latitude]);
-      settle([position.coords.latitude,position.coords.longitude],'Showing roads near you.');
+      // Privacy (A04 QA D5): the map's area is sent to load roads, so centre it on the position rounded to
+      // 2 decimals (~1 km), never the exact fix. At this zoom the offset isn't visible; nothing else uses the fix.
+      const coarse = value => Math.round(value*100)/100;
+      settle([coarse(position.coords.latitude),coarse(position.coords.longitude)],'Showing roads near you.');
     }, fallback, { timeout: 8000, maximumAge: 60000 });
   }, []);
   useEffect(() => { if(!initialLink.current)locate();return()=>{++locationSequence.current;clearTimeout(locationTimer.current);}; }, [locate]);

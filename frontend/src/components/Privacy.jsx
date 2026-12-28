@@ -31,7 +31,7 @@ export default function Privacy() {
       <h2>Without an account</h2>
       <p>Nothing about you is stored on our servers. Roads you save stay in your browser on this device.</p>
       <p>Map tiles and searches go to our servers and to map providers, as they would for any website.</p>
-      <p>Your location stays on your phone for the map. When you use the "Drive time" filter, your approximate position, rounded to about 1 km, is sent to Serpe to find roads near you. Serpe doesn't save it or link it to your account. Our hosting provider's request logs may briefly keep the rounded position.</p>
+      <p>To load roads, the app sends Serpe the area of the map you're looking at. When Serpe finds your location ("Locate me", which also runs when Serpe opens), it centres the map on a point rounded to about 1 km, not your exact position. When you use the "Drive time" filter, that rounded position is sent too. Serpe doesn't save any of this or link it to your account. Our hosting provider's request logs may briefly keep it.</p>
 
       <h2>With Google sign-in: what we store</h2>
       <ul>

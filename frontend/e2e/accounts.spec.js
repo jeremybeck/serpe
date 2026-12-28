@@ -408,6 +408,41 @@ test('without a Client ID there is no sign-in UI anywhere, and saving still work
   expect(await page.evaluate(() => !!document.querySelector('script[src*="accounts.google.com"]'))).toBe(false);
 });
 
+test('QA D5: Locate me reveals no more than the ~1 km cell: two fixes in one cell send identical road requests', async ({ browser }) => {
+  // Two exact fixes ~300 m apart that round to the same 2-decimal point (39.74, -104.99).
+  async function launch(fix) {
+    const page = await browser.newPage();
+    await page.addInitScript(pos => {
+      // Asynchronous, like a real fix: the map exists by the time it arrives. setView is recorded.
+      navigator.geolocation.getCurrentPosition = ok => setTimeout(() => {
+        const map = window.__serpeMap, original = map.setView.bind(map);
+        window.__setViews = [];
+        map.setView = (center, zoom, options) => { window.__setViews.push([...[].concat(center.lat ?? center[0], center.lng ?? center[1])]); return original(center, zoom, options); };
+        ok({ coords: { ...pos, accuracy: 5 }, timestamp: Date.now() });
+      }, 800);
+    }, fix);
+    const bboxes = [];
+    await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({ contentType: 'text/javascript', body: GIS_STUB }));
+    await page.route('**/api/coverage', route => route.fulfill({ json: coverage }));
+    await page.route('**/api/roads?*', route => { bboxes.push(new URL(route.request().url()).searchParams.get('bbox')); return route.fulfill({ json: list }); });
+    await page.route(/\/api\/(auth|me)(\/|:|$|\?)/, fakeAccounts().handle);
+    await page.goto('/');
+    await expect(page.getByText('Showing roads near you.')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.__setViews?.length || 0)).toBeGreaterThan(0);
+    const setViews = await page.evaluate(() => window.__setViews);
+    await page.waitForTimeout(1500); // the animated pan and the 400 ms query debounce
+    const last = bboxes.at(-1);
+    await page.close();
+    return { setViews, last };
+  }
+  const a = await launch({ latitude: 39.7392358, longitude: -104.9902510 });  // QA's fix
+  const b = await launch({ latitude: 39.7418000, longitude: -104.9881000 });  // ~300 m away, same cell
+  expect(a.setViews[0]).toEqual([39.74, -104.99]);                            // the camera gets the rounded point
+  expect(b.setViews[0]).toEqual([39.74, -104.99]);
+  expect(a.last).toBeTruthy();
+  expect(b.last).toBe(a.last);                                                // Serpe can't tell the two apart
+});
+
 test('/privacy is a plain page from the approved outline', async ({ page }) => {
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { name: 'Privacy', level: 1 })).toBeVisible();
@@ -416,8 +451,12 @@ test('/privacy is a plain page from the approved outline', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'jbeck22@gmail.com' })).toHaveAttribute('href', 'mailto:jbeck22@gmail.com');
   await expect(page.getByRole('link', { name: '← Back to Serpe' })).toHaveAttribute('href', '/');
   // Reviewer finding: Drive time does send an approximate position; backup retention isn't claimed precisely.
-  await expect(page.getByText('your approximate position, rounded to about 1 km, is sent to Serpe')).toBeVisible();
-  await expect(page.getByText("Serpe doesn't save it or link it to your account. Our hosting provider's request logs may briefly keep the rounded position.")).toBeVisible();
+  // QA D5: the map area itself is sent (centred on you after Locate me), so the page says so.
+  await expect(page.getByText("To load roads, the app sends Serpe the area of the map you're looking at.")).toBeVisible();
+  await expect(page.getByText('it centres the map on a point rounded to about 1 km, not your exact position')).toBeVisible();
+  await expect(page.getByText('that rounded position is sent too')).toBeVisible();
+  await expect(page.getByText("Serpe doesn't save any of this or link it to your account. Our hosting provider's request logs may briefly keep it.")).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('stays on your phone');
   await expect(page.getByText("Deleted data can remain in Render's encrypted backups for a limited time before it ages out.")).toBeVisible();
   await expect(page.locator('main')).not.toContainText('never sent to Serpe');
   await expect(page.locator('main')).not.toContainText('7 days');
