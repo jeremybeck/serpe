@@ -19,6 +19,7 @@ import { GRABBER_OVERHANG, SCRUB_FIT, SCRUB_PX, TOOL_CLEARANCE, bestStretch, bes
 import { RoadViewport, useGlidingDistance, useReadoutSpring, useReducedMotion } from './heroMotion';
 import { AccountControl, AccountPanels, AccountProvider, AccountToast, useAccount } from './Account';
 import { sortSaved } from './savedModel';
+import { STATE_BY_CODE, containsPoint, loadOutlines, snapZoom, stateInView, stateName } from './statesModel';
 import './browse.css';
 
 // The selected road is drawn in SVG so its runs can draw in with dash offsets;
@@ -93,6 +94,15 @@ function Browse({ coverage }) {
   const [legend, setLegend] = useState(false), [attribution, setAttribution] = useState(false);
   const [locationNote, setLocationNote] = useState(''), [basemapError, setBasemapError] = useState(false);
   const [outsideCoverage, setOutsideCoverage] = useState(false);
+  // State filter (state-filter slice 02): offered only when the API says it can serve it.
+  const statesAvailable = coverage?.states_available === true;
+  const [outlines, setOutlines] = useState(null);
+  useEffect(() => {
+    if (!filters.state || outlines) return undefined;
+    let live = true;
+    loadOutlines().then(byCode => { if (live) setOutlines(byCode); }).catch(() => { /* the filter works without its outline */ });
+    return () => { live = false; };
+  }, [filters.state, outlines]);
   const moveOptions = () => ({ animate: !reducedMotion() });
   const onView = useCallback(map => {
     setViewTick(value => value + 1);
@@ -228,6 +238,31 @@ function Browse({ coverage }) {
     if (after) timeout = setTimeout(finish, reduced ? 0 : 900);
     return () => { finished = true; clearTimeout(timeout); map.off('moveend', finish); };
   }, [mapTop]);
+  /**
+   * State ruling §2: centre the state's centre in the map area between the chip row and the half sheet,
+   * at the closest zoom (5-10) that fits the whole state there. The sheet drops to half, as View coverage does.
+   */
+  const snapToState = useCallback(code => {
+    const map = mapRef.current, state = STATE_BY_CODE[code];
+    if (!map || !state || !container) return;
+    if (!desktop) setSnap(.45);
+    const size = map.getSize(), shell = container.getBoundingClientRect();
+    const chips = (container.querySelector('.browse-chips') || capsuleRef.current)?.getBoundingClientRect();
+    const top = chips ? chips.bottom - shell.top : 112, bottom = desktop ? 0 : Math.round(height * .45);
+    const zoom = snapZoom(state, { width:size.x, height:size.y, top, bottom });
+    // Leaflet centres the whole map; shift so the state's centre lands mid-way down the visible area.
+    const shift = (top + size.y - bottom) / 2 - size.y / 2;
+    const centre = map.unproject(map.project(L.latLng(state.label[1], state.label[0]), zoom).subtract([0, shift]), zoom);
+    map.setView(centre, zoom, moveOptions());
+  }, [container, desktop, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Picking applies at once with the rest of the More sheet's draft (ruling §1); "All states" leaves the map where it is. */
+  const pickState = useCallback(next => {
+    setFilters(next);
+    if (!next.state) return;
+    if (savedMode) setSavedMode(false); // a state picked from Saved mode means "browse this state"
+    if (selection) closeRoad();
+    snapToState(next.state);
+  }, [savedMode, selection, closeRoad, snapToState]);
   const selectedRoad = selection?.road || null;
   const track = useMemo(() => roadTrack(selectedRoad), [selectedRoad]);
   useEffect(() => { setDistance(0); setBestView(false); }, [selectedRoad?.id]);
@@ -336,8 +371,15 @@ function Browse({ coverage }) {
     setNav(layout.current.visible || []);
     return openRoad({ id:row.id, name:row.name, center:row.item.center || null }, null);
   }, [openSummary, openRoad]);
+  // State ruling §4: panned away from the picked state (no part of it in view), the empty state offers a way back.
+  const stateAway = !!filters.state && !savedMode && !!view && !stateInView(filters.state, view.bbox.split(',').map(Number), outlines?.[filters.state]);
+  const pickedName = filters.state ? stateName(filters.state) : '';
   // S5: when the filters exclude every road in view, offer the API's single loosest-chip fix.
-  const empty=<div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':suggestion?'No roads match these filters':'No roads in this view'}</h2>
+  const empty=stateAway ? <div className="browse-empty browse-empty-state"><h2>No {pickedName} roads here</h2>
+    <p>You're outside {pickedName}, and the state filter is on.</p>
+    <button className="browse-empty-primary" onClick={()=>snapToState(filters.state)}>Back to {pickedName}</button>
+    <button className="browse-empty-outline" onClick={()=>setFilters(current=>({ ...current, state:null }))}>Show all states</button>
+  </div> : <div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':suggestion?'No roads match these filters':'No roads in this view'}</h2>
     <p>{outsideCoverage?'Explore the outlined coverage area to find roads.':suggestion?'Open up the filters to find your next stretch.':'Explore another area or show more roads.'}</p>
     {!outsideCoverage&&suggestion&&<button onClick={()=>setFilters(current=>applySuggestion(current,suggestion))}>{suggestion.label}{Number.isFinite(suggestion.count)?` · show ${suggestion.count.toLocaleString()} ${suggestion.count===1?'road':'roads'}`:''}</button>}
     <button onClick={()=>{const bounds=coverageRef.current?.getBounds();if(bounds?.isValid()){if(!desktop)setSnap(.45);mapRef.current?.fitBounds(bounds,moveOptions());}}}>View coverage</button>
@@ -408,11 +450,11 @@ function Browse({ coverage }) {
     data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='scrub'?'scrub':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
     data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
     data-road-open={roadOpen} data-map-mode={bestView?'best':freeView?'free':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
-    data-saved-mode={savedMode} data-account={account.checking?'checking':account.user?'in':'out'}
+    data-saved-mode={savedMode} data-state={filters.state||''} data-account={account.checking?'checking':account.user?'in':'out'}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
-      <VectorBasemap onError={setBasemapError} />
+      <VectorBasemap onError={setBasemapError} selectedOutline={filters.state && !savedMode ? outlines?.[filters.state] || null : null} />
       <Viewport onView={onView} mapRef={mapRef} onTap={onTap} onMoveStart={() => { if (performance.now() > fittingUntil.current) setFreeView(true); }} />
       <GeoJSON ref={coverageRef} data={coverage} interactive={false} style={{ color: '#62666B', weight: 1.5, dashArray: '6 6', fill: false }} />
       {visible.map(road => {
@@ -450,6 +492,10 @@ function Browse({ coverage }) {
         <SearchBox onOpenChange={setSearchOpen} onRoad={(section, group) => { arrivalMs.current = 700; openRoad({ id:section.id, name:group.title, center:group.center },
             { id:section.id, title:section.title||group.title, subtitle:section.subtitle, label_step:section.label_step, length_mi:section.length_mi }); }}
           onPlace={place => { closeRoad(); const map = mapRef.current; if (!map) return;
+            // State ruling §4: a place outside the picked state clears the filter, or the map would land empty.
+            if (filters.state && place.center && !containsPoint(filters.state, place.center, outlines?.[filters.state])) {
+              setFilters(current => ({ ...current, state:null })); setFilterNote('Showing all states.');
+            }
             const [w,s2,e,n] = place.bbox || []; if (place.bbox && e > w && n > s2 && (e-w) < 20) map.fitBounds([[s2,w],[n,e]], { ...moveOptions(), maxZoom:11 });
             else map.setView([place.center[1], place.center[0]], 11, moveOptions()); }} />
         <FilterButton filters={filters} onOpen={() => setPicker('more')} />
@@ -518,7 +564,8 @@ function Browse({ coverage }) {
     </div>}
     <AccountToast />
     <AccountPanels container={container} onShowSaved={() => showSaved(true)} />
-    <FilterSheets container={container} picker={picker} filters={filters} onApply={setFilters} onClose={() => setPicker(null)}
+    <FilterSheets container={container} picker={picker} filters={filters} onApply={setFilters} onPickState={pickState} onClose={() => setPicker(null)}
+      statesAvailable={statesAvailable} view={view?.bbox.split(',').map(Number)} /* "On the map now": the live view */
       countFor={async (draft, signal) => { const result = await getViewportRoads({ ...(displayedView || view), sort, ...filterParams(draft, userLocation), count_only:1 }, signal);
         return { n:result.count, capped:result.count_exact===false }; }} />
     <RoadSheet container={container} desktop={desktop} snap={snap} onSnap={setSnap} bottomInset={bottomInset}

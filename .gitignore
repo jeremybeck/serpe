@@ -206,6 +206,8 @@ backend/cache/
 !backend/pipeline/reports/sections-validation.json
 !backend/pipeline/reports/a1-samples/*.json
 !backend/pipeline/reports/colorado-surface.json
+# State filter outlines, served to the app (backend/pipeline/build_state_shapes.py)
+!frontend/public/states/*.json
 
 # Generated data artifacts (large files, regenerate via notebook)
 backend/data/
