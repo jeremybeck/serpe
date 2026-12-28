@@ -50,17 +50,14 @@ Create a free OpenRouteService API key from the ORS dashboard and set it on the 
 
 ## Migrate Render Postgres
 
-Run migrations explicitly from a trusted machine with `psql` installed. Use the Render external database URL for this step:
+Migrations run automatically. `serpe-api`'s `preDeployCommand` runs `cd backend && python migrate.py` before each deploy. It applies any numbered `backend/migrations/NNN_*.sql` not yet recorded in `schema_migrations`, and a failed migration stops the deploy. On the first run against a database migrated by hand (001–011, no tracking table), the runner adopts those files without re-running them. See [backend/migrations/README.md](../backend/migrations/README.md) for how to add a migration and how to check what ran:
 
 ```bash
 export DATABASE_URL="<render-external-postgres-url>"
-
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/004_create_road_search.sql
+python backend/migrate.py --status
 ```
 
-For the first bulk load, run `003_create_road_indexes.sql` only after road data is loaded. Loading into an indexed empty schema is much slower because every inserted geometry must also maintain GiST and filter indexes. `004_create_road_search.sql` can run before or after the load; the table is populated by the loader's post-load refresh.
+A database the runner migrated already has the current (post-011) schema and indexes. Load into it as it is. Don't run `drop_road_indexes_for_bulk_load.sql` or the hand `003`/`004` steps below: they predate 010, and on the current schema 003 fails (`bbox` is now `box2d`) and 004 fails (`road_search` is now a view), leaving indexes half-dropped. Full-dataset loads follow [the production data-load runbook](road-browse-production-load.md).
 
 Verify the core extensions and tables:
 
@@ -69,7 +66,7 @@ psql "$DATABASE_URL" -c "select extname from pg_extension where extname in ('pos
 psql "$DATABASE_URL" -c "select table_name from information_schema.tables where table_schema = 'public' and table_name in ('pipeline_runs', 'roads', 'road_details', 'road_search', 'road_segments') order by table_name;"
 ```
 
-If `003_create_road_indexes.sql` was already run before the initial load, drop only those secondary indexes before retrying. Keep primary keys and the `roads.stable_id` unique constraint in place because the loader depends on them for idempotent upserts.
+**Pre-010 databases only** (migrated by hand before 010; not a database the runner migrated): if `003_create_road_indexes.sql` was already run before the initial load, drop only those secondary indexes before retrying. Keep primary keys and the `roads.stable_id` unique constraint in place because the loader depends on them for idempotent upserts.
 
 ```bash
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/drop_road_indexes_for_bulk_load.sql
@@ -95,7 +92,7 @@ P1 identity artifacts require migration `005_road_identity_attributes.sql` and r
 
 The loader is idempotent by `stable_id`, commits each batch, logs progress, and writes a `pipeline_runs` row for each attempt. During a running load, `select count(*) from roads;` should increase as batches commit.
 
-After loading, create serving indexes:
+After loading, on a **pre-010 database only**, create serving indexes. On a runner-migrated database the indexes already exist; skip this step:
 
 ```bash
 cd ..
@@ -210,7 +207,7 @@ Finally, open `https://serpe.onrender.com` and verify the map can load and displ
   psql "$DATABASE_URL" -c "update pipeline_runs set status = 'failed', finished_at = now(), notes = 'Canceled load retry' where status = 'running';"
   ```
 - If a load fails, inspect the latest `pipeline_runs` rows and keep the failed run as diagnostic history. Failed batch loads record the committed row count where possible.
-- Before retrying a first load, confirm the secondary indexes from `003_create_road_indexes.sql` are absent or drop them using the command above.
+- Pre-010 databases only: before retrying a first load, confirm the secondary indexes from `003_create_road_indexes.sql` are absent or drop them using the command above. A runner-migrated database keeps its indexes.
 - If the input and schema are correct, rerun the loader; existing roads are upserted by stable ID.
 - If bad production data was loaded, prefer restoring from a Render backup. For small, well-understood corrections, use manual SQL cleanup against affected `stable_id`, `pipeline_run_id`, or region values.
 - Re-run `pipeline/validate_postgis_roads.py` and the API/frontend smoke tests after any rollback or reload.

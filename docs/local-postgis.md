@@ -52,16 +52,14 @@ In PostGIS mode, `POST /api/load-roads` geocodes the place to a bounding box and
 
 ## Migrations
 
-`docker-compose.yml` mounts `backend/migrations` into `/docker-entrypoint-initdb.d` inside the PostGIS container. Docker runs scripts from that directory only when the database volume is created for the first time.
-
-Fresh database volumes run these files automatically on first startup. For an existing local volume, run them manually:
+`docker-compose.yml` mounts `backend/migrations` into `/docker-entrypoint-initdb.d`, so a brand-new volume runs the files once on first startup. For an existing volume, or to match what Render does, run the deploy runner:
 
 ```bash
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/001_enable_postgis.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/002_create_road_tables.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/003_create_road_indexes.sql
-psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/004_create_road_search.sql
+python backend/migrate.py           # apply pending NNN_*.sql, recorded in schema_migrations
+python backend/migrate.py --status  # list adopted, applied and pending; change nothing
 ```
+
+A volume that was migrated by `psql` or by the init scripts is adopted on the first run (see [backend/migrations/README.md](../backend/migrations/README.md)).
 
 ## Build And Load Road Data
 
@@ -179,5 +177,5 @@ After a reset, rerun migrations and load data as needed.
 | Credentials | Development-only password in Compose or local env | Render environment variables |
 | Raw processing | Allowed locally | Avoid in the API web service |
 | Parquet fallback | Allowed during development | Disabled in production |
-| Migrations | Init scripts for fresh volumes or manual `psql` commands | Explicit migration command before deploy/load |
+| Migrations | Init scripts for fresh volumes, then `python backend/migrate.py` | `preDeployCommand` runs `python migrate.py` on every API deploy |
 | Data reload | Direct local load | Staging/upsert workflow |
