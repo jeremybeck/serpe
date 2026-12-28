@@ -72,6 +72,37 @@ psql "$DATABASE_URL" -c "select table_name from information_schema.tables where 
 psql -v ON_ERROR_STOP=1 "$DATABASE_URL" -f backend/migrations/drop_road_indexes_for_bulk_load.sql
 ```
 
+### Migration 013: states in road_browse (state filter)
+
+013 rebuilds `road_browse` with each road's states (`state_mask`), so the state filter stays index-only. It's the slowest migration the runner has applied on a populated database, so know these numbers before deploying it.
+
+**Measured** on a copy of the full-US practice load (1,700,872 roads), capped like Render at 1 GiB and 0.5 CPU, through `python backend/migrate.py` (it adopted 001–011 and applied 012 and 013):
+- 013 took 8 min 49 s. Render allows a pre-deploy command 30 minutes.
+- `road_browse` grows by 41 MB, from 1,421 to 1,462 MB.
+- Readers keep the old table until 013 commits. The final swap waits at most 10 s for a lock (`lock_timeout`). If it can't get one, 013 fails and nothing changes; deploy again.
+- About 2 minutes after the commit, autovacuum marks the table all-visible, which keeps low-zoom browse index-only. You don't need to run anything.
+
+**Recommended: let the deploy run it.** Deploy `serpe-api` as usual. The deploy log shows `applying 013_browse_states.sql` and, about 9 minutes later, `applied 013_browse_states.sql`. If the pre-deploy step fails or times out, Render keeps serving the previous version. 013 runs in one transaction, so a failure changes nothing.
+
+**Fallback, if the deploy times out:** run the same runner from a trusted machine, where it has no time limit, and then redeploy. Expect it to take about the same time as above, plus network latency.
+
+```bash
+export DATABASE_URL="<render-external-postgres-url>"
+python backend/migrate.py           # applies 013 (and anything else pending)
+python backend/migrate.py --status  # 013_browse_states.sql: applied
+```
+
+**Until 013 is applied**, the app shows no state filter anywhere: `/api/coverage` reports `states_available: false`, or older APIs omit the field. Everything else works as before.
+
+After 013, each publication (`pipeline/dataset_census.py`) fills `state_mask` and records serving version 13. A publication run by pre-013 code would leave it empty. The census then says version 11, and the filter hides itself until the next 013-aware publication.
+
+Check the result:
+
+```bash
+psql "$DATABASE_URL" -c "select payload->'browse_serving' from road_dataset_census;"   # {"rows": …, "version": 13}
+curl -s https://serpe-api.onrender.com/api/coverage | python3 -c "import json,sys; print(json.load(sys.stdin)['states_available'])"  # True
+```
+
 ## Load Road Data
 
 Load the existing processed Parquet artifact from a trusted local/dev machine. Do not run raw PBF or GeoJSONSeq processing inside the API service; those steps are CPU, memory, disk, and time intensive.
