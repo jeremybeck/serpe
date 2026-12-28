@@ -378,12 +378,39 @@ class PrecomputedSourceSelectionTest(unittest.TestCase):
                 precomputed.query_precomputed((-108, 38, -107, 39), 5.0, 40.0, 10)
 
 
+# These API tests mock every repository call, so they need PostGIS mode to look configured but must never
+# reach a database. Pin the config they depend on instead of inheriting the shell's (test-hygiene 01): with
+# DATABASE_URL unset, api/main.py's runtime-config guard correctly answers 500 before the route runs.
+# The .invalid host (RFC 2606) can't resolve, so an unmocked query fails fast instead of touching a real DB.
+API_TEST_ENV = {
+    "SERPE_DATA_SOURCE": "postgis",
+    "SERPE_ENABLE_PARQUET_FALLBACK": "false",
+    "DATABASE_URL": "postgresql://serpe-api-test.invalid/serpe",
+}
+
+
 class ApiPostGISTest(unittest.TestCase):
     def setUp(self):
         from api import main
 
+        env = patch.dict(os.environ, API_TEST_ENV)
+        env.start()
+        self.addCleanup(env.stop)
         self.main = main
         self.client = main.app.test_client()
+
+    def test_postgis_mode_without_database_url_fails_clearly(self):
+        # The production guard the other tests configure around: no DATABASE_URL in PostGIS mode is a 500
+        # that names the missing setting, on every route except /api/status and the browse blueprint.
+        with patch.dict(os.environ):
+            del os.environ["DATABASE_URL"]
+            response = self.client.post("/api/discover-roads", json={})
+            with patch.object(self.main.road_repository, "health_check", return_value={"configured": False}):
+                status = self.client.get("/api/status")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("DATABASE_URL is required", response.get_json()["error"])
+        self.assertEqual(status.status_code, 200)
 
     def tearDown(self):
         self.main.road_data["G"] = None

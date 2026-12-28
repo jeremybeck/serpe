@@ -210,8 +210,10 @@ function Browse({ coverage }) {
     const map = mapRef.current, lines = detailLines(road.geometry);
     setBestView(best); setFreeView(false);
     if (!map || !lines.length) { after?.(); return () => {}; }
-    map.stop();
+    // Open the fit window before stop(): stopping a pan still gliding from a fling fires movestart
+    // (Leaflet 1.9 stop() -> setZoom -> setView -> panBy), which would otherwise mark this fit a manual pan.
     fittingUntil.current = performance.now() + 1500; // a fit that doesn't move the map fires no moveend
+    map.stop();
     map.once('moveend', () => { fittingUntil.current = 0; });
     let timeout, finished = false;
     const finish = () => { if (finished) return; finished = true; clearTimeout(timeout); map.off('moveend', finish); after?.(); };
