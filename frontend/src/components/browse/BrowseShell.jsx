@@ -17,6 +17,8 @@ import { DEFAULT_FILTERS, applySuggestion, filterParams } from './filtersModel';
 import { GRABBER_OVERHANG, SCRUB_FIT, SCRUB_PX, TOOL_CLEARANCE, bestStretch, bestStretchPoints, detailHeight, detailLines, detailRuns, drawRoad, headingAt, miles, parseRoadLocation, placeEndPills,
   pointAt, readoutText, roadPath, roadTrack, roadsNear, segmentAt } from './detailModel';
 import { RoadViewport, useGlidingDistance, useReadoutSpring, useReducedMotion } from './heroMotion';
+import { AccountControl, AccountPanels, AccountProvider, AccountToast, useAccount } from './Account';
+import { sortSaved } from './savedModel';
 import './browse.css';
 
 // The selected road is drawn in SVG so its runs can draw in with dash offsets;
@@ -34,7 +36,16 @@ function Viewport({ onView, mapRef, onTap, onMoveStart }) {
   return null;
 }
 
-export default function BrowseShell({ coverage }) {
+/** A04: the account layer (sign-in, saves, notices) wraps the whole browse shell. */
+export default function BrowseShell(props) {
+  return <AccountProvider><Browse {...props} /></AccountProvider>;
+}
+
+function Browse({ coverage }) {
+  const account = useAccount();
+  // A04 Saved mode (ruling §1): the sheet and the map show every saved road, ignoring the viewport and filters.
+  const [savedMode,setSavedMode] = useState(false), [savedSort,setSavedSort] = useState('recent');
+  const [savedDetails,setSavedDetails] = useState(() => new Map()), savedFitted = useRef(false), savedReturn = useRef(null);
   const mapRef = useRef(null), coverageRef = useRef(null), sequence = useRef(0);
   const locationAnchor = useRef(null), locationSequence = useRef(0), locationTimer = useRef(null);
   const [container,setContainer] = useState(null), [snap,setSnap] = useState(.45);
@@ -133,7 +144,10 @@ export default function BrowseShell({ coverage }) {
     locationTimer.current=setTimeout(fallback,8000);
     navigator.geolocation.getCurrentPosition(position => {
       setUserLocation([position.coords.longitude,position.coords.latitude]);
-      settle([position.coords.latitude,position.coords.longitude],'Showing roads near you.');
+      // Privacy (A04 QA D5): the map's area is sent to load roads, so centre it on the position rounded to
+      // 2 decimals (~1 km), never the exact fix. At this zoom the offset isn't visible; nothing else uses the fix.
+      const coarse = value => Math.round(value*100)/100;
+      settle([coarse(position.coords.latitude),coarse(position.coords.longitude)],'Showing roads near you.');
     }, fallback, { timeout: 8000, maximumAge: 60000 });
   }, []);
   useEffect(() => { if(!initialLink.current)locate();return()=>{++locationSequence.current;clearTimeout(locationTimer.current);}; }, [locate]);
@@ -249,8 +263,77 @@ export default function BrowseShell({ coverage }) {
     else setChooser(null);
   }, [openSummary]);
 
-  const visible = useMemo(()=>roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class))
+  const browseVisible = useMemo(()=>roads.filter(road => road.label_step >= minimum && (!paved || ['paved', 'mostly_paved'].includes(road.surface_class))
     && !(Number.isFinite(road.length_mi) && road.length_mi < filters.minLen)),[roads,minimum,paved,filters.minLen]);
+  // A04 Saved mode: each saved road's detail (its list face and geometry), fetched four at a time and cached.
+  // A stale id is looked up by its saved name and centre; only a road found neither way is "missing".
+  const savedKey = account.saved.map(item => item.id).join('\n');
+  useEffect(() => {
+    if (!savedMode) return undefined;
+    const controller = new AbortController(), todo = account.saved.filter(item => !savedDetails.has(item.id));
+    const load = async item => {
+      const cached = detailCache.current.get(item.id);
+      if (cached) return { status:'ready', road:cached };
+      try {
+        const result = await getRoadDetail({ id:item.id, name:item.name, center:item.center }, controller.signal);
+        if (result.road) { detailCache.current.set(result.road.id, result.road); return { status:'ready', road:result.road }; }
+        if (result.hint?.id) {
+          const hinted = detailCache.current.get(result.hint.id) || (await getRoadDetail({ id:result.hint.id }, controller.signal)).road;
+          if (hinted) { detailCache.current.set(hinted.id, hinted); return { status:'ready', road:hinted }; }
+        }
+        return { status:'missing' };
+      } catch { return { status:'error' }; }
+    };
+    let next = 0;
+    const worker = async () => {
+      while (next < todo.length && !controller.signal.aborted) {
+        const item = todo[next++], result = await load(item);
+        if (!controller.signal.aborted) setSavedDetails(map => new Map(map).set(item.id, result));
+      }
+    };
+    Promise.all(Array.from({ length:4 }, worker));
+    return () => controller.abort();
+  }, [savedMode, savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const savedRows = useMemo(() => {
+    const roadsById = new Map([...savedDetails].filter(([, d]) => d.road).map(([id, d]) => [id, d.road]));
+    return sortSaved(account.saved, savedSort, roadsById).map(item => {
+      const detail = savedDetails.get(item.id);
+      return { id:item.id, item, name:item.name, subtitle:item.subtitle, status:detail?.status || 'loading', road:detail?.road || null };
+    });
+  }, [account.saved, savedSort, savedDetails]);
+  const visible = useMemo(() => {
+    if (!savedMode) return browseVisible;
+    const seen = new Set();
+    return savedRows.map(row => row.road).filter(road => road?.geometry && !seen.has(road.id) && seen.add(road.id));
+  }, [savedMode, browseVisible, savedRows]);
+  /** Saved chip on: remember the browse view, fit the map to every saved road. Off: back to that view. */
+  const showSaved = useCallback(on => {
+    if (on===savedMode) return;
+    const map = mapRef.current;
+    if (on) {
+      savedReturn.current = map ? { center:map.getCenter(), zoom:map.getZoom() } : null;
+      savedFitted.current = false;
+      if (selection) closeRoad();
+      if (!desktop) setSnap(.45);
+    } else {
+      if (savedReturn.current && map) map.setView(savedReturn.current.center, savedReturn.current.zoom, moveOptions());
+      setSavedDetails(details => new Map([...details].filter(([, d]) => d.status!=='error'))); // retry those next time
+    }
+    setSavedMode(on);
+  }, [savedMode, selection, closeRoad, desktop]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!savedMode || savedFitted.current || selection) return;
+    const map = mapRef.current, points = visible.flatMap(road => detailLines(road.geometry).flat());
+    if (!map || !points.length || savedRows.some(row => row.status==='loading')) return;
+    savedFitted.current = true;
+    const below = (desktop ? 0 : layout.current.sheetPx) + 24;
+    map.fitBounds(L.latLngBounds(points), { paddingTopLeft:[24, mapTop()], paddingBottomRight:[24, below], maxZoom:13, animate:!reducedMotion() });
+  }, [savedMode, visible, savedRows, selection, desktop, mapTop]);
+  const openSaved = useCallback(row => {
+    if (row.road) return openSummary(row.road);
+    setNav(layout.current.visible || []);
+    return openRoad({ id:row.id, name:row.name, center:row.item.center || null }, null);
+  }, [openSummary, openRoad]);
   // S5: when the filters exclude every road in view, offer the API's single loosest-chip fix.
   const empty=<div className="browse-empty"><Switchback/><h2>{outsideCoverage?'Outside road coverage':suggestion?'No roads match these filters':'No roads in this view'}</h2>
     <p>{outsideCoverage?'Explore the outlined coverage area to find roads.':suggestion?'Open up the filters to find your next stretch.':'Explore another area or show more roads.'}</p>
@@ -323,6 +406,7 @@ export default function BrowseShell({ coverage }) {
     data-detent={desktop?'rail':snap===1?'full':snap==='peek'?'peek':snap==='scrub'?'scrub':snap==='detail'?'detail':'half'} data-zoom={view?.zoom} aria-busy={loading}
     data-focus={!!selection} data-selected={selection?.id||''} data-arrival={arrival} data-detail-status={selection?.status||''}
     data-road-open={roadOpen} data-map-mode={bestView?'best':freeView?'free':'whole'} data-search-open={searchOpen} data-distance={Math.round(glidingDistance)}
+    data-saved-mode={savedMode} data-account={account.checking?'checking':account.user?'in':'out'}
     style={{ '--readout-band-height': `${READOUT_BAND_HEIGHT}px`, '--sheet-visible':`${sheetHeight}px` }}>
     <MapContainer className="browse-map" center={FRONT_RANGE} zoom={10} zoomSnap={.1} minZoom={4} maxZoom={18}
       maxBounds={[[-85,-180],[85,180]]} maxBoundsViscosity={1} zoomControl={false} attributionControl={false} preferCanvas>
@@ -367,9 +451,10 @@ export default function BrowseShell({ coverage }) {
             const [w,s2,e,n] = place.bbox || []; if (place.bbox && e > w && n > s2 && (e-w) < 20) map.fitBounds([[s2,w],[n,e]], { ...moveOptions(), maxZoom:11 });
             else map.setView([place.center[1], place.center[0]], 11, moveOptions()); }} />
         <FilterButton filters={filters} onOpen={() => setPicker('more')} />
+        <AccountControl />
       </div>
       <div className="browse-readout-band" aria-hidden="true" />
-      {!selection && <FilterChips filters={filters} onChange={setFilters} onPicker={setPicker} locationKnown={!!userLocation}
+      {!selection && <FilterChips filters={filters} onChange={setFilters} onPicker={setPicker} locationKnown={!!userLocation} savedMode={savedMode} onSaved={() => showSaved(!savedMode)}
         onLocked={() => setFilterNote('Drive time needs your location. Allow location for this site in your browser settings, then tap Locate me.')} />}
     </header>
     <div className="browse-notices" aria-live="polite">
@@ -429,6 +514,8 @@ export default function BrowseShell({ coverage }) {
         <span><b>{road.title || road.road_name || road.ref || 'Unnamed road'}</b><small>{road.subtitle}</small></span></button></li>)}</ul>
       <button className="browse-chooser-cancel" onClick={() => setChooser(null)}>Cancel</button>
     </div>}
+    <AccountToast />
+    <AccountPanels container={container} onShowSaved={() => showSaved(true)} />
     <FilterSheets container={container} picker={picker} filters={filters} onApply={setFilters} onClose={() => setPicker(null)}
       countFor={async (draft, signal) => { const result = await getViewportRoads({ ...(displayedView || view), sort, ...filterParams(draft, userLocation), count_only:1 }, signal);
         return { n:result.count, capped:result.count_exact===false }; }} />
@@ -439,7 +526,9 @@ export default function BrowseShell({ coverage }) {
       onOpen={item => openRoad({ id:item.id, name:item.title||item.name, center:item.center||null }, null)}
       onRetryDetail={() => setSelection(current => current && { ...current, status:'loading' })}
       carousel={{ index:navIndex, total:nav.length, prev:prevRoad, next:nextRoad, onCommit:commitSwipe, tick:cacheTick }}
-      scrub={track && { track, distance:glidingDistance, target:distance, change:setDistance, readout, bestView, onBest:() => fitRoad(selectedRoad, null, true) }}/>
+      scrub={track && { track, distance:glidingDistance, target:distance, change:setDistance, readout, bestView, onBest:() => fitRoad(selectedRoad, null, true) }}
+      saved={savedMode ? { rows:savedRows, count:account.saved.length, sort:savedSort, onSort:setSavedSort, onOpen:openSaved, onRemove:item => account.remove(item),
+        loading:account.savedLoading, error:account.savedError, onRetry:account.reloadSaved } : null}/>
     {/* S18: at Scrub the map tools are hidden and attribution collapses to a chip that expands on tap. */}
     {!frozen&&!desktop&&(scrubbing
       ? <div className="browse-attribution browse-attribution-chip" data-expanded={attribution}>

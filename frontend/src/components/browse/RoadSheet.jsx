@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Drawer } from '@base-ui/react/drawer';
+import { Heart } from 'lucide-react';
+import { SavedEmpty, SavedSyncCard, SavedSyncLink } from './Account';
 import { SCALE } from './roadStyle';
 import { RoadDetailActions, RoadDetailBody } from './RoadDetail';
 import { SCRUB_PX } from './detailModel';
@@ -26,9 +28,38 @@ export function RoadList({ roads, loading, capped, onSelect, lastSelected }) {
 }
 
 const inView = n => `${n.toLocaleString()} ${n===1?'road':'roads'} in view`;
+const SORTS = { browse:[['twistiest','Twistiest'],['longest','Longest']], saved:[['recent','Recent'],['twistiest','Twistiest'],['name','Name']] };
+const sortLabel = (kind, value) => SORTS[kind].find(([key]) => key===value)?.[1] || SORTS[kind][0][1];
 
-export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, detailPx, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter, selection, onSelect, onBack, onOpen, onRetryDetail, lastSelected, scrub, carousel }) {
+/** A04 Saved mode (ruling §1): every saved road, the browse row plus a filled ♥ that removes it. A road gone
+ *  from the data (and not found by name and centre) stays listed, greyed, with Remove. */
+export function SavedList({ rows, onOpen, onRemove, lastSelected }) {
+  return <ul className="browse-road-list account-saved-list" aria-label="Saved roads">
+    {rows.map(row => {
+      const title = row.road?.title || row.name || 'Saved road';
+      if (row.status==='missing') return <li className="browse-road-row account-saved-missing" key={row.id} data-road-id={row.id} data-status="missing">
+        <span className="browse-step account-step-pending" aria-hidden="true" />
+        <span className="browse-row-main"><strong title={title}>{title}</strong><small>No longer in Serpe's road data</small></span>
+        <button className="account-remove-text" onClick={() => onRemove(row.item)} aria-label={`Remove ${title} from saved roads`}>Remove</button>
+      </li>;
+      const road = row.road, step = road ? SCALE[road.label_step-1] : null;
+      const meta = road ? [road.subtitle || road.ref, Number.isFinite(road.length_mi) ? `${road.length_mi.toFixed(1)} mi` : null].filter(Boolean).join(' · ') : (row.subtitle || '');
+      return <li className="browse-road-row account-saved-row" key={row.id} data-road-id={row.id} data-status={row.status} data-step={road?.label_step} data-last-selected={(road?.id||row.id)===lastSelected||undefined}>
+        <button className="browse-row-button" onClick={() => onOpen(row)} aria-label={step ? `${title}, ${step.label}` : title}>
+          {step ? <span className="browse-step" style={{ background:step.color, color:road.label_step < 3 ? '#111114' : '#fff' }}>{road.label_step}</span>
+            : <span className="browse-step account-step-pending" aria-hidden="true" />}
+          <span className="browse-row-main"><strong title={title}>{title}</strong><small title={meta}>{meta}</small></span>
+          {step && <span className="browse-row-score"><b>{Number.isFinite(road.peak_density) ? Math.round(road.peak_density).toLocaleString() : '—'}</b><small>{step.label}</small></span>}
+        </button>
+        <button className="account-row-heart" aria-label={`Remove ${title} from saved roads`} onClick={() => onRemove(row.item)}><Heart size={18} fill="currentColor" aria-hidden="true" /></button>
+      </li>;
+    })}
+  </ul>;
+}
+
+export default function RoadSheet({ container, desktop, snap, onSnap, bottomInset, detailPx, roads, count, capped, sort, onSort, loading, error, locationNote, empty, attributionFooter, selection, onSelect, onBack, onOpen, onRetryDetail, lastSelected, scrub, carousel, saved }) {
   const [picker, setPicker] = useState(false), [draft, setDraft] = useState(sort);
+  const sortKind = saved && !selection ? 'saved' : 'browse', applySort = sortKind==='saved' ? saved.onSort : onSort;
   // S18: with a road open, Scrub (192 + safe bottom) takes Peek's place: Scrub → Detail → Full.
   const detents=selection?['scrub','detail',1]:['peek',.45,1];
   const points=useMemo(()=>[selection?`${SCRUB_PX+bottomInset}px`:`${64+bottomInset}px`,selection?`${detailPx}px`:.45,1],[bottomInset,selection,detailPx]);
@@ -36,7 +67,20 @@ export default function RoadSheet({ container, desktop, snap, onSnap, bottomInse
     <div className="browse-sheet-scroll" data-base-ui-swipe-ignore=""><RoadDetailBody selection={selection} onBack={onBack} onOpen={onOpen} onRetry={onRetryDetail} scrub={scrub} carousel={carousel}/></div>
     <RoadDetailActions road={selection.road} container={container}/>
   </div>;
-  const body = detailBody || <div className="browse-sheet-body" data-base-ui-swipe-ignore="">
+  const savedBody = !detailBody && saved && <div className="browse-sheet-body account-saved-body" data-base-ui-swipe-ignore="">
+    <div className="browse-sheet-heading">
+      <h1 aria-live="polite">{saved.count ? `Saved roads · ${saved.count.toLocaleString()}` : 'Saved roads'}</h1>
+      {saved.count > 1 && <button aria-label="Sort saved roads" onClick={()=>{setDraft(saved.sort);setPicker(true);}}>↕ {sortLabel('saved', saved.sort)}</button>}
+    </div>
+    <div className="browse-sheet-scroll" data-base-ui-swipe-ignore="">
+      <SavedSyncCard />
+      {saved.error ? <p className="browse-notice-inline account-saved-error" role="alert">Your saved roads couldn't be loaded. <button onClick={saved.onRetry}>Retry</button></p>
+        : saved.loading ? <ul className="browse-road-list" aria-busy="true">{Array.from({length:4},(_,i)=><li key={i} className="browse-road-row browse-row-skeleton" aria-hidden="true"><i/><span/><b/></li>)}</ul>
+        : saved.rows.length ? <SavedList rows={saved.rows} onOpen={saved.onOpen} onRemove={saved.onRemove} lastSelected={lastSelected}/> : <SavedEmpty />}
+      <SavedSyncLink />
+    </div>
+  </div>;
+  const body = detailBody || savedBody || <div className="browse-sheet-body" data-base-ui-swipe-ignore="">
     <div className="browse-sheet-heading">
       <h1 aria-live="polite">{loading && !roads.length ? 'Finding roads…' : capped ? `Twistiest ${roads.length.toLocaleString()} in view` : inView(count)}</h1>
       <button aria-label="Sort roads" onClick={()=>{setDraft(sort);setPicker(true);}}>↕ {sort==='longest'?'Longest':'Twistiest'}</button>
@@ -53,11 +97,11 @@ export default function RoadSheet({ container, desktop, snap, onSnap, bottomInse
     {container && <Drawer.Portal container={container}>
       <Drawer.Backdrop className="browse-picker-backdrop"/>
       <Drawer.Viewport className="browse-picker-viewport"><Drawer.Popup className="browse-sort-picker">
-        <Drawer.Title>Sort roads</Drawer.Title><Drawer.Description className="browse-sr">Choose how to rank the roads in view.</Drawer.Description>
-        <fieldset><legend className="browse-sr">Road order</legend>{['twistiest','longest'].map(value=><label key={value}>
-          <span>{value==='twistiest'?'Twistiest':'Longest'}</span><input type="radio" name="road-sort" value={value} checked={draft===value} onChange={()=>setDraft(value)}/>
+        <Drawer.Title>{sortKind==='saved' ? 'Sort saved roads' : 'Sort roads'}</Drawer.Title><Drawer.Description className="browse-sr">{sortKind==='saved' ? 'Choose how to order your saved roads.' : 'Choose how to rank the roads in view.'}</Drawer.Description>
+        <fieldset><legend className="browse-sr">Road order</legend>{SORTS[sortKind].map(([value,label])=><label key={value}>
+          <span>{label}</span><input type="radio" name="road-sort" value={value} checked={draft===value} onChange={()=>setDraft(value)}/>
         </label>)}</fieldset>
-        <button className="browse-sort-apply" onClick={()=>{onSort(draft);setPicker(false);}}>Apply sort</button>
+        <button className="browse-sort-apply" onClick={()=>{applySort(draft);setPicker(false);}}>Apply sort</button>
         <Drawer.Close>Cancel</Drawer.Close>
       </Drawer.Popup></Drawer.Viewport>
     </Drawer.Portal>}

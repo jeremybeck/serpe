@@ -160,3 +160,32 @@ def test_unknown_key_ids_inside_the_window_fail_without_calling_google(google, m
     assert endpoint.fetches == 2
     assert verifier(google.token())['sub']  # real tokens still verify from the cache
     assert endpoint.fetches == 2
+
+
+def test_a_google_outage_is_tried_once_per_window_not_once_per_sign_in(google, monkeypatch):
+    """QA N4: the retry window starts at each attempt, not only after a success."""
+    attempts = []
+    up = [False]
+
+    def get(url, timeout):
+        attempts.append(url)
+        if not up[0]:
+            raise requests.ConnectionError('down')
+        return FakeCertsEndpoint({google.key_id: google.public})(url, timeout)
+
+    monkeypatch.setattr(requests, 'get', get)
+    now = [1000.0]
+    verifier = GoogleTokenVerifier(CLIENT_ID, certs=GoogleCerts(clock=lambda: now[0]))
+    for _ in range(5):                    # Google down: one attempt, then 503s without calling it
+        assert reject(verifier, google.token()) == 'certs-unavailable'
+    for kid in ('made-up-1', 'made-up-2'):
+        assert reject(verifier, FakeGoogle(key_id=kid).token()) == 'certs-unavailable'
+    assert len(attempts) == 1
+    now[0] += 61                          # next window: one more attempt, still down
+    assert reject(verifier, google.token()) == 'certs-unavailable'
+    assert reject(verifier, google.token()) == 'certs-unavailable'
+    assert len(attempts) == 2
+    up[0] = True
+    now[0] += 61                          # Google back: sign-in recovers on the next window
+    assert verifier(google.token())['sub']
+    assert len(attempts) == 3

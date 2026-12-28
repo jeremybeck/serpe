@@ -4,9 +4,9 @@ import { Navigation, Share, Heart, ChevronDown, ChevronLeft, ChevronRight } from
 import { SCALE } from './roadStyle';
 import { useCardCarousel } from './carousel';
 import { useReducedMotion } from './heroMotion';
-import { attributeLine, bestStretch, navigationLinks, readSaved, ribbonGradient, roadPath, toggleSaved } from './detailModel';
+import { attributeLine, bestStretch, navigationLinks, ribbonGradient, roadPath } from './detailModel';
+import { useAccount } from './Account';
 
-const storage = () => { try { return window.localStorage; } catch { return null; } };
 const score = value => Number.isFinite(value) ? Math.round(value).toLocaleString('en-US') : '—';
 
 export function Step({ step, small }) {
@@ -178,10 +178,13 @@ export function RoadDetailBody({ selection, onBack, onOpen, onRetry, scrub, caro
   </div>;
 }
 
-/** Sticky footer: Open in Maps (app chooser), Save (local) and Share. */
+/** Sticky footer: Open in Maps (app chooser), Save and Share. A04: Save goes to the account when signed
+ *  in and to this device otherwise; its notices are the account toast's (ruling §3). */
 export function RoadDetailActions({ road, container }) {
-  const [saved, setSaved] = useState(false), [notice, setNotice] = useState(''), [chooser, setChooser] = useState(false);
-  useEffect(() => { setSaved(!!road && readSaved(storage()).some(item => item.id === road.id)); setNotice(''); }, [road?.id]);
+  const account = useAccount();
+  const [notice, setNotice] = useState(''), [chooser, setChooser] = useState(false);
+  const saved = !!road && !!account?.isSaved(road.id);
+  useEffect(() => { setNotice(''); }, [road?.id]);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(timer); }, [notice]);
   if (!road) return null;
   const links = navigationLinks(road);
@@ -194,11 +197,7 @@ export function RoadDetailActions({ road, container }) {
       if (error?.name !== 'AbortError') setNotice(`Copy this link: ${url}`);
     }
   }
-  function save() {
-    const result = toggleSaved(storage(), road);
-    setSaved(result.saved);
-    setNotice(result.stored ? (result.saved ? 'Saved on this device.' : 'Removed from saved roads.') : 'Saving is unavailable in this browser.');
-  }
+  function save() { setNotice(''); account?.toggle(road); }
   return <footer className="browse-detail-actions" data-base-ui-swipe-ignore="">
     <div className="browse-actions">
       <button className="browse-primary" disabled={!links.length} onClick={() => setChooser(true)}><Navigation size={20} aria-hidden="true" />Open in Maps</button>
