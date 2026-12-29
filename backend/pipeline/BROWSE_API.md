@@ -38,6 +38,7 @@ No startup migration runs. The legacy POST endpoints remain available.
 | origin | Optional lon,lat; geodesic straight-line distance to section centroid |
 | count_only | 0;1 returns count/suggestion without road geometry |
 | limit | 500, max1000; zoom≤7 always uses150 |
+| state | Optional postal code of one of the 50 states or DC (any case). Only roads whose `states` include it; a road across a state line is listed under both. `400 Invalid state` otherwise (the pipeline's unassigned `US` is not a state). `503 state_filter_not_available` while the server can't serve it (see coverage) |
 
 Response: `{roads:[], count, truncated, suggestion, count_only}`. The count is
 the complete number matching the same spatial/filter predicates. At zoom≤7,
@@ -108,6 +109,11 @@ returned. Tests and JSON place samples mock Pelias; no live quota was consumed.
 
 `GET /api/coverage` returns the stored GeoJSON FeatureCollection. Missing/empty
 coverage returns503 instead of implying the entire world is covered.
+It also carries `states_available` (state-filter slice 02): `true` when `state` can be
+served. With the serving table that means road_browse carries `state_mask` and the census
+records serving version 13 (migration 013, or a publication by 013-aware code); without it
+the 010 view reads `roads.states` directly. The app hides the state filter when it's false
+or absent (an older API).
 
 ## Migration and compatibility
 

@@ -13,7 +13,8 @@ export const ROAD_TYPES = {
   county: { label: 'County roads', classes: ['tertiary', 'unclassified'] },
 };
 const ALL_CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential'];
-export const DEFAULT_FILTERS = Object.freeze({ paved: true, minimum: 2, minLen: 5, driveMin: 0, roadType: 'any', lanes2: false, hideUrban: false });
+// state (state-filter slice 02): a postal code from statesData, or null for all states.
+export const DEFAULT_FILTERS = Object.freeze({ paved: true, minimum: 2, minLen: 5, driveMin: 0, roadType: 'any', lanes2: false, hideUrban: false, state: null });
 
 export const lengthLabel = miles => `${miles} mi+`;
 export const driveLabel = minutes => (!minutes ? 'Drive time' : minutes < 60 ? `≤ ${minutes} min` : `≤ ${minutes / 60} h`);
@@ -31,6 +32,7 @@ export function filterParams(filters, origin) {
   const classes = roadClasses(filters);
   if (classes) params.road_type = classes.join(',');
   if (filters.lanes2) params.lanes_2plus = 1;
+  if (filters.state) params.state = filters.state;
   // Privacy (orch decision): the drive-time origin leaves the device rounded to 2 decimals (~1 km).
   if (filters.driveMin && origin) { params.max_away_min = filters.driveMin; params.origin = origin.map(v => v.toFixed(2)).join(','); }
   return params;
@@ -44,9 +46,10 @@ export function filterParams(filters, origin) {
  */
 export function activeFilterCount(filters) {
   return Number(!filters.paved) + Number(filters.minimum !== DEFAULT_FILTERS.minimum) + Number(filters.minLen !== DEFAULT_FILTERS.minLen)
-    + Number(filters.driveMin > 0) + Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban && filters.roadType === 'any');
+    + Number(filters.driveMin > 0) + Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban && filters.roadType === 'any')
+    + Number(!!filters.state); // state-filter ruling §4: the state lives in the More sheet, so it counts once
 }
-export const moreFilterCount = filters => Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban);
+export const moreFilterCount = filters => Number(filters.roadType !== 'any') + Number(filters.lanes2) + Number(filters.hideUrban) + Number(!!filters.state);
 
 /** Applies an API zero-result suggestion ({filter, value}) as a one-tap fix (S5). */
 export function applySuggestion(filters, suggestion) {

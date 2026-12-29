@@ -7,7 +7,7 @@ import gzip
 from flask import Blueprint,jsonify,request
 from sqlalchemy.exc import SQLAlchemyError
 
-from core import browse_repository as repository, road_repository,geocoding_service,score_config
+from core import browse_repository as repository, road_repository,geocoding_service,score_config,states
 
 api=Blueprint('browse',__name__)
 LOGGER=logging.getLogger(__name__)
@@ -83,11 +83,15 @@ def parse_filters(args):
     if sort=='closest' and origin is None:raise ValueError('Closest sort requires origin')
     max_away=number(args.get('max_away_min',0),'max_away_min',0,600,True)
     if max_away and origin is None:raise ValueError('max_away_min requires origin')
+    state=args.get('state') or None
+    if state is not None:
+        states.bit(state)  # ValueError (400) unless one of the 50 states or DC
+        state=state.upper()
     return dict(bbox=coordinates(args.get('bbox'),'bbox',4),zoom=number(args.get('zoom',8),'zoom',0,22),
         min_step=number(args.get('min_step',2),'min_step',1,5,True),
         min_len_mi=number(args.get('min_len_mi',5),'min_len_mi',0,10000),
         paved_only=boolean(args.get('paved_only',1),'paved_only'),lanes_2plus=boolean(args.get('lanes_2plus',0),'lanes_2plus'),
-        road_types=road_types,sort=sort,origin=origin,max_away_min=max_away,count_only=boolean(args.get('count_only',0),'count_only'),
+        road_types=road_types,sort=sort,origin=origin,max_away_min=max_away,state=state,count_only=boolean(args.get('count_only',0),'count_only'),
         limit=number(args.get('limit',500),'limit',1,1000,True))
 
 
@@ -144,7 +148,10 @@ def search():
 
 @api.route('/api/coverage',methods=['GET'])
 def coverage():
-    with road_repository.get_engine().connect() as conn:repository.require_ready(conn)
+    with road_repository.get_engine().connect() as conn:
+        repository.require_ready(conn)
+        states_available=repository.states_available(conn)
     result=road_repository.get_coverage()
     if not result['available']:raise repository.BrowseUnavailable('coverage_not_available')
-    return jsonify(result)
+    # The app shows the state filter only when this API can serve it (state-filter slice 02).
+    return jsonify({**result,'states_available':states_available})

@@ -114,7 +114,7 @@ def test_fresh_database_runs_every_migration_once(database):
     # The end state of the hand-run chain: 010's view, 011's serving table and both markers.
     assert conn.execute("select relkind from pg_class where relname='road_search'").fetchone()[0] == 'v'
     assert exists(conn, 'road_browse') and exists(conn, 'roads')
-    assert conn.execute('select version from road_browse_version').fetchall() == [(11,)]
+    assert conn.execute('select version from road_browse_version order by 1').fetchall() == [(11,), (13,)]
     assert not exists(conn, 'roads_score_idx')  # created by 003, dropped by 010
 
 
@@ -150,7 +150,9 @@ def test_hand_migrated_001_to_011_is_adopted_not_rerun(database, tmp_path):
     # recreated roads_score_idx (010 dropped it); re-running 002/010 would have logged their DDL.
     logged = conn.execute('select tag, object from ddl_log order by id').fetchall()
     assert logged[:2] == [('CREATE TABLE', 'public.schema_migrations'), ('CREATE INDEX', 'public.schema_migrations_pkey')]
-    after_011 = ('public.users', 'public.user_sessions', 'public.saved_roads', 'public.probe_999')
+    after_011 = ('public.users', 'public.user_sessions', 'public.saved_roads',  # 012
+                 'public.road_browse', 'public.serpe_state_',  # 013 rebuilds road_browse with state_mask
+                 'public.probe_999')
     assert all(obj.startswith(after_011) for _, obj in logged[2:]), logged
     assert ('CREATE TABLE', 'public.probe_999') in logged
     assert not exists(conn, 'roads_score_idx')

@@ -314,3 +314,42 @@
 .account-empty-signin p { margin:0 0 6px; color:var(--color-serpe-secondary); font-size:14px; }
 .account-saved-error { margin:8px 16px; }
 @media (min-width:768px) { .account-toast-region { left:calc(416px + env(safe-area-inset-left)); bottom:32px; } }
+
+/* State filter (state-filter slice 02, design ruling at 15bac31). */
+/* The chip: Racing green, after Saved; its name opens the State list, the 28 px ✕ (44 px tap area) clears it. */
+.browse-chips .browse-chip-state { display:inline-flex; align-items:center; flex:none; border-radius:var(--radius-serpe-pill); background:var(--color-serpe-accent); color:#fff; box-shadow:0 2px 7px #0001; }
+.browse-chips .browse-chip-state button { background:none; box-shadow:none; color:inherit; }
+.browse-chips .browse-chip-state-name { padding:0 2px 0 13px; }
+.browse-chips .browse-chip-state-clear { position:relative; width:32px; padding:0 4px 0 0; display:grid; place-items:center; }
+.browse-chips .browse-chip-state-clear span { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.16); font-size:14px; }
+.browse-chips .browse-chip-state-clear::before { content:''; position:absolute; inset:50% auto auto 50%; width:44px; height:44px; transform:translate(-50%,-50%); }
+/* More sheet: the State row on top (52 px, current value and ›). */
+.browse-filter-picker .browse-state-open { display:flex; align-items:center; justify-content:space-between; width:100%; height:52px; margin:0; border-radius:0;
+  border-bottom:1px solid #0002; font-size:17px; font-weight:400; color:var(--color-serpe-ink); text-align:left; }
+.browse-filter-picker .browse-state-open svg { color:var(--color-serpe-secondary); }
+/* The State list: a second page in the same sheet, tall, with its own scrolling list.
+   Order: ‹ More filters, the title, search and list, Cancel (the description is screen-reader only). */
+.browse-state-sheet { display:flex; flex-direction:column; height:calc(100dvh - 40px); padding-top:12px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+.browse-state-sheet > .browse-state-back { order:0; display:inline-flex; align-items:center; gap:2px; width:auto; height:44px; margin:0 0 0 -8px; padding:0 8px;
+  color:var(--color-serpe-accent); font-weight:600; font-size:16px; align-self:flex-start; }
+.browse-state-sheet > h2 { order:1; }
+.browse-state-sheet > .browse-state-page { order:2; display:flex; flex-direction:column; min-height:0; flex:1; }
+.browse-state-sheet > button:last-child { order:3; flex:none; }
+.browse-state-sheet > p { order:4; }
+.browse-state-search { display:flex; align-items:center; gap:8px; height:44px; margin:8px 0 6px; padding:0 14px; border-radius:22px; background:#fff;
+  border:1.5px solid rgba(60,60,67,.22); color:var(--color-serpe-secondary); }
+.browse-state-search:focus-within { border-color:var(--color-serpe-accent); }
+.browse-state-search input { flex:1; min-width:0; height:100%; border:0; outline:none; background:none; font-size:16px; color:var(--color-serpe-ink); }
+.browse-state-list { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; margin:0 -20px; padding:0 20px; }
+.browse-state-list .browse-filter-legend { margin:14px 0 2px; }
+.browse-sort-picker .browse-state-row { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; margin:0; border-radius:0; border-top:1px solid #0002;
+  font-size:17px; font-weight:400; color:var(--color-serpe-ink); text-align:left; }
+.browse-state-row[aria-current=true] { color:var(--color-serpe-accent); font-weight:600; }
+.browse-state-check { flex:none; width:20px; color:var(--color-serpe-accent); font-weight:700; }
+.browse-state-name { flex:1; }
+.browse-state-code { flex:none; width:28px; text-align:right; color:var(--color-serpe-secondary); font-size:13px; font-weight:400; }
+.browse-state-none { padding:16px 0; color:var(--color-serpe-secondary); }
+/* Panned away from the picked state (ruling §4): "Back to {State}" primary, "Show all states" outline. */
+.browse-empty-state button { display:block; width:100%; max-width:300px; height:44px; margin:0 auto 8px; border-radius:22px; font-weight:600; }
+.browse-empty-state .browse-empty-primary { background:var(--color-serpe-accent); color:#fff; }
+.browse-empty-state .browse-empty-outline { background:none; border:1.5px solid var(--color-serpe-accent); color:var(--color-serpe-accent); }

@@ -2,7 +2,8 @@
 """A2 PostGIS integration on the dedicated local serpe-postgis-a2-int84 container.
 
 Builds three fixture databases (only in that container) and runs:
-- the A1 browse contract on 001-011 with the census-gated road_browse table;
+- the A1 browse contract on every migration with the census-gated road_browse table;
+- the state filter there, on the 011 schema (hidden: no states yet) and on the 010 view;
 - the same contract on 001-010 only (fallback to the 010 view, unchanged path);
 - A2 low-zoom/search/rebuild/delete-first checks;
 - full-Colorado search relevance on 001-011 (--colorado).
@@ -21,6 +22,7 @@ CONTAINER = os.environ.get('SERPE_A2_CONTAINER', 'serpe-postgis-a2-int84')
 HOST = os.environ.get('SERPE_A2_PG', '127.0.0.1:55486')
 BASE = f'postgresql://serpe:serpe_dev_password@{HOST}/'
 COLORADO = Path('/Users/jmbeck/.openrig/workspace/worktrees/serpe-int74-p4/backend/data/p4/colorado')
+LATEST = max(int(p.name[:3]) for p in (ROOT/'backend/migrations').glob('0[0-9][0-9]_*.sql'))
 FIXTURE_COVERAGE = {'type':'Feature','properties':{'name':'fixture'},'geometry':{
     'type':'Polygon','coordinates':[[[-109,37],[-102,37],[-102,41],[-109,41],[-109,37]]]}}
 
@@ -55,15 +57,17 @@ def main():
     source = work/'fixture.parquet'; coverage = work/'fixture-coverage.geojson'
     gpd.GeoDataFrame(fixture_rows(), crs=4326).to_parquet(source, index=False)
     coverage.write_text(json.dumps(FIXTURE_COVERAGE))
-    fresh('serpe_a2_test', 11, source, coverage)
+    fresh('serpe_a2_test', LATEST, source, coverage)
+    fresh('serpe_a2_pre013', 11, source, coverage)  # published by 013-aware code on the 011 schema
     fresh('serpe_a2_view', 10, source, coverage)
     if args.colorado:
         fresh('serpe_a2_colorado', 11, COLORADO/'sections.parquet', COLORADO/'coverage.geojson')
     env = {k:v for k,v in os.environ.items() if not k.startswith('PG')}
     env['MPLCONFIGDIR'] = str(work/'mplconfig')
     env['SERPE_A2_TESTS'] = '1'
-    runs = [('serving', 'serpe_a2_test', ['backend/test_browse_postgis.py','backend/test_a2_postgis.py']),
-            ('view-fallback', 'serpe_a2_view', ['backend/test_browse_postgis.py'])]
+    runs = [('serving', 'serpe_a2_test', ['backend/test_browse_postgis.py','backend/test_a2_postgis.py','backend/test_states_postgis.py']),
+            ('serving-pre013', 'serpe_a2_pre013', ['backend/test_states_postgis.py']),
+            ('view-fallback', 'serpe_a2_view', ['backend/test_browse_postgis.py','backend/test_states_postgis.py'])]
     if args.colorado:
         runs.append(('colorado', 'serpe_a2_colorado', ['backend/test_search_relevance_postgis.py']))
     failed = 0
